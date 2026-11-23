@@ -1,0 +1,367 @@
+/**
+ * Ledger invariant smoke test: fresh SQLite file → migrations + triggers → assert every rule.
+ * Run: npm run test:ledger
+ */
+import { readFileSync, rmSync } from 'node:fs';
+import { createClient, type InStatement, type Transaction } from '@libsql/client';
+import { migrateDb } from '../src/db/migrate';
+import { beginWrite } from '../src/db/pragmas';
+import { WS_SQL } from '../src/db/ws';
+
+const FILE = './ledger-smoke.db';
+rmSync(FILE, { force: true });
+const db = createClient({ url: `file:${FILE}` });
+await migrateDb(db);
+
+let pass = 0;
+let fail = 0;
+const ok = (name: string) => (pass++, console.log(`  ✔ ${name}`));
+const bad = (name: string, why: string) => (fail++, console.log(`  ✘ ${name} — ${why}`));
+
+async function run(stmts: InStatement[]) {
+  const tx: Transaction = await beginWrite(db);
+  try {
+    for (const s of stmts) await tx.execute(s);
+    await tx.commit();
+  } catch (e) {
+    await tx.rollback();
+    throw e;
+  }
+}
+async function expectOk(name: string, stmts: InStatement[]) {
+  try {
+    await run(stmts);
+    ok(name);
+  } catch (e) {
+    bad(name, String((e as Error).message));
+  }
+}
+async function expectErr(name: string, code: string, stmts: InStatement[]) {
+  try {
+    await run(stmts);
+    bad(name, `expected ${code}, but succeeded`);
+  } catch (e) {
+    const msg = String((e as Error).message);
+    msg.includes(code) ? ok(`${name} → ${code}`) : bad(name, `expected ${code}, got: ${msg}`);
+  }
+}
+const one = async (sql: string, args: unknown[] = []) =>
+  (await db.execute({ sql, args: args as never })).rows[0]!;
+
+// ── fixtures ──
+const now = Date.now();
+let seq = 0;
+const nid = (p: string) => `${p}_${++seq}`;
+await run([
+  `INSERT INTO users (id,name,email,is_super_admin,created_at,updated_at) VALUES
+     ('u_admin','Admin','a@x.com',0,${now},${now}),('u_cash','Cashier','c@x.com',0,${now},${now}),
+     ('u_sa','Super','s@x.com',1,${now},${now}),('u_sa2','Super2','s2@x.com',1,${now},${now})`,
+  `INSERT INTO tenants (id,slug,name,mobile,address,created_by,created_at,updated_at) VALUES
+     ('t1','t1','Madrasa 1','+8801700000000','Dhaka','u_admin',${now},${now}),
+     ('t2','t2','Madrasa 2','+8801700000001','Sylhet','u_admin',${now},${now})`,
+  `INSERT INTO memberships (id,tenant_id,user_id,role,created_at,updated_at) VALUES
+     ('m1','t1','u_admin','inst_admin',${now},${now}),('m2','t1','u_cash','cashier',${now},${now})`,
+  `INSERT INTO funds (id,tenant_id,code,name,is_restricted,created_at,updated_at) VALUES
+     ('GF','t1','GF','General',0,${now},${now}),('MF','t1','MF','Miskin',1,${now},${now}),
+     ('GF2','t2','GF','General',0,${now},${now})`,
+  `INSERT INTO heads (id,tenant_id,kind,code,name,created_at,updated_at) VALUES
+     ('h_don','t1','income','DONATION','Donation',${now},${now}),('h_food','t1','expense','FOOD','Food',${now},${now}),
+     ('h_don2','t2','income','DONATION','Donation',${now},${now})`,
+  `INSERT INTO ledger_accounts (id,tenant_id,fund_id,type,head_id,key,name,created_at) VALUES
+     ('a_gf_cash','t1','GF','asset_cash',NULL,'GF:asset_cash:-','GF Cash',${now}),
+     ('a_gf_inv','t1','GF','asset_inventory',NULL,'GF:asset_inventory:-','GF Inventory',${now}),
+     ('a_gf_don','t1','GF','income','h_don','GF:income:h_don','GF Donation',${now}),
+     ('a_gf_food','t1','GF','expense','h_food','GF:expense:h_food','GF Food',${now}),
+     ('a_gf_ifc','t1','GF','equity_interfund',NULL,'GF:equity_interfund:-','GF Interfund',${now}),
+     ('a_mf_cash','t1','MF','asset_cash',NULL,'MF:asset_cash:-','MF Cash',${now}),
+     ('a_mf_don','t1','MF','income','h_don','MF:income:h_don','MF Donation',${now}),
+     ('a_mf_ifc','t1','MF','equity_interfund',NULL,'MF:equity_interfund:-','MF Interfund',${now}),
+     ('a_t2_cash','t2','GF2','asset_cash',NULL,'GF2:asset_cash:-','T2 Cash',${now})`,
+  `INSERT INTO donors (id,tenant_id,donor_code,name,created_by,created_at,updated_at)
+     VALUES ('d1','t1','D7K3M9QX','Karim','u_cash',${now},${now})`,
+]);
+
+type Line = [account: string, fund: string, head: string | null, debit: number, credit: number];
+function entry(
+  o: { id?: string; tenant?: string; type?: string; date?: string; amount: number; reverses?: string },
+  lines: Line[],
+  post = true,
+): InStatement[] {
+  const id = o.id ?? nid('je');
+  const t = o.tenant ?? 't1';
+  const date = o.date ?? '2026-11-20';
+  const s: InStatement[] = [
+    {
+      sql: `INSERT INTO journal_entries (id,tenant_id,type,status,entry_date,fiscal_year,amount,reverses_entry_id,reversal_reason,idempotency_key,created_by,actor_user_id,created_at)
+            VALUES (?,?,?,'draft',?,?,?,?,?,?,'u_cash','u_cash',?)`,
+      args: [id, t, o.type ?? 'income', date, Number(date.slice(0, 4)), o.amount, o.reverses ?? null,
+        o.reverses ? 'wrong entry' : null, nid('idem'), now],
+    },
+    ...lines.map(([acc, fund, head, dr, cr], i) => ({
+      sql: `INSERT INTO journal_lines (id,tenant_id,entry_id,line_no,account_id,fund_id,head_id,debit,credit) VALUES (?,?,?,?,?,?,?,?,?)`,
+      args: [nid('jl'), t, id, i + 1, acc, fund, head, dr, cr],
+    })),
+  ];
+  if (post) s.push({ sql: `UPDATE journal_entries SET status='posted', posted_at=? WHERE id=?`, args: [now, id] });
+  return s;
+}
+const bal = async (acc: string) => Number((await one(`SELECT balance FROM ledger_accounts WHERE id=?`, [acc])).balance);
+
+console.log('\nLedger invariants');
+
+await expectOk('I1 balanced income posts', entry({ id: 'je_inc', amount: 100000 }, [
+  ['a_gf_cash', 'GF', null, 100000, 0], ['a_gf_don', 'GF', 'h_don', 0, 100000]]));
+(await bal('a_gf_cash')) === 100000 ? ok('I5 cash balance updated on post (৳1000)') : bad('I5', String(await bal('a_gf_cash')));
+
+await expectErr('I1 unbalanced entry', 'LEDGER:UNBALANCED', entry({ amount: 5000 }, [
+  ['a_gf_cash', 'GF', null, 5000, 0], ['a_gf_don', 'GF', 'h_don', 0, 4000]]));
+await expectErr('I1 single-line entry', 'LEDGER:TOO_FEW_LINES', entry({ amount: 0 }, []));
+await expectErr('header amount ≠ Σdebit', 'LEDGER:AMOUNT_MISMATCH', entry({ amount: 1 }, [
+  ['a_gf_cash', 'GF', null, 5000, 0], ['a_gf_don', 'GF', 'h_don', 0, 5000]]));
+await expectErr('line with both debit & credit', 'CHECK constraint failed', entry({ amount: 5 }, [
+  ['a_gf_cash', 'GF', null, 5, 5], ['a_gf_don', 'GF', 'h_don', 0, 5]]));
+await expectErr('I3 insert directly as posted', 'LEDGER:INSERT_MUST_BE_DRAFT', [
+  `INSERT INTO journal_entries (id,tenant_id,type,status,entry_date,fiscal_year,amount,idempotency_key,created_by,actor_user_id,created_at)
+   VALUES ('x','t1','income','posted','2026-11-20',2026,0,'k','u_cash','u_cash',${now})`]);
+await expectErr('I4 update posted entry', 'LEDGER:POSTED_IMMUTABLE', [`UPDATE journal_entries SET memo='x' WHERE id='je_inc'`]);
+await expectErr('I4 delete posted entry', 'LEDGER:POSTED_IMMUTABLE', [`DELETE FROM journal_entries WHERE id='je_inc'`]);
+await expectErr('I4 update posted line', 'LEDGER:LINES_IMMUTABLE', [`UPDATE journal_lines SET debit=1 WHERE entry_id='je_inc'`]);
+await expectErr('I4 add line to posted entry', 'LEDGER:ENTRY_NOT_DRAFT', [
+  { sql: `INSERT INTO journal_lines (id,tenant_id,entry_id,line_no,account_id,fund_id,debit,credit) VALUES ('z','t1','je_inc',9,'a_gf_cash','GF',1,0)`, args: [] }]);
+await expectErr('I2 cross-tenant account', 'LEDGER:ACCOUNT_MISMATCH', entry({ amount: 100 }, [
+  ['a_t2_cash', 'GF', null, 100, 0], ['a_gf_don', 'GF', 'h_don', 0, 100]]));
+await expectErr('I2 fund mismatch vs account', 'LEDGER:ACCOUNT_MISMATCH', entry({ amount: 100 }, [
+  ['a_gf_cash', 'MF', null, 100, 0], ['a_gf_don', 'GF', 'h_don', 0, 100]]));
+await expectErr('fiscal_year ≠ year(entry_date)', 'CHECK constraint failed', [
+  `INSERT INTO journal_entries (id,tenant_id,type,status,entry_date,fiscal_year,amount,idempotency_key,created_by,actor_user_id,created_at)
+   VALUES ('y','t1','income','draft','2026-11-20',2025,0,'k2','u_cash','u_cash',${now})`]);
+
+await expectErr('I6 overspend GF cash', 'LEDGER:NEGATIVE_BALANCE', entry({ type: 'expense', amount: 150000 }, [
+  ['a_gf_food', 'GF', 'h_food', 150000, 0], ['a_gf_cash', 'GF', null, 0, 150000]]));
+(await bal('a_gf_cash')) === 100000 ? ok('I6 balance untouched after rejected spend') : bad('I6 rollback', String(await bal('a_gf_cash')));
+await expectOk('expense within balance', entry({ type: 'expense', amount: 40000 }, [
+  ['a_gf_food', 'GF', 'h_food', 40000, 0], ['a_gf_cash', 'GF', null, 0, 40000]]));
+await run([`UPDATE funds SET allow_overdraft=1 WHERE id='GF'`]);
+await expectOk('I6 overdraft allowed when fund.allow_overdraft=1', entry({ type: 'expense', amount: 70000 }, [
+  ['a_gf_food', 'GF', 'h_food', 70000, 0], ['a_gf_cash', 'GF', null, 0, 70000]]));
+await run([`UPDATE funds SET allow_overdraft=0 WHERE id='GF'`]);
+await expectOk('deposit into overdrawn account still allowed', entry({ amount: 50000 }, [
+  ['a_gf_cash', 'GF', null, 50000, 0], ['a_gf_don', 'GF', 'h_don', 0, 50000]]));
+
+await expectErr('I10 reversal amount mismatch', 'LEDGER:BAD_REVERSAL', entry({ type: 'reversal', amount: 1, reverses: 'je_inc' }, [
+  ['a_gf_don', 'GF', 'h_don', 1, 0], ['a_gf_cash', 'GF', null, 0, 1]]));
+await expectOk('I10 full reversal of MF donation', [
+  ...entry({ id: 'je_mf', amount: 30000 }, [['a_mf_cash', 'MF', null, 30000, 0], ['a_mf_don', 'MF', 'h_don', 0, 30000]]),
+  ...entry({ type: 'reversal', amount: 30000, reverses: 'je_mf' }, [
+    ['a_mf_don', 'MF', 'h_don', 30000, 0], ['a_mf_cash', 'MF', null, 0, 30000]]),
+]);
+await expectErr('I10 double reversal', 'UNIQUE constraint failed', entry({ type: 'reversal', amount: 30000, reverses: 'je_mf' }, [
+  ['a_mf_don', 'MF', 'h_don', 30000, 0], ['a_mf_cash', 'MF', null, 0, 30000]], false));
+
+await run([`INSERT INTO period_locks (tenant_id,period,locked_by,locked_at) VALUES ('t1','2026-10','u_admin',${now})`]);
+await expectErr('I9 post into locked month', 'LEDGER:PERIOD_LOCKED', entry({ amount: 100, date: '2026-10-15' }, [
+  ['a_gf_cash', 'GF', null, 100, 0], ['a_gf_don', 'GF', 'h_don', 0, 100]]));
+
+await expectOk('unvalued goods memo receipt (0 lines)', entry({ id: 'je_land', type: 'goods_receipt', amount: 0 }, []));
+await expectOk('valued goods receipt → inventory', entry({ id: 'je_dhan', type: 'goods_receipt', amount: 200000 }, [
+  ['a_gf_inv', 'GF', null, 200000, 0], ['a_gf_don', 'GF', 'h_don', 0, 200000]]));
+await expectErr('I6 inventory cannot go negative', 'LEDGER:NEGATIVE_INVENTORY', entry({ type: 'goods_sale', amount: 300000 }, [
+  ['a_gf_cash', 'GF', null, 300000, 0], ['a_gf_inv', 'GF', null, 0, 300000]]));
+
+await expectErr('idempotency key reuse', 'UNIQUE constraint failed', [
+  `INSERT INTO journal_entries (id,tenant_id,type,entry_date,fiscal_year,amount,idempotency_key,created_by,actor_user_id,created_at)
+   VALUES ('i1','t1','income','2026-11-20',2026,0,'same',  'u_cash','u_cash',${now})`,
+  `INSERT INTO journal_entries (id,tenant_id,type,entry_date,fiscal_year,amount,idempotency_key,created_by,actor_user_id,created_at)
+   VALUES ('i2','t1','income','2026-11-20',2026,0,'same','u_cash','u_cash',${now})`]);
+
+console.log('\nPledges');
+await run([
+  `INSERT INTO pledges (id,tenant_id,donor_id,fund_id,head_id,frequency,amount,start_period,created_by,created_at,updated_at)
+   VALUES ('p1','t1','d1','GF','h_don','monthly',50000,'2026-11','u_cash',${now},${now})`,
+  `INSERT INTO pledge_periods (id,tenant_id,pledge_id,period,due_amount) VALUES ('pp1','t1','p1','2026-11',50000),('pp2','t1','p1','2026-12',50000)`,
+]);
+const ppStatus = async (id: string) => (await one(`SELECT status,paid_amount FROM pledge_periods WHERE id=?`, [id]));
+await expectOk('I12 partial payment ৳200', [`INSERT INTO pledge_allocations (id,tenant_id,pledge_period_id,entry_id,amount,created_at) VALUES ('pa1','t1','pp1','je_inc',20000,${now})`]);
+(await ppStatus('pp1')).status === 'partial' ? ok('period status = partial') : bad('partial', JSON.stringify(await ppStatus('pp1')));
+await expectOk('I12 remaining ৳300', [`INSERT INTO pledge_allocations (id,tenant_id,pledge_period_id,entry_id,amount,created_at) VALUES ('pa2','t1','pp1','je_inc',30000,${now})`]);
+(await ppStatus('pp1')).status === 'paid' ? ok('period status = paid') : bad('paid', JSON.stringify(await ppStatus('pp1')));
+await expectErr('I12 overpay a period', 'CHECK constraint failed', [`INSERT INTO pledge_allocations (id,tenant_id,pledge_period_id,entry_id,amount,created_at) VALUES ('pa3','t1','pp1','je_inc',1,${now})`]);
+await expectOk('I12 un-allocation (reversal) ৳-300', [`INSERT INTO pledge_allocations (id,tenant_id,pledge_period_id,entry_id,amount,created_at) VALUES ('pa4','t1','pp1','je_inc',-30000,${now})`]);
+(await ppStatus('pp1')).status === 'partial' ? ok('period back to partial') : bad('unalloc', JSON.stringify(await ppStatus('pp1')));
+await expectErr('I12 allocation is immutable', 'LEDGER:ALLOC_IMMUTABLE', [`DELETE FROM pledge_allocations WHERE id='pa1'`]);
+
+console.log('\nInter-fund transfers');
+await run(entry({ amount: 80000 }, [['a_mf_cash', 'MF', null, 80000, 0], ['a_mf_don', 'MF', 'h_don', 0, 80000]]));
+const NOTE = 'Tamleek: handed to poor recipient Rahim';
+const xfer = (id: string, o: { note?: string | null; att?: string | null; amount?: number } = {}): InStatement => ({
+  sql: `INSERT INTO interfund_transfers (id,tenant_id,from_fund_id,to_fund_id,from_account_id,to_account_id,amount,reason,tamleek_note,tamleek_attachment_id,requested_by,created_at)
+        VALUES (?, 't1','MF','GF','a_mf_cash','a_gf_cash',?,'Teacher salary shortfall',?,?,'u_admin',?)`,
+  args: [id, o.amount ?? 50000, o.note === undefined ? NOTE : o.note, o.att ?? null, now],
+});
+// 4-line transfer entry (entry.amount = 2 × transfer) + the status update that posts the transfer
+const post = (ift: string, je: string, by: string, mode: string, admins: number, amt = 50000): InStatement[] => [
+  ...entry({ id: je, type: 'transfer', amount: amt * 2 }, [
+    ['a_gf_cash', 'GF', null, amt, 0], ['a_mf_ifc', 'MF', null, amt, 0],
+    ['a_mf_cash', 'MF', null, 0, amt], ['a_gf_ifc', 'GF', null, 0, amt]]),
+  {
+    sql: `UPDATE interfund_transfers SET status='posted', approved_by=?, approval_mode=?, admin_count_at_approval=?, entry_id=? WHERE id=?`,
+    args: [by, mode, admins, je, ift],
+  },
+];
+
+await expectErr('I13a restricted source without tamleek note', 'LEDGER:TAMLEEK_REQUIRED', [xfer('x1', { note: null })]);
+await expectErr('I13a restricted source with short tamleek note', 'LEDGER:TAMLEEK_REQUIRED', [xfer('x2', { note: 'short' })]);
+await run([`INSERT INTO attachments (id,tenant_id,entity_type,entity_id,r2_key,mime,size_bytes,uploaded_by,created_at) VALUES ('att_t2','t2','transfer','x','t2/a.webp','image/webp',1000,'u_admin',${now})`]);
+await expectErr('I13a tamleek attachment from another tenant', 'LEDGER:TRANSFER_TENANT_MISMATCH', [xfer('x3', { att: 'att_t2' })]);
+await expectErr('tamleek note under 10 chars on unrestricted source', 'CHECK constraint failed', [
+  `INSERT INTO interfund_transfers (id,tenant_id,from_fund_id,to_fund_id,from_account_id,to_account_id,amount,reason,tamleek_note,requested_by,created_at) VALUES ('x4','t1','GF','MF','a_gf_cash','a_mf_cash',100,'Return of loan','tiny','u_admin',${now})`]);
+// H: trim() strips spaces only, so tabs/newlines must not count as a note or a reason
+await expectErr('H tamleek note of 10 newlines', 'LEDGER:TAMLEEK_REQUIRED', [xfer('h1', { note: '\n'.repeat(10) })]);
+await expectErr('H tamleek note of 10 tabs', 'LEDGER:TAMLEEK_REQUIRED', [xfer('h2', { note: '\t'.repeat(10) })]);
+await expectErr('H reason of 5 newlines', 'CHECK constraint failed', [
+  `INSERT INTO interfund_transfers (id,tenant_id,from_fund_id,to_fund_id,from_account_id,to_account_id,amount,reason,tamleek_note,requested_by,created_at) VALUES ('h3','t1','MF','GF','a_mf_cash','a_gf_cash',100,'${'\n'.repeat(5)}','${NOTE}','u_admin',${now})`]);
+// G: the accounts must belong to the stated fund/tenant and be liquid
+await expectErr('G from_account of another tenant', 'LEDGER:TRANSFER_TENANT_MISMATCH', [
+  `INSERT INTO interfund_transfers (id,tenant_id,from_fund_id,to_fund_id,from_account_id,to_account_id,amount,reason,tamleek_note,requested_by,created_at) VALUES ('g1','t1','MF','GF','a_t2_cash','a_gf_cash',100,'Account mismatch','${NOTE}','u_admin',${now})`]);
+await expectErr('G from_account belongs to a different fund', 'LEDGER:TRANSFER_TENANT_MISMATCH', [
+  `INSERT INTO interfund_transfers (id,tenant_id,from_fund_id,to_fund_id,from_account_id,to_account_id,amount,reason,tamleek_note,requested_by,created_at) VALUES ('g2','t1','MF','GF','a_gf_cash','a_gf_cash',100,'Account mismatch','${NOTE}','u_admin',${now})`]);
+await expectErr('G to_account is not liquid', 'LEDGER:TRANSFER_TENANT_MISMATCH', [
+  `INSERT INTO interfund_transfers (id,tenant_id,from_fund_id,to_fund_id,from_account_id,to_account_id,amount,reason,tamleek_note,requested_by,created_at) VALUES ('g3','t1','MF','GF','a_mf_cash','a_gf_ifc',100,'Account mismatch','${NOTE}','u_admin',${now})`]);
+// A: a transfer can only be created as a pending request
+await expectErr('A insert already posted (self-approved, fake mode)', 'LEDGER:TRANSFER_STATE', [
+  ...entry({ id: 'je_a1', type: 'transfer', amount: 100000 }, [
+    ['a_gf_cash', 'GF', null, 50000, 0], ['a_mf_ifc', 'MF', null, 50000, 0], ['a_mf_cash', 'MF', null, 0, 50000], ['a_gf_ifc', 'GF', null, 0, 50000]]),
+  `INSERT INTO interfund_transfers (id,tenant_id,from_fund_id,to_fund_id,from_account_id,to_account_id,amount,reason,tamleek_note,requested_by,created_at,status,approved_by,approval_mode,admin_count_at_approval,entry_id)
+   VALUES ('a1','t1','MF','GF','a_mf_cash','a_gf_cash',50000,'Teacher salary shortfall','${NOTE}','u_admin',${now},'posted','u_cash','direct',99,'je_a1')`]);
+await expectErr('A insert pending but pre-filled approver', 'LEDGER:TRANSFER_STATE', [
+  `INSERT INTO interfund_transfers (id,tenant_id,from_fund_id,to_fund_id,from_account_id,to_account_id,amount,reason,tamleek_note,requested_by,created_at,approved_by)
+   VALUES ('a2','t1','MF','GF','a_mf_cash','a_gf_cash',50000,'Teacher salary shortfall','${NOTE}','u_admin',${now},'u_admin')`]);
+
+await run([xfer('ift1')]);
+// B: a pending request cannot be re-pointed or re-priced
+await expectErr('B pending transfer moved to another tenant fund', 'LEDGER:TRANSFER_FIELDS_IMMUTABLE', [`UPDATE interfund_transfers SET from_fund_id='GF2', from_account_id='a_t2_cash' WHERE id='ift1'`]);
+await expectErr('B pending transfer amount changed', 'LEDGER:TRANSFER_FIELDS_IMMUTABLE', [`UPDATE interfund_transfers SET amount=1 WHERE id='ift1'`]);
+await expectErr('B pending transfer requester changed', 'LEDGER:TRANSFER_FIELDS_IMMUTABLE', [`UPDATE interfund_transfers SET requested_by='u_cash' WHERE id='ift1'`]);
+// D: the posted entry must really be this transfer
+await expectErr('D link to an income entry', 'LEDGER:TRANSFER_ENTRY_MISMATCH', [
+  `UPDATE interfund_transfers SET status='posted', approved_by='u_admin', approval_mode='solo_admin', admin_count_at_approval=1, entry_id='je_inc' WHERE id='ift1'`]);
+await expectErr('D transfer entry with a different amount', 'LEDGER:TRANSFER_ENTRY_MISMATCH', post('ift1', 'je_d2', 'u_admin', 'solo_admin', 1, 40000));
+
+// the tenant has exactly 1 active inst_admin (u_admin)
+await expectErr('I13b approver is not an inst_admin', 'LEDGER:APPROVER_NOT_ADMIN', post('ift1', 'je_x5', 'u_cash', 'maker_checker', 1));
+await expectErr('I13b admin count snapshot is a lie', 'LEDGER:ADMIN_COUNT_MISMATCH', post('ift1', 'je_x6', 'u_admin', 'solo_admin', 2));
+await expectErr('I13b maker_checker claimed with 1 admin', 'LEDGER:APPROVAL_MODE_INVALID', post('ift1', 'je_x7', 'u_admin', 'maker_checker', 1));
+await expectErr('I13b direct mode on a restricted source', 'LEDGER:APPROVAL_MODE_INVALID', post('ift1', 'je_x8', 'u_admin', 'direct', 1));
+await expectOk('I13b solo_admin self-approval with exactly 1 admin (4-line entry)', post('ift1', 'je_tr', 'u_admin', 'solo_admin', 1));
+const ifc = Number((await one(`SELECT SUM(balance) s FROM ledger_accounts WHERE type='equity_interfund' AND tenant_id='t1'`)).s);
+ifc === 0 ? ok('interfund clearing nets to 0 across funds') : bad('interfund', String(ifc));
+await expectErr('transfer is final once posted', 'LEDGER:TRANSFER_FINAL', [`UPDATE interfund_transfers SET reason='changed reason' WHERE id='ift1'`]);
+
+await expectErr('D one entry cannot settle two transfers', 'UNIQUE constraint failed', [
+  xfer('ift_dup'),
+  `UPDATE interfund_transfers SET status='posted', approved_by='u_admin', approval_mode='solo_admin', admin_count_at_approval=1, entry_id='je_tr' WHERE id='ift_dup'`]);
+
+// E: an admin cannot be demoted/disabled/removed while a restricted transfer is pending (maker-checker dodge)
+const NOTE_FREE_XFER = `INSERT INTO interfund_transfers (id,tenant_id,from_fund_id,to_fund_id,from_account_id,to_account_id,amount,reason,requested_by,created_at) VALUES ('ift_free','t1','GF','MF','a_gf_cash','a_mf_cash',100,'Return of loan','u_admin',${now})`;
+await expectOk('E admin demotion allowed while no restricted transfer is pending', [`UPDATE memberships SET role='inst_admin' WHERE id='m2'`, `UPDATE memberships SET role='cashier' WHERE id='m2'`]);
+await expectOk('E pending transfer from an UNRESTRICTED fund does not block demotion', [
+  `UPDATE memberships SET role='inst_admin' WHERE id='m2'`, NOTE_FREE_XFER, `UPDATE memberships SET role='cashier' WHERE id='m2'`]);
+await expectErr('E demote the other admin while a restricted transfer is pending', 'LEDGER:ADMIN_CHANGE_BLOCKED', [
+  `UPDATE memberships SET role='inst_admin' WHERE id='m2'`, xfer('ift_e1', { amount: 100 }), `UPDATE memberships SET role='cashier' WHERE id='m2'`]);
+await expectOk('E cancel the pending request first, then demotion is allowed', [
+  `UPDATE memberships SET role='inst_admin' WHERE id='m2'`, xfer('ift_e2', { amount: 100 }),
+  `UPDATE interfund_transfers SET status='cancelled' WHERE id='ift_e2'`, `UPDATE memberships SET role='cashier' WHERE id='m2'`]);
+
+// a second admin joins: maker-checker now applies
+await run([`UPDATE memberships SET role='inst_admin' WHERE id='m2'`, xfer('ift2', { amount: 30000 })]);
+// E (ift2 is pending, 2 admins): every way of removing an admin is blocked
+await expectErr('E probe: demote the other admin, self-approve as solo_admin (same tx)', 'LEDGER:ADMIN_CHANGE_BLOCKED', [
+  `UPDATE memberships SET role='cashier' WHERE id='m2'`, ...post('ift2', 'je_x11', 'u_admin', 'solo_admin', 1, 30000)]);
+await expectErr('E disable the other admin while pending', 'LEDGER:ADMIN_CHANGE_BLOCKED', [`UPDATE memberships SET status='disabled' WHERE id='m2'`]);
+await expectErr('E hand the admin seat to another user while pending', 'LEDGER:ADMIN_CHANGE_BLOCKED', [`UPDATE memberships SET user_id='u_sa' WHERE id='m2'`]);
+await expectErr('E delete an admin membership while pending', 'LEDGER:ADMIN_CHANGE_BLOCKED', [`DELETE FROM memberships WHERE id='m2'`]);
+await expectOk('E promoting/editing without removing an admin is fine while pending', [`UPDATE memberships SET updated_at=${now} WHERE id='m2'`]);
+await expectErr('I13b solo_admin claimed with 2 admins', 'LEDGER:APPROVAL_MODE_INVALID', post('ift2', 'je_x9', 'u_admin', 'solo_admin', 2, 30000));
+await expectErr('I13b maker_checker self-approval with 2 admins', 'LEDGER:MAKER_CHECKER_REQUIRED', post('ift2', 'je_x10', 'u_admin', 'maker_checker', 2, 30000));
+await expectOk('I13b maker_checker approved by the second admin', post('ift2', 'je_tr2', 'u_cash', 'maker_checker', 2, 30000));
+const ifc2 = Number((await one(`SELECT SUM(balance) s FROM ledger_accounts WHERE type='equity_interfund' AND tenant_id='t1'`)).s);
+ifc2 === 0 ? ok('interfund clearing still nets to 0') : bad('interfund2', String(ifc2));
+
+console.log('\nHardening: delete / REPLACE / unicode space / fund flip');
+{
+  const tx = await beginWrite(db);
+  const on = Number((await tx.execute('PRAGMA recursive_triggers')).rows[0]?.recursive_triggers) === 1;
+  await tx.rollback();
+  on ? ok('beginWrite() runs the transaction with recursive_triggers=ON (REPLACE fires delete triggers)') : bad('beginWrite', 'recursive_triggers is off inside the write transaction');
+}
+// a pending request from an unrestricted fund (left by an earlier case) would legitimately freeze that fund: clear it
+await run([`UPDATE interfund_transfers SET status='cancelled' WHERE id='ift_free'`]);
+const replaceTransfer: InStatement = { sql: `INSERT OR REPLACE INTO interfund_transfers (id,tenant_id,from_fund_id,to_fund_id,from_account_id,to_account_id,amount,reason,tamleek_note,requested_by,created_at)
+  VALUES ('ift1','t1','MF','GF','a_mf_cash','a_gf_cash',50000,'Teacher salary shortfall','${NOTE}','u_admin',${now})`, args: [] };
+await expectErr('R1 delete a posted transfer', 'LEDGER:TRANSFER_NO_DELETE', [`DELETE FROM interfund_transfers WHERE id='ift1'`]);
+await expectErr('R2 INSERT OR REPLACE over a posted transfer', 'LEDGER:TRANSFER_NO_DELETE', [replaceTransfer]);
+await expectErr('R3 delete a pending transfer (cancel by status instead)', 'LEDGER:TRANSFER_NO_DELETE', [xfer('hp1', { amount: 100 }), `DELETE FROM interfund_transfers WHERE id='hp1'`]);
+await expectErr('R4 change the id of a pending transfer', 'LEDGER:TRANSFER_FIELDS_IMMUTABLE', [xfer('hp2', { amount: 100 }), `UPDATE interfund_transfers SET id='hp2b' WHERE id='hp2'`]);
+await expectErr('R5 tamleek note of 10 non-breaking spaces', 'LEDGER:TAMLEEK_REQUIRED', [xfer('n1', { note: '\u00a0'.repeat(10) })]);
+await expectErr('R5 tamleek note of 10 zero-width spaces', 'LEDGER:TAMLEEK_REQUIRED', [xfer('n2', { note: '\u200b'.repeat(10) })]);
+await expectErr('R5 tamleek note of 10 ideographic spaces', 'LEDGER:TAMLEEK_REQUIRED', [xfer('n3', { note: '\u3000'.repeat(10) })]);
+await expectErr('R5 tamleek note of mixed whitespace', 'LEDGER:TAMLEEK_REQUIRED', [xfer('n4', { note: ' \t\n\r\u00a0\u2003\u200b\ufeff \t\n\r' })]);
+await expectOk('R5 a real Bangla tamleek note is accepted', [xfer('hb', { note: 'তামলীক: রহিমকে হস্তান্তর করা হয়েছে', amount: 100 }), `UPDATE interfund_transfers SET status='cancelled' WHERE id='hb'`]);
+await expectErr('R7 flip the source fund to unrestricted while its transfer is pending', 'LEDGER:FUND_CHANGE_BLOCKED', [
+  xfer('hf', { amount: 100 }), `UPDATE funds SET is_restricted=0 WHERE id='MF'`]);
+// CR03 (decided by the user): a fund's restricted flag is editable ONLY while the fund has no ledger entries.
+await expectErr('CR03 restricted -> unrestricted blocked once the fund has entries (nothing pending)', 'LEDGER:FUND_CHANGE_BLOCKED', [`UPDATE funds SET is_restricted=0 WHERE id='MF'`]);
+await expectErr('CR03 unrestricted -> restricted blocked once the fund has entries', 'LEDGER:FUND_CHANGE_BLOCKED', [`UPDATE funds SET is_restricted=1 WHERE id='GF'`]);
+await expectOk('CR03 saving a fund with the SAME restricted value is fine (form re-save)', [`UPDATE funds SET is_restricted=1, name='Miskin fund' WHERE id='MF'`]);
+await run([
+  `INSERT INTO funds (id,tenant_id,code,name,is_restricted,created_at,updated_at) VALUES ('XF','t1','XF','Empty fund',0,${now},${now})`,
+  `INSERT INTO ledger_accounts (id,tenant_id,fund_id,type,head_id,key,name,created_at) VALUES
+     ('a_xf_cash','t1','XF','asset_cash',NULL,'XF:asset_cash:-','XF Cash',${now}),
+     ('a_xf_don','t1','XF','income','h_don','XF:income:h_don','XF Donation',${now})`]);
+await expectOk('CR03 a fund with zero entries may flip freely (accounts alone do not count)', [
+  `UPDATE funds SET is_restricted=1 WHERE id='XF'`, `UPDATE funds SET is_restricted=0 WHERE id='XF'`, `UPDATE funds SET is_restricted=1 WHERE id='XF'`]);
+await expectErr('CR03 flip and first entry in one transaction: flag set after the entry is blocked', 'LEDGER:FUND_CHANGE_BLOCKED', [
+  ...entry({ id: 'je_xf0', amount: 1000 }, [['a_xf_cash', 'XF', null, 1000, 0], ['a_xf_don', 'XF', 'h_don', 0, 1000]]),
+  `UPDATE funds SET is_restricted=0 WHERE id='XF'`]);
+await run(entry({ id: 'je_xf', amount: 1000 }, [['a_xf_cash', 'XF', null, 1000, 0], ['a_xf_don', 'XF', 'h_don', 0, 1000]]));
+await expectErr('CR03 a fund that has received its first entry is frozen', 'LEDGER:FUND_CHANGE_BLOCKED', [`UPDATE funds SET is_restricted=0 WHERE id='XF'`]);
+await expectErr('CR03 even a REVERSED entry keeps the fund frozen (history stays)', 'LEDGER:FUND_CHANGE_BLOCKED', [
+  ...entry({ id: 'je_xf_rev', type: 'reversal', amount: 1000, reverses: 'je_xf' }, [['a_xf_cash', 'XF', null, 0, 1000], ['a_xf_don', 'XF', 'h_don', 1000, 0]]),
+  `UPDATE funds SET is_restricted=0 WHERE id='XF'`]);
+await run([`INSERT INTO audit_logs (id,tenant_id,actor_user_id,action,created_at) VALUES ('al_r','t1','u_sa','x.test',${now})`]);
+await expectErr('R9 INSERT OR REPLACE over an audit log row', 'LEDGER:AUDIT_IMMUTABLE', [
+  `INSERT OR REPLACE INTO audit_logs (id,tenant_id,actor_user_id,action,created_at) VALUES ('al_r','t1','u_sa','forged',${now})`]);
+await expectErr('R9 INSERT OR REPLACE over a ledger account', 'LEDGER:ACCOUNT_IMMUTABLE', [
+  `INSERT OR REPLACE INTO ledger_accounts (id,tenant_id,fund_id,type,head_id,key,name,created_at) VALUES ('a_gf_food','t1','GF','expense','h_food','GF:expense:h_food','renamed',${now})`]);
+await run(entry({ id: 'je_memo', type: 'goods_receipt', amount: 0 }, []));
+await expectErr('R9 INSERT OR REPLACE over a posted entry that has no lines (memo)', 'LEDGER:POSTED_IMMUTABLE', [
+  `INSERT OR REPLACE INTO journal_entries (id,tenant_id,type,status,entry_date,fiscal_year,amount,idempotency_key,created_by,actor_user_id,created_at) VALUES ('je_memo','t1','income','draft','2026-11-20',2026,1,'replaced','u_cash','u_cash',${now})`]);
+// the whitespace set lives in two places (schema CHECKs and triggers.sql): keep them identical
+(readFileSync(new URL('../src/db/triggers.sql', import.meta.url), 'utf8').includes(WS_SQL))
+  ? ok('triggers.sql uses the same whitespace set as schema.ts')
+  : bad('whitespace set', 'WS_SQL in src/db/ws.ts differs from triggers.sql');
+
+console.log('\nSecurity');
+const imp = (target: string, actor = 'u_sa', mins = 30): InStatement => ({
+  sql: `INSERT INTO impersonation_sessions (id,actor_user_id,target_user_id,tenant_id,reason,mode,started_at,expires_at) VALUES (?,?,?,'t1','Support ticket #123 check','read',?,?)`,
+  args: [nid('imp'), actor, target, now, now + mins * 60000],
+});
+await expectOk('super admin impersonates inst admin (read, 30 min)', [imp('u_admin')]);
+await expectErr('impersonate another super admin', 'SECURITY:TARGET_IS_SUPER_ADMIN', [imp('u_sa2')]);
+await expectErr('non-super-admin impersonates', 'SECURITY:NOT_SUPER_ADMIN', [imp('u_cash', 'u_admin')]);
+await expectErr('impersonation > 30 min', 'SECURITY:IMPERSONATION_TOO_LONG', [imp('u_admin', 'u_sa', 31)]);
+await expectErr('write mode without elevation reason', 'CHECK constraint failed', [
+  `INSERT INTO impersonation_sessions (id,actor_user_id,target_user_id,tenant_id,reason,mode,started_at,expires_at) VALUES ('w','u_sa','u_admin','t1','Support ticket #123','write',${now},${now + 60000})`]);
+await run([`INSERT INTO audit_logs (id,tenant_id,actor_user_id,action,created_at) VALUES ('al1','t1','u_sa','impersonation.start',${now})`]);
+await expectErr('audit log delete', 'LEDGER:AUDIT_IMMUTABLE', [`DELETE FROM audit_logs WHERE id='al1'`]);
+await expectErr('ledger account delete', 'LEDGER:ACCOUNT_IMMUTABLE', [`DELETE FROM ledger_accounts WHERE id='a_gf_food'`]);
+
+// final reconciliation: cached balances == Σ posted lines
+const drift = await one(`SELECT COUNT(*) n FROM ledger_accounts a WHERE a.balance <> COALESCE((SELECT SUM(l.debit-l.credit) FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id AND e.status='posted' WHERE l.account_id=a.id),0)`);
+Number(drift.n) === 0 ? ok('reconciliation: cached balances == Σ posted lines') : bad('reconciliation', `${drift.n} accounts drifted`);
+const tb = Number((await one(`SELECT SUM(balance) s FROM ledger_accounts WHERE tenant_id='t1'`)).s);
+tb === 0 ? ok('trial balance: Σ all account balances = 0') : bad('trial balance', String(tb));
+
+db.close(); // file is removed at next run start (Windows keeps the handle briefly)
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

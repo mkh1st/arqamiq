@@ -1,0 +1,44 @@
+{
+  "meta": {
+    "title": "আরকামিক · ArqamiQ",
+    "description": "আধুনিক প্রতিষ্ঠানের বুদ্ধিমান হিসাবখাতা"
+  },
+  "common": {
+    "appName": "ArqamiQ · আরকামিক",
+    "language": {
+      "bn": "বাংলা",
+      "en": "English"
+    },
+    "switchLanguage": "ভাষা পরিবর্তন"
+  },
+  "home": {
+    "tagline": "আধুনিক প্রতিষ্ঠানের বুদ্ধিমান হিসাবখাতা",
+    "start": "শুরু করুন"
+  },
+  "notFound": {
+    "title": "পৃষ্ঠাটি খুঁজে পাওয়া যায়নি",
+    "body": "আপনি যে পৃষ্ঠাটি খুঁজছেন সেটি নেই অথবা সরানো হয়েছে।",
+    "home": "হোমে ফিরে যান"
+  },
+  "glossary": {
+    "fund": "তহবিল",
+    "generalFund": "সাধারণ তহবিল",
+    "miskinFund": "মিসকিন তহবিল",
+    "fatihaFund": "ফাতিহা তহবিল",
+    "incomeHead": "আয় খাত",
+    "expenseHead": "ব্যয় খাত",
+    "subtype": "উপখাত",
+    "donation": "দান",
+    "pledge": "প্রতিশ্রুতি",
+    "goods": "পণ্য",
+    "transfer": "তহবিল স্থানান্তর",
+    "receipt": "রসিদ",
+    "balance": "জমা / ব্যালেন্স",
+    "paid": "পরিশোধিত",
+    "partial": "আংশিক",
+    "unpaid": "বকেয়া",
+    "void": "বাতিল",
+    "collector": "আদায়কারী",
+    "cashier": "ক্যাশিয়ার"
+  }
+}

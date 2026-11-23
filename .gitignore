@@ -1,0 +1,9 @@
+node_modules/
+.next/
+*.db
+*.db-journal
+.env*
+!.env.example
+*.tsbuildinfo
+test-results/
+playwright-report/

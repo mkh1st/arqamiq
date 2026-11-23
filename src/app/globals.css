@@ -1,0 +1,17 @@
+@import 'tailwindcss';
+
+/* Semantic colours (CONTEXT section 8): income emerald, expense rose, transfer sky, goods amber.
+   Brand primary comes from concept-logo.jpg in a later design step. */
+@theme {
+  --color-income: #059669;
+  --color-expense: #e11d48;
+  --color-transfer: #0284c7;
+  --color-goods: #d97706;
+}
+
+html { -webkit-text-size-adjust: 100%; }
+/* Latin face first, then Bengali face (disjoint unicode-ranges), then system fallbacks. */
+body {
+  min-height: 100dvh;
+  font-family: var(--font-hind-latin), var(--font-hind-bn), 'Noto Sans Bengali', system-ui, sans-serif;
+}

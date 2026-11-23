@@ -1,0 +1,2292 @@
+{
+  "project": "ArqamiQ — Intelligent Ledger for Modern Institutions",
+  "stack": "Next.js 15 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
+  "current_phase": "P2",
+  "current_task": {
+    "id": "P2-S01",
+    "title": "Staff auth with Better Auth (email or mobile + password)",
+    "details": "Staff can sign up, log in and out; sessions stored in DB.",
+    "next_action": "Better Auth with Drizzle adapter on existing users/sessions/auth_accounts/verifications tables",
+    "files": [
+      "src/server/auth/*",
+      "src/app/api/auth/[...all]/route.ts",
+      "src/app/[locale]/(public)/login/*",
+      "src/app/[locale]/(public)/signup/*"
+    ],
+    "notes": []
+  },
+  "meta": {
+    "schema_version": "2.0",
+    "created": "2026-11-24",
+    "updated": "2026-11-24",
+    "bootstrapped_by": "Claude Code (Opus 5.5) following .ai/protocols/bootstrap.md",
+    "phase_sources": [
+      ".ai/CONTEXT.md",
+      ".ai/AGENT_SKILLS.md",
+      ".ai/LEDGER_RULES.md",
+      "package.json",
+      "src/db/*",
+      "scripts/ledger-smoke.ts"
+    ],
+    "paths": {
+      "context": ".ai/CONTEXT.md",
+      "agent_rules": ".ai/AGENT_SKILLS.md",
+      "accounting_rules": ".ai/LEDGER_RULES.md",
+      "progress": ".ai/progress.md",
+      "script": ".ai/trigger-ledger-update.cjs",
+      "agent_entry": "AGENTS.md (Codex, Antigravity) · CLAUDE.md and GEMINI.md import it"
+    },
+    "change_summary": [
+      "2026-11-24: bootstrap. 14 phases (P0-P13), 38 steps. P0-S01 done before bootstrap; P0-S02 opened for the schema/migration drift found while bootstrapping.",
+      "2026-11-24: P0-S02 done (migration regenerated, transfer smoke cases added, LEDGER_RULES I13/5.3 synced). Next: P1-S01.",
+      "2026-11-24: P0-S02 reviewed, not passed. Appended P0-S03 + CR01; P8-S01 now depends on P0-S03. current_task unchanged (P1-S01) pending user choice.",
+      "2026-11-24: P0-S03 done (transfer hardening A/B/D/H/G, 73 tests green), review pending. Appended P0-S04 (blocked: user decision on E), CR02. P8-S01 depends on P0-S04. current_task unchanged: P1-S01.",
+      "2026-11-24: P0-S04 done (admin-change guard, 82 tests green), review pending. CR01 closed. P5-S02/P8-S01 acceptance extended.",
+      "2026-11-24: P1-S01 done (Next 15 scaffold, lint guard, vitest, Playwright browser harness, 6/6 browser tests). DoD now requires browser proof for UI. Next: P1-S02.",
+      "2026-11-24: review round 2 of P0-S03/S04/P1-S01. Added P0-S05 (done, review pending) and P1-S04 (CSP + Next upgrade), CR03 open. P0-S03/S04/P1-S01 review_state=fixed. Next: P1-S02.",
+      "2026-11-24: P1-S02 done (money/date/words libs, 105 unit tests, 8 browser tests incl. 5 time zones), review pending. CR04 open (Bangla spelling review). Next: P1-S03.",
+      "2026-11-24: user decisions D13 (restricted flag frozen once fund has entries: implemented, 104/0) and D14 (write wrapper, scheduled in P2-S02). CR03 closed.",
+      "2026-11-24: P1-S03 done (next-intl, bn/en messages, self-hosted Hind Siliguri, i18n:check, localized 404, toggle). 119 unit + 48 browser tests. Next: P1-S04.",
+      "2026-11-24: P1-S04 done: Next 16.4.6 upgrade (0 prod vulnerabilities) and strict nonce CSP, browser-proven incl. XSS simulation. 131 unit + 69 browser tests. Next: P2-S01."
+    ]
+  },
+  "agent_protocol": [
+    "Session start: read .ai/ledger.json, then .ai/CONTEXT.md; announce project, phase and current task.",
+    "Before code: read the step's refs; .ai/AGENT_SKILLS.md always; .ai/LEDGER_RULES.md before any money code.",
+    "Write a short think-first plan into the step's notes, then work only inside the step's scope.",
+    "Gate: global_definition_of_done + the step's acceptance, security and verify lists.",
+    "On done: flip done/status, set completed_at, move next:true to the next not-done item, update current_phase/current_task, run node .ai/trigger-ledger-update.cjs --task-done.",
+    "Never write .ai/progress.md unless the user says 'save progress' (then --append-progress).",
+    "Never delete or reorder todo items; append new steps at the end of their phase, then run --validate."
+  ],
+  "status_values": [
+    "todo",
+    "in_progress",
+    "blocked",
+    "done"
+  ],
+  "platform_facts": {
+    "verified_on": "2026-11-24",
+    "os": "Windows 11, Laragon folder D:\\laragon\\www\\arqamiq (not a git repo yet)",
+    "node": "v22.22.0",
+    "npm_scripts": [
+      "build",
+      "db:generate",
+      "db:migrate",
+      "db:studio",
+      "dev",
+      "i18n:check",
+      "lint",
+      "start",
+      "test",
+      "test:e2e",
+      "test:ledger",
+      "typecheck"
+    ],
+    "installed_deps": [
+      "@libsql/client ^0.15",
+      "drizzle-orm ^0.44",
+      "ulid ^3",
+      "drizzle-kit ^0.31",
+      "tsx ^4.19",
+      "typescript ^5.6"
+    ],
+    "db_tables": 33,
+    "next_app_exists": true,
+    "typecheck": "passes (2026-11-24)",
+    "test_ledger": "passes: 104 passed, 0 failed (2026-11-24)",
+    "test_db": "scripts/ledger-smoke.ts recreates ./ledger-smoke.db each run (gitignored *.db)",
+    "test_e2e": "69 passed (home, headers, locale, csp, libs-in-Chrome x 3 viewports), real Chrome, production build",
+    "browser": "Chrome at C:/Program Files/Google/Chrome/Application; Playwright uses channel \"chrome\" (no browser download)",
+    "git": "initialised 2026-11-24, no commits yet",
+    "npm_audit": "prod: 0 vulnerabilities. dev: 4 moderate (drizzle-kit -> old esbuild dev server), accepted",
+    "libsql_client_note": "@libsql/client opens a new connection per transaction: connection pragmas are lost; use beginWrite()",
+    "test_unit": "131 passed (vitest: src/lib, src/i18n)",
+    "i18n": "next-intl 4: locales bn (default), en; prefix always; detection off",
+    "next": "Next 16.4.6 (Turbopack), React 19.3, proxy.ts, eslint-config-next 16 (flat)",
+    "csp": "nonce + strict-dynamic, per-request rendering, enforced; CSP_REPORT_ONLY=1 for report-only"
+  },
+  "global_definition_of_done": [
+    "npm run typecheck, npm run lint and npm run test:ledger pass (0 failed); UI changes also pass npm run test:e2e.",
+    "Schema change ⇒ npm run db:generate, migration committed with schema.ts, triggers.sql, LEDGER_RULES.md and a smoke case in the same change.",
+    "triggers.sql never weakened to make something pass (AGENT_SKILLS §0.2).",
+    "Money as integer poisha via src/lib/money.ts; business dates via src/lib/date.ts (Asia/Dhaka).",
+    "Every Server Action: zod-parsed input, getCtx + requireRole + assertWritable, returns {ok,data}|{ok:false,code}.",
+    "Every tenant query goes through tenantDb(ctx); a tenant-B-cannot-touch-tenant-A test exists for new repo functions.",
+    "Every mutation writes an audit row in the same transaction; no hard deletes of financial or master data.",
+    "All user-visible strings in bn.json and en.json (both in the same change).",
+    "UI proven in a real browser: a Playwright test in e2e/ (npm run test:e2e) covers 360, 375 and 1280 px: renders, no console errors, no horizontal scroll, touch targets >= 44px, loading/empty/error states.",
+    "Report lists every changed file, exact test counts, what was NOT checked, and an Improvement review section."
+  ],
+  "phases": {
+    "P0": "Data layer foundation (schema, triggers, migrations, ledger smoke test)",
+    "P1": "App scaffold and core libraries",
+    "P2": "Auth, tenancy, RBAC and audit",
+    "P3": "Posting engine and uploads",
+    "P4": "Entry flow, receipts and transactions",
+    "P5": "Settings and master data",
+    "P6": "Donors, pledges and donor portal",
+    "P7": "In-kind goods",
+    "P8": "Inter-fund transfers",
+    "P9": "Dashboard, reports, exports and integrity job",
+    "P10": "Online payments",
+    "P11": "Super Admin and feedback",
+    "P12": "PWA (installable web app)",
+    "P13": "End-to-end quality, launch and Android TWA"
+  },
+  "decisions": [
+    {
+      "id": "D01",
+      "date": "2026-11-24",
+      "title": "Hosting on Vercel; Server Actions on the Node runtime",
+      "why": "Zero-config Next.js, preview deploys; @libsql/client and PDF/Excel libs need Node (CONTEXT §2)."
+    },
+    {
+      "id": "D02",
+      "date": "2026-11-24",
+      "title": "Turso (libSQL) + Drizzle, one shared DB with tenant_id isolation",
+      "why": "Triggers enforce ledger invariants, interactive transactions for posting, edge replicas near BD (CONTEXT §2)."
+    },
+    {
+      "id": "D03",
+      "date": "2026-11-24",
+      "title": "Fund accounting with real double entry; balances changed only by triggers",
+      "why": "Ledger correctness is enforced by the DB, not only the app (LEDGER_RULES §1, §3)."
+    },
+    {
+      "id": "D04",
+      "date": "2026-11-24",
+      "title": "Money in integer poisha, quantities in milli-units, dates as Asia/Dhaka YYYY-MM-DD, ULID ids",
+      "why": "No float errors; BD date differs from UTC after 18:00 UTC (LEDGER_RULES §2)."
+    },
+    {
+      "id": "D05",
+      "date": "2026-11-24",
+      "title": "Calendar fiscal year Jan–Dec",
+      "why": "Confirmed decision (CONTEXT §2)."
+    },
+    {
+      "id": "D06",
+      "date": "2026-11-24",
+      "title": "Online-only v1; schema ready for offline (ULIDs, idempotency keys)",
+      "why": "Confirmed decision (CONTEXT §2)."
+    },
+    {
+      "id": "D07",
+      "date": "2026-11-24",
+      "title": "Overdraft blocked; per-fund opt-in, audited",
+      "why": "Confirmed decision; I6 (LEDGER_RULES §6)."
+    },
+    {
+      "id": "D08",
+      "date": "2026-11-24",
+      "title": "Restricted-fund transfers need a Tamleek/Hilla note; approval mode direct / maker_checker / solo_admin",
+      "why": "Found in schema.ts and triggers.sql during bootstrap (ift_tamleek_required, ift_approval_rules). Docs synced in P0-S02."
+    },
+    {
+      "id": "D09",
+      "date": "2026-11-24",
+      "title": "Donor login is Donor ID + 6-digit PIN (scrypt, lockout), no SMS",
+      "why": "No SMS cost (CONTEXT §2, §13)."
+    },
+    {
+      "id": "D10",
+      "date": "2026-11-24",
+      "title": "Impersonation read-only by default; write needs elevation + reason; max 30 min",
+      "why": "Confirmed decision (CONTEXT §6)."
+    },
+    {
+      "id": "D11",
+      "date": "2026-11-24",
+      "title": "Android via TWA (Bubblewrap), not Capacitor",
+      "why": "One codebase, ~1 MB APK; revisit only for Bluetooth thermal printing (CONTEXT §2)."
+    },
+    {
+      "id": "D12",
+      "date": "2026-11-24",
+      "title": "PDFs built client-side with pdfmake + Noto Sans Bengali; Excel with exceljs server-side",
+      "why": "No headless Chrome on Vercel functions; lazy-load to keep bundles small (CONTEXT §10)."
+    },
+    {
+      "id": "D13",
+      "date": "2026-11-24",
+      "title": "A fund's restricted flag is editable only while the fund has zero ledger entries",
+      "why": "User decision (CR03): guarantees strict Shariah compliance and stops Tamleek/maker-checker bypass on Zakat/Miskin funds. Enforced by trigger fund_restriction_frozen; UI disables the toggle with an explanation."
+    },
+    {
+      "id": "D14",
+      "date": "2026-11-24",
+      "title": "All writes go through one repo-level wrapper built on beginWrite()",
+      "why": "User decision: @libsql/client loses connection pragmas per transaction, so recursive_triggers (REPLACE protection) must be set inside every write transaction. The wrapper plus a lint ban on raw .transaction()/.batch() make it impossible to forget. Built in P2-S02."
+    }
+  ],
+  "change_requests": [
+    {
+      "id": "CR01",
+      "date": "2026-11-24",
+      "status": "done",
+      "title": "Harden interfund transfer triggers",
+      "detail": "P0-S02 review found holes A, B, D, H, E (see P0-S03). E (admin demotion to dodge maker-checker) needs a business decision. 2026-11-24: A, B, D, H (+G accounts) done in P0-S03; E moved to P0-S04, awaiting user decision. 2026-11-24: E done in P0-S04 (user approved the block). CR01 closed.",
+      "raised_by_step": "P0-S02"
+    },
+    {
+      "id": "CR02",
+      "date": "2026-11-24",
+      "status": "open",
+      "title": "trim() whitespace weakness in other CHECKs",
+      "detail": "imp_reason_ck, impersonation elevation reason and reversal_reason CHECKs in schema.ts use trim() that strips spaces only. Same fix as P0-S03 H; low risk. Do when those areas are built (P3-S02, P11-S02).",
+      "raised_by_step": "P0-S03"
+    },
+    {
+      "id": "CR03",
+      "date": "2026-11-24",
+      "status": "done",
+      "title": "May a fund's restricted flag change after it holds money?",
+      "detail": "fund_restriction_frozen only blocks the flip while a transfer out of the fund is pending. A Zakat/Miskin fund turning unrestricted drops tamleek and maker-checker for its future transfers. Options: (a) leave as an audited admin setting (current), (b) forbid unrestricted once the fund has posted entries, (c) require a second admin or Super Admin. Needs the user. 2026-11-24: user chose option (b): forbidden once the fund has any ledger entry. Done in the trigger (test:ledger 104/0). UI part in P5-S01.",
+      "raised_by_step": "P0-S05"
+    },
+    {
+      "id": "CR04",
+      "date": "2026-11-24",
+      "status": "open",
+      "title": "Native-speaker review of Bangla amount-in-words spellings",
+      "detail": "src/lib/bn-words.ts holds a hand-written 0-99 table (Bangla Academy forms from the author’s knowledge). Variants exist (ঊনিশ/উনিশ, ছয় forms, অষ্টাশি vs আটাশি for 88). A Bangla-speaking accountant should check all 99 words and the shapes (একশত, দুইশত) before receipts go live.",
+      "raised_by_step": "P1-S02"
+    }
+  ],
+  "open_questions_ref": "No open-questions file yet. Ask the human; record each answer as a new decisions[] entry.",
+  "todo": [
+    {
+      "id": "P0-S01",
+      "phase": "P0",
+      "title": "Ledger schema, triggers, migration runner and smoke test",
+      "done": true,
+      "next": false,
+      "status": "done",
+      "depends_on": [],
+      "refs": [
+        "LEDGER_RULES.md §1-§4",
+        "CONTEXT.md §4"
+      ],
+      "goal": "All 33 tables, invariants I1-I16 as SQL triggers/CHECKs, and a smoke test proving them on a real SQLite file.",
+      "actions": [
+        "Define schema in src/db/schema.ts",
+        "Write src/db/triggers.sql",
+        "Generate drizzle/0000_init.sql",
+        "Write src/db/migrate.ts",
+        "Write scripts/ledger-smoke.ts"
+      ],
+      "files": [
+        "src/db/schema.ts",
+        "src/db/triggers.sql",
+        "src/db/migrate.ts",
+        "drizzle/*",
+        "scripts/ledger-smoke.ts",
+        "drizzle.config.ts",
+        "package.json",
+        "tsconfig.json"
+      ],
+      "acceptance": [
+        "npm run typecheck passes",
+        "npm run test:ledger passes"
+      ],
+      "security": [
+        "Triggers block cross-tenant lines (I2) and edits to posted entries (I4)"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Later schema/trigger edits without regenerating the migration break the smoke test (happened: see P0-S02)"
+      ],
+      "review_focus": [
+        "Every I1-I16 invariant has a trigger and a smoke case",
+        "Triggers cannot be bypassed by UPDATE OF other columns"
+      ],
+      "verify": [],
+      "review_state": "pending",
+      "completed_at": null,
+      "notes": [
+        "2026-11-24 bootstrap: built before the ledger existed; exact completion date unknown. No independent review on record, so review_state=pending.",
+        "2026-11-24 bootstrap: typecheck passes; test:ledger later broken by the transfer-approval change (P0-S02)."
+      ]
+    },
+    {
+      "id": "P0-S02",
+      "phase": "P0",
+      "title": "Sync transfer-approval change into migration, rules and smoke test",
+      "done": true,
+      "next": false,
+      "status": "done",
+      "depends_on": [
+        "P0-S01"
+      ],
+      "refs": [
+        "LEDGER_RULES.md §3 I13, §5.3",
+        "src/db/triggers.sql (ift_tamleek_required, ift_tenant_consistency, ift_approval_rules)",
+        "AGENT_SKILLS.md §6"
+      ],
+      "goal": "Migration matches schema.ts again, test:ledger is green, and the docs describe the real transfer rules.",
+      "actions": [
+        "npm run db:generate (no deployed DB yet: regenerate the init migration rather than stacking a patch, unless the human prefers a 0001 migration)",
+        "npm run test:ledger until green",
+        "Add smoke cases: TAMLEEK_REQUIRED on insert and on post, TRANSFER_TENANT_MISMATCH via tamleek attachment, APPROVER_NOT_ADMIN, ADMIN_COUNT_MISMATCH, APPROVAL_MODE_INVALID, solo_admin self-approval allowed only with exactly 1 active admin",
+        "Update LEDGER_RULES.md I13 and §5.3 to the direct / maker_checker / solo_admin rules and the tamleek requirement"
+      ],
+      "files": [
+        "drizzle/*",
+        "scripts/ledger-smoke.ts",
+        ".ai/LEDGER_RULES.md"
+      ],
+      "acceptance": [
+        "npm run test:ledger: 0 failed, includes every new LEDGER:* code above",
+        "LEDGER_RULES.md matches triggers.sql"
+      ],
+      "security": [
+        "solo_admin cannot be claimed when ≥ 2 active admins exist (admin_count snapshot checked by trigger)",
+        "tamleek attachment must belong to the same tenant"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Editing triggers to make the test pass instead of fixing the migration",
+        "drizzle-kit may ask rename-vs-create questions; answer 'create column'",
+        "A test must fail before the fix (it already does: SQLITE_ERROR no such column)"
+      ],
+      "review_focus": [
+        "Can a single admin bypass maker-checker by deactivating the other admin mid-flow?",
+        "Is admin_count_at_approval race-safe inside the posting transaction?"
+      ],
+      "verify": [
+        "npm run test:ledger",
+        "Diff drizzle/0000_init.sql (or 0001) shows the 4 new interfund_transfers columns + CHECKs"
+      ],
+      "completed_at": "2026-11-23T19:59:03Z",
+      "notes": [
+        "2026-11-24 bootstrap: found while running test:ledger — crash at scripts/ledger-smoke.ts:193, 'no such column: NEW.tamleek_attachment_id'; drizzle/0000_init.sql has 0 'tamleek' matches.",
+        "2026-11-24 done by Sonnet 5.5: regenerated drizzle/0000_init.sql (old one backed up outside repo; diff = 4 columns, 1 FK, ift_posted_ck extended, ift_tamleek_len_ck added, nothing else). Rewrote the transfers section of scripts/ledger-smoke.ts (old fixture predated the rules): +11 cases. test:ledger 59 passed / 0 failed; typecheck clean. LEDGER_RULES I13, 5.3 and edge-case row updated.",
+        "Review pending (required): independent reviewer should check admin-count race and the unrestricted-source tamleek CHECK path.",
+        "2026-11-24 REVIEW (Sonnet 5.5, probes run on a throwaway DB, files removed): NOT passed. 5 holes found, tracked in P0-S03 / CR01: A insert-as-posted bypasses ift_approval_rules; B pending transfer can be moved to another tenant fund; D posted transfer can link any entry (wrong type/amount); H tamleek note of 10 newlines passes (trim strips spaces only); E demote-other-admin then solo self-approve works. Race on admin count: not a hole inside one write tx (SQLite serialises), provided the app posts in a single libSQL write tx."
+      ],
+      "review_state": "pending"
+    },
+    {
+      "id": "P0-S03",
+      "phase": "P0",
+      "title": "Harden transfer triggers (review findings of P0-S02)",
+      "done": true,
+      "next": false,
+      "status": "done",
+      "depends_on": [
+        "P0-S02"
+      ],
+      "refs": [
+        "LEDGER_RULES.md I13, 5.3",
+        "src/db/triggers.sql ift_*",
+        "P0-S02 notes (review)",
+        "CR01"
+      ],
+      "goal": "A restricted-fund transfer cannot reach posted state, or change identity, except through the approval rules.",
+      "actions": [
+        "A: BEFORE INSERT trigger on interfund_transfers: status must be pending_approval, and approved_by/entry_id/approval_mode/admin_count_at_approval/decided_at must be NULL (LEDGER:TRANSFER_STATE).",
+        "B/C: BEFORE UPDATE trigger: tenant_id, from/to fund and account ids, amount, requested_by never change (LEDGER:TRANSFER_FIELDS_IMMUTABLE); re-check tenant of both funds and accounts is NOT needed once immutable.",
+        "D: at posting, entry_id must reference a posted entry of type transfer, same tenant, amount = 2 x transfer amount; add UNIQUE index on interfund_transfers.entry_id (LEDGER:TRANSFER_ENTRY_MISMATCH).",
+        "H: tamleek and reason length checks use trim(x, space+tab+LF+CR) in triggers.sql AND schema.ts CHECKs, then db:generate (regenerate init again).",
+        "E: moved to P0-S04 (needs a business decision from the user).",
+        "Add smoke cases that FAIL before each fix: A, A2, B, D, H (newlines), E (if approved). Keep the 59 existing passing.",
+        "Update LEDGER_RULES I13 and AGENT_SKILLS note: posting transfers must use one libSQL write transaction."
+      ],
+      "files": [
+        "src/db/triggers.sql",
+        "src/db/schema.ts",
+        "drizzle/*",
+        "scripts/ledger-smoke.ts",
+        ".ai/LEDGER_RULES.md"
+      ],
+      "acceptance": [
+        "npm run test:ledger: 0 failed; each new case proven failing before its fix",
+        "Review probes A, A2, B, D, H are covered by smoke cases and all blocked (E tracked in P0-S04)"
+      ],
+      "security": [
+        "No approval path except UPDATE status -> posted through ift_approval_rules",
+        "Money cannot be linked to a transfer by an unrelated entry"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Fixing A by editing ift_approval_rules to also fire on INSERT: posted rows need a real entry first, so reject non-pending inserts instead",
+        "trim() strips only spaces: also fix the existing reason CHECK (>= 5)"
+      ],
+      "review_focus": [
+        "Any other write path to status=posted",
+        "Entry/transfer linkage: amount, accounts, tenant, uniqueness"
+      ],
+      "verify": [
+        "npm run test:ledger",
+        "npm run typecheck"
+      ],
+      "completed_at": "2026-11-23T20:10:15Z",
+      "notes": [
+        "2026-11-24 created from the P0-S02 review. Needs the user to decide item E before it can be finished.",
+        "2026-11-24 done by Sonnet 5.5, tests first: 20 new cases failed before the fix, then test:ledger 73 passed / 0 failed, typecheck clean.",
+        "Changes: triggers ift_insert_pending_only (A), ift_fields_immutable (B/C), ift_tenant_consistency now also checks account tenant, fund and liquid type (extra hole G found while fixing), ift_approval_rules ends with entry-linkage check (D) + unique index ift_entry_uq; trim() set to space+tab+LF+CR in tamleek triggers and ift_reason_ck / ift_tamleek_len_ck (H); drizzle/0000_init.sql regenerated again (diff = those 2 CHECKs + 1 unique index).",
+        "Same trim()-strips-only-spaces weakness remains outside transfers: imp_reason_ck, elevation reason CHECK, reversal_reason CHECK in schema.ts. Not touched (out of scope); see change request CR02.",
+        "Independent review still required (review_state pending). Reviewer: try to reach status=posted by any path other than UPDATE through ift_approval_rules; check entry linkage cannot be satisfied by a different entry.",
+        "2026-11-24 REVIEW round 2 (Sonnet 5.5, same agent family as the author; fresh attack probes on a throwaway DB, files removed): found DELETE/REPLACE of posted transfers, unicode-space notes, fund restriction flip: fixed in P0-S05. review_state=fixed. A reviewer from a different agent/model is still advisable for this critical step."
+      ],
+      "review_state": "fixed"
+    },
+    {
+      "id": "P0-S04",
+      "phase": "P0",
+      "title": "Decide and enforce the admin-demotion guard for restricted transfers",
+      "done": true,
+      "next": false,
+      "status": "done",
+      "depends_on": [
+        "P0-S03"
+      ],
+      "refs": [
+        "P0-S02 review finding E",
+        "LEDGER_RULES.md I13, 5.3",
+        "CONTEXT.md 5 (RBAC)",
+        "CR01"
+      ],
+      "goal": "A single admin cannot dodge maker-checker by demoting or deactivating the other admin to become solo_admin.",
+      "actions": [
+        "DECIDED by the user 2026-11-24: block demotion/deactivation of an inst_admin while a restricted transfer is pending_approval (LEDGER:ADMIN_CHANGE_BLOCKED), as triggers on memberships (update and delete).",
+        "Residual risk (demote, then request, then solo-approve in separate transactions) is only mitigated by audit and notification; decide whether to also require a cooling period or notify all admins on role change.",
+        "Smoke case that fails before the fix (probe E: 2 admins, demote + self-approve in one tx).",
+        "Update LEDGER_RULES I13 and P5-S02 acceptance."
+      ],
+      "files": [
+        "src/db/triggers.sql",
+        "scripts/ledger-smoke.ts",
+        ".ai/LEDGER_RULES.md"
+      ],
+      "acceptance": [
+        "Probe E blocked",
+        "Last-admin and normal role changes (no pending restricted transfer) still work"
+      ],
+      "security": [
+        "No path lets one person both create and approve a restricted transfer while 2+ admins exist, unless the other admin changed outside a pending request"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Blocking all admin changes while any transfer is pending can lock an institution out if the pending request is abandoned: the requester or another admin must be able to cancel it"
+      ],
+      "review_focus": [
+        "Deadlock cases: pending request, one admin leaves",
+        "Interaction with P5-S02 last-admin rule"
+      ],
+      "verify": [
+        "npm run test:ledger"
+      ],
+      "completed_at": "2026-11-23T20:13:41Z",
+      "notes": [
+        "2026-11-24 user decision: \"Yes, block it\". Done by Sonnet 5.5, tests first: 5 new E cases failed before the fix, then test:ledger 82 passed / 0 failed, typecheck clean.",
+        "Added triggers mem_admin_change_blocked (UPDATE: role, status, user or tenant change of an active admin) and mem_admin_delete_blocked (DELETE, also reached by the users ON DELETE CASCADE). Not blocked: unrestricted-source pending transfers, status changes of transfers (cancel/reject is the escape hatch), edits that keep the admin active.",
+        "Residual risk (documented in LEDGER_RULES 5.3): demote, then request, then solo-approve in separate transactions. Mitigation is audit + notifying the other admin (P5-S02). No cooling period invented.",
+        "App duties: P5-S02 must show a cancel-request action when it hits ADMIN_CHANGE_BLOCKED; P8-S01 must let any active admin cancel/reject a pending request.",
+        "2026-11-24 REVIEW round 2 (Sonnet 5.5, same agent family as the author; fresh attack probes on a throwaway DB, files removed): user delete cascade is blocked (verified); fund-restriction flip bypass found and fixed in P0-S05. review_state=fixed."
+      ],
+      "review_state": "fixed"
+    },
+    {
+      "id": "P0-S05",
+      "phase": "P0",
+      "title": "Close review findings: delete, REPLACE, unicode-space and fund-flip holes",
+      "done": true,
+      "next": false,
+      "status": "done",
+      "depends_on": [
+        "P0-S04"
+      ],
+      "refs": [
+        "P0-S03/S04/P1-S01 review notes",
+        "LEDGER_RULES.md section 10",
+        "AGENT_SKILLS.md hard rule 9"
+      ],
+      "goal": "Append-only and approval guarantees hold even against INSERT OR REPLACE, deletes, unicode whitespace and mid-flight fund changes.",
+      "actions": [
+        "ift_no_delete + id immutable on transfers (R1-R4)",
+        "src/db/pragmas.ts beginWrite(): recursive_triggers inside every write tx so REPLACE fires delete triggers (R2, R9 incl. audit_logs, ledger_accounts, posted memo entries)",
+        "src/db/ws.ts whitespace set mirrored in triggers.sql and schema CHECKs, drift test (R5)",
+        "fund_restriction_frozen trigger (R7/R8)",
+        "ESLint: ban OR REPLACE / REPLACE INTO strings in src/; dynamic db imports banned"
+      ],
+      "files": [
+        "src/db/pragmas.ts",
+        "src/db/ws.ts",
+        "src/db/triggers.sql",
+        "src/db/schema.ts",
+        "src/db/migrate.ts",
+        "scripts/ledger-smoke.ts",
+        "eslint.config.mjs",
+        "drizzle/*",
+        ".ai/LEDGER_RULES.md",
+        ".ai/AGENT_SKILLS.md"
+      ],
+      "acceptance": [
+        "test:ledger 99 passed / 0 failed; 14 new cases failed before the fixes",
+        "lint ban proven on bad vs good strings"
+      ],
+      "security": [
+        "No append-only table can be overwritten by REPLACE when beginWrite() is used",
+        "Restricted/unrestricted status cannot flip under a pending transfer"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "A pragma set once on @libsql/client is lost: the client opens a new connection per transaction (observed: pragma read 0 after the first transaction). Only beginWrite() is reliable.",
+        "Behaviour on a real Turso remote connection is NOT verified",
+        "Unicode whitespace list is finite; app-level zod must reject too"
+      ],
+      "review_focus": [
+        "Any write path not using beginWrite()",
+        "Tables with unique keys other than id: REPLACE relies on their delete triggers firing",
+        "Whitespace set completeness"
+      ],
+      "verify": [
+        "npm run test:ledger",
+        "npm run lint",
+        "Check recursive_triggers inside a transaction on real Turso (P13-S02)"
+      ],
+      "completed_at": "2026-11-23T21:00:34Z",
+      "review_state": "pending",
+      "notes": [
+        "2026-11-24 done by Sonnet 5.5, tests first: 14 new smoke cases failed before, then 99 passed / 0 failed. Lint probe: 2 bad REPLACE strings flagged, ON CONFLICT and plain \"replace the text\" not flagged.",
+        "Evidence before fix: REPLACE over an audit row, a ledger account without lines and a posted 0-line memo entry all succeeded; the replaced posted transfer left balance drift and trial balance -110000.",
+        "Receipts, pledge allocations and impersonation sessions rely on their existing BEFORE DELETE triggers firing under recursive_triggers (same mechanism); only audit, accounts, entries and transfers have explicit REPLACE tests.",
+        "2026-11-24 CR03 implemented here at the user's decision (D13): fund_restriction_frozen now blocks any change of is_restricted once a journal line touches the fund (pending-transfer check kept as second guard). Tests first: 5 new cases failed, then test:ledger 104 passed / 0 failed. Cases: blocked both directions with entries, same-value re-save ok, empty fund flips freely, flip+first-entry in one tx blocked, reversed entry keeps fund frozen."
+      ]
+    },
+    {
+      "id": "P1-S01",
+      "phase": "P1",
+      "title": "Scaffold Next.js 15 app with Tailwind v4, shadcn/ui and lint guards",
+      "done": true,
+      "next": false,
+      "status": "done",
+      "depends_on": [
+        "P0-S02"
+      ],
+      "refs": [
+        "CONTEXT.md §2, §3 folder layout",
+        "AGENT_SKILLS.md §1, §4"
+      ],
+      "goal": "A running Next.js App Router project in this folder that keeps the existing src/db and scripts intact.",
+      "actions": [
+        "Add next, react, react-dom, tailwindcss v4, shadcn/ui (Radix), lucide-react to the existing package.json (do not overwrite)",
+        "tsconfig: strict + noUncheckedIndexedAccess",
+        "ESLint no-restricted-imports: importing src/db outside src/db/repo and src/server/ledger fails",
+        "Vitest setup",
+        "git init + .gitignore check (never commit .env*, *.db)"
+      ],
+      "files": [
+        "package.json",
+        "tsconfig.json",
+        "next.config.ts",
+        "eslint.config.mjs",
+        "vitest.config.ts",
+        "src/app/layout.tsx",
+        "src/app/globals.css",
+        "src/components/ui/*"
+      ],
+      "acceptance": [
+        "npm run dev serves a page",
+        "npm run lint fails on a forbidden db import (tested once)",
+        "npm run typecheck and test:ledger still pass",
+        "Browser-proven (added at the user request): npm run test:e2e passes 6/6 in real Chrome at 360, 375 and 1280 px"
+      ],
+      "security": [
+        "No secrets in repo; .env.example lists CONTEXT §12 vars without values"
+      ],
+      "risk": "sensitive",
+      "review": "recommended",
+      "pitfalls": [
+        "create-next-app overwriting package.json/tsconfig and losing db scripts",
+        "Edge runtime chosen by default for routes that need @libsql/client"
+      ],
+      "review_focus": [
+        "Lint rule really blocks direct db imports",
+        "Bundle defaults keep JS budget reachable"
+      ],
+      "verify": [
+        "npm run lint",
+        "npm run build"
+      ],
+      "completed_at": "2026-11-23T20:23:59Z",
+      "notes": [
+        "2026-11-24 done by Sonnet 5.5. Added next 15.5, react 19, tailwind 4 (@tailwindcss/postcss), shadcn/ui (components.json + cn + Button, hand-written, no CLI), lucide-react, eslint 9 + eslint-config-next, vitest, @playwright/test. package.json/tsconfig.json extended, not overwritten (db scripts intact).",
+        "Lint guard proven: forbidden imports (@/db alias, relative db path, @libsql/client) fail with exit 1 outside src/db and src/server/ledger; allowed zones are clean; .ai/** is excluded from lint.",
+        "Browser proof (user request): checked manually in the built-in browser at 375 and 1280 px, then encoded as e2e/home.spec.ts (Playwright, installed Chrome via channel \"chrome\", production build on port 3101). The test caught a real defect my manual check missed: favicon request returned 404 (no icon). Fixed with a placeholder src/app/icon.svg; test failed before, passes after. Brand icon is still to do (P12-S01).",
+        "Results: typecheck 0, lint 0 errors/0 warnings, test:ledger 82 passed/0 failed, test:e2e 6 passed, next build OK, first-load JS 103 kB (budget 150 kB).",
+        "git init done (no commit). .env*, *.db, .next, test-results ignored; only .env.example is tracked. serverExternalPackages keeps @libsql/client on the Node runtime.",
+        "Gaps: no Vitest unit test exists yet; npm test uses --passWithNoTests until the first test lands in P1-S02. Dev server compiles CSS lazily, so judge styling on the production build (what test:e2e does) or wait for compile.",
+        "2026-11-24 REVIEW round 2 (Sonnet 5.5, same agent family as the author; fresh attack probes on a throwaway DB, files removed): found: dynamic import() bypassed the lint guard; X-Powered-By and no security headers; npm audit: drizzle-orm <0.45.2 SQL-injection (high). Fixed: lint selector for dynamic imports (3 bad blocked, 2 legit allowed), poweredByHeader off + 5 security headers (e2e/headers.spec.ts failed before, passes), drizzle-orm 0.45.4 + drizzle-kit 0.31.11 (migration SQL identical, 99/0 tests). Accepted: 2 audit findings via next 15.5.29 -> postcss (build-time, attacker-controlled CSS only; fix requires Next 16): tracked in P1-S04. review_state=fixed."
+      ],
+      "review_state": "fixed"
+    },
+    {
+      "id": "P1-S02",
+      "phase": "P1",
+      "title": "Core libs: money, Dhaka dates, digits, Bangla amount-in-words",
+      "done": true,
+      "next": false,
+      "status": "done",
+      "depends_on": [
+        "P1-S01"
+      ],
+      "refs": [
+        "LEDGER_RULES.md §2",
+        "AGENT_SKILLS.md §1 Dates, §2 Numbers/Input/Amount in words"
+      ],
+      "goal": "The only sanctioned helpers for parsing/formatting money and business dates exist and are unit-tested.",
+      "actions": [
+        "src/lib/money.ts: toPoisha (string → integer, rejects >2 decimals, negatives where not allowed), formatTaka(poisha, locale)",
+        "src/lib/digits.ts or inside money.ts: normalizeDigits (০-৯ → 0-9)",
+        "src/lib/date.ts: todayDhaka(), toEntryDate(d)",
+        "src/lib/bn-words.ts: lakh/crore words in bn and en",
+        "src/lib/ulid.ts re-export"
+      ],
+      "files": [
+        "src/lib/money.ts",
+        "src/lib/date.ts",
+        "src/lib/bn-words.ts",
+        "src/lib/ulid.ts",
+        "src/lib/*.test.ts"
+      ],
+      "acceptance": [
+        "toPoisha('1,250.50') = 125050; formatTaka(125050,'bn') = '৳১,২৫০.৫০'",
+        "todayDhaka() returns the BD date at 23:30 UTC",
+        "1,25,000 → 'এক লক্ষ পঁচিশ হাজার টাকা মাত্র'",
+        "Browser-proven: e2e/lib-in-browser.spec.ts bundles the real libs and runs them in real Chrome (ICU, lakh grouping, symbol first, round trip, words) under 5 machine time zones"
+      ],
+      "security": [
+        "No parseFloat/Number()*100 on amounts anywhere"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Float maths in toPoisha ('0.29'*100 = 28.999…)",
+        "Using toISOString().slice(0,10) for business dates",
+        "Missing Bangla digits for Intl on older Android WebView"
+      ],
+      "review_focus": [
+        "Edge inputs: '', '.5', '১২৩.৪৫', '1e3', very large values beyond Number.MAX_SAFE_INTEGER"
+      ],
+      "verify": [
+        "npx vitest run src/lib"
+      ],
+      "completed_at": "2026-11-23T21:13:29Z",
+      "notes": [
+        "2026-11-24 done by Sonnet 5.5, tests first (3 suites failed on missing modules, then 105 unit tests pass).",
+        "Files: src/lib/money.ts (toPoisha, formatTaka, normalizeDigits, MoneyError, MAX_POISHA), date.ts (toEntryDate, todayDhaka, isEntryDate, fiscalYear), bn-words.ts (amountInWords bn/en, lakh/crore, paisa), ulid.ts; tests: src/lib/*.test.ts; browser: e2e/lib-in-browser.spec.ts; tsconfig lib += ES2023.Intl; esbuild added as devDependency (bundles libs for the browser test).",
+        "Design findings (checked, not assumed): Intl currency for BDT puts the symbol AFTER the number in bn-BD and groups en-BD in thousands, contradicting AGENT_SKILLS and the acceptance example. So formatTaka = sign + ৳ + Intl decimal (bn-BD digits / en-IN digits, both lakh grouping) built from an exact decimal string. AGENT_SKILLS section 2 corrected.",
+        "Behaviour: toPoisha is strict (no sign/exponent/inner spaces, max 2 decimals never rounded, lakh or Western commas, Bangla digits, leading ৳, \".5\" and \"5.\" accepted, > MAX_SAFE_INTEGER rejected). Zero is accepted: callers (zod/DB CHECK) decide if 0 is allowed.",
+        "Mutation check: 5 of 6 deliberate bugs caught (float maths, UTC date, silent rounding, lakh/thousand swap, duplicate word). Survivor = float division + toFixed in formatTaka: equivalent for every safe-integer amount except at the very top of the range, which has its own test (MAX_POISHA).",
+        "Browser proof: libs run in Chrome under Asia/Dhaka, UTC, America/Los_Angeles, Pacific/Kiritimati, Pacific/Pago_Pago: Dhaka date correct in all. Full gate: typecheck 0, lint 0, vitest 105, test:ledger 99/0, test:e2e 33 passed.",
+        "Known limits: Intl.NumberFormat.format(string) exact decimals need Chrome >= 106; on older WebViews it coerces to Number (still exact for normal amounts, may lose the last digits only above about 1e13 taka). Bangla word spellings (esp. ঊনিশ, ঊননব্বই, সাঁইত্রিশ, অষ্টাশি) need a native-speaker review: CR04."
+      ],
+      "review_state": "pending"
+    },
+    {
+      "id": "P1-S03",
+      "phase": "P1",
+      "title": "i18n with next-intl (bn default, en) and Bangla fonts",
+      "done": true,
+      "next": false,
+      "status": "done",
+      "depends_on": [
+        "P1-S01"
+      ],
+      "refs": [
+        "AGENT_SKILLS.md §2",
+        "CONTEXT.md §8"
+      ],
+      "goal": "/[locale]/ routing, message files, displayName helper and a missing-key check.",
+      "actions": [
+        "next-intl config + middleware, locales bn/en, default bn",
+        "src/i18n/messages/{bn,en}.json with glossary terms",
+        "Hind Siliguri via next/font, lang attribute per locale",
+        "displayName(row, locale) helper",
+        "Script that fails when bn and en keys differ"
+      ],
+      "files": [
+        "src/i18n/*",
+        "src/middleware.ts",
+        "src/app/[locale]/layout.tsx",
+        "src/lib/display-name.ts"
+      ],
+      "acceptance": [
+        "/bn and /en render; key-diff check fails on a missing key",
+        "Browser-proven: e2e/home.spec.ts + locale.spec.ts: /bn and /en render, root redirects to /bn even for an English browser, toggle works, localized 404 (also for /fr), Bengali/Latin faces load from our own origin and only the needed weights"
+      ],
+      "security": [],
+      "risk": "routine",
+      "review": "none",
+      "pitfalls": [],
+      "review_focus": [],
+      "verify": [
+        "npm run i18n:check"
+      ],
+      "completed_at": "2026-11-23T22:38:15Z",
+      "notes": [
+        "2026-11-24 done by Sonnet 5.5, tests first: unit tests (keys, displayName, i18n-check script) failed on missing modules, browser locale tests failed before the app existed in /[locale]; then 119 unit, 48 browser tests pass.",
+        "Built: next-intl 4 (routing bn default, localePrefix always, localeDetection OFF so \"/\" is always /bn: Bangla-first), src/middleware.ts, src/i18n/{routing,navigation,request,keys}.ts, messages bn/en (meta, common, home, notFound, glossary of 19 terms from AGENT_SKILLS), app/[locale]/{layout,page,not-found,[...rest]}, app/layout passthrough, language toggle (each language named in itself), timeZone Asia/Dhaka in request config.",
+        "src/lib/display-name.ts displayName(row, locale). scripts/i18n-check.ts + npm run i18n:check: fails on missing/extra key, different ICU placeholders (incl. plural arguments), blank text; proven against a deliberately broken folder; also asserted in vitest.",
+        "Fonts: deviation from AGENT_SKILLS (which said next/font/google): Hind Siliguri 400/500/600 self-hosted from src/fonts (OFL licence kept; @fontsource package used only to copy files, then uninstalled) via next/font/local, because Google fetch makes builds depend on the network. Two families with unicode-range so Bengali files download only when needed (proven: /en loads only the 500 Bengali weight, for the বাংলা toggle). preload=false (270 KB would compete with CSS on 4G): revisit with LCP in P13-S01. AGENT_SKILLS font line corrected.",
+        "Visual check in the built-in browser at 375px: Bengali conjuncts shape correctly; toggle switches to /en. Build: /bn and /en prerendered statically, first-load JS 108 kB (budget 150).",
+        "Not done here (by design): errors.ledger.<CODE> messages (P3-S01 maps the codes), PDF font (P4-S03), app bar toggle (P4-S01), hreflang alternates/metadataBase (needs the production domain).",
+        "Gotchas for later: middleware.ts is renamed proxy.ts in Next 16 (P1-S04); next/font needs literal options; Chrome prints unicode ranges without leading zeros (U+980-9FE)."
+      ]
+    },
+    {
+      "id": "P1-S04",
+      "phase": "P1",
+      "title": "Content-Security-Policy and Next.js security upgrade",
+      "done": true,
+      "next": false,
+      "status": "done",
+      "depends_on": [
+        "P1-S01"
+      ],
+      "refs": [
+        "P1-S01 review notes",
+        "npm audit 2026-11-24"
+      ],
+      "goal": "A nonce-based CSP in place and the Next/postcss audit findings resolved.",
+      "actions": [
+        "Design CSP with per-request nonce (middleware); allow R2 image host, bKash/bank redirects later",
+        "Evaluate Next 16 upgrade (audit says it is the fix for the postcss advisories); run build, lint, test:e2e after",
+        "Re-run npm audit --omit=dev; target 0 high"
+      ],
+      "files": [
+        "next.config.ts",
+        "src/middleware.ts",
+        "package.json"
+      ],
+      "acceptance": [
+        "e2e/csp.spec.ts: strict per-request CSP on every response (pages, redirects, 404); fresh nonce each request; zero violations on /bn, /en and the 404; inline scripts carry the response nonce; Next runtime hydrates under the policy",
+        "e2e/csp.spec.ts attack simulation: injected inline script, inline handler, foreign script and eval-by-a-nonced-script are all refused with reported violations; a nonced script runs (control); cross-origin form post refused; framing denied",
+        "npm audit --omit=dev: 0 vulnerabilities (was 2 high/moderate through next 15 -> postcss)"
+      ],
+      "security": [
+        "No unsafe-inline for scripts"
+      ],
+      "risk": "sensitive",
+      "review": "recommended",
+      "pitfalls": [
+        "A strict CSP silently breaking next/font or next-intl inline data; test in real Chrome",
+        "Next 16 is a major upgrade: do it on its own, not mixed with feature work",
+        "Next 16 renames middleware.ts to proxy.ts: next-intl routing must move with it and the CSP nonce must be set in the same place",
+        "The CSP must allow the self-hosted woff2 (font-src self) and nothing from Google"
+      ],
+      "review_focus": [
+        "CSP report-only first, then enforce"
+      ],
+      "verify": [
+        "npm run test:e2e",
+        "npm audit --omit=dev"
+      ],
+      "completed_at": "2026-11-23T22:55:59Z",
+      "notes": [
+        "Accepted until then: 2 audit findings through next 15.5.29 -> postcss are build-time only (attacker-controlled CSS); the app processes no untrusted CSS.",
+        "2026-11-24 done by Sonnet 5.5. Done as two separate changes, each fully gated: (1) Next 15.5.29 -> 16.4.6 alone, (2) CSP.",
+        "Next 16 upgrade: build/Turbopack OK; src/middleware.ts renamed to src/proxy.ts; eslint-config-next 16 is native flat config so FlatCompat and @eslint/eslintrc were removed; Next auto-set tsconfig jsx=react-jsx and added .next/dev/types. All lint guards re-proved after the config rewrite (static import, driver, dynamic import, REPLACE). Gates after upgrade: typecheck 0, lint 0, 119 unit, test:ledger 104/0, 48 browser.",
+        "CSP: src/lib/csp.ts buildCsp (pure, 12 unit tests): script-src self + nonce + strict-dynamic (no unsafe-inline/eval in prod), style-src self + nonce, img-src self data: blob: (+ validated https origins via CSP_IMG_ORIGINS), font/connect self, object-src none, base-uri/form-action self, frame-ancestors none, upgrade-insecure-requests in prod; dev adds unsafe-eval + unsafe-inline styles only. Nonce and origin inputs are validated against header injection. src/proxy.ts composes next-intl routing with a fresh nonce per request (request header so Next stamps its scripts, response header for the browser). CSP_REPORT_ONLY=1 switches to report-only for roll-out.",
+        "Cost, decided knowingly: pages under [locale] are now rendered per request (layout calls connection()); generateStaticParams and setRequestLocale were removed. A nonce cannot exist in prerendered HTML. Acceptable: the app is authenticated and dynamic; first-load JS unchanged.",
+        "Test-method finding: my first \"policy blocks\" test used page.evaluate and showed inline script and eval RUNNING. Cause: code run through DevTools/CDP is exempt from script CSP, not a policy hole (form-action violations did fire). Rewrote it as an XSS simulation: markup injected into the real response via page.route, with a nonced control script. Mutation check: allowing unsafe-eval in prod is caught by 2 browser tests + 1 unit test.",
+        "npm audit: production 0. Full audit shows 4 moderate, all dev-only (drizzle-kit bundles an old esbuild 0.18 whose dev server is the issue; we never run it). npm's suggested fix is a downgrade to drizzle-kit 0.18.1: rejected. Accepted risk, revisit when drizzle-kit updates.",
+        "Not done: CSP violation reporting endpoint (report-uri/Reporting API): add with production monitoring (P13-S02). No CSP on static files (/icon.svg, fonts) by design (matcher)."
+      ],
+      "review_state": "pending"
+    },
+    {
+      "id": "P2-S01",
+      "phase": "P2",
+      "title": "Staff auth with Better Auth (email or mobile + password)",
+      "done": false,
+      "next": true,
+      "status": "todo",
+      "depends_on": [
+        "P1-S03"
+      ],
+      "refs": [
+        "CONTEXT.md §2, §13"
+      ],
+      "goal": "Staff can sign up, log in and out; sessions stored in DB.",
+      "actions": [
+        "Better Auth with Drizzle adapter on existing users/sessions/auth_accounts/verifications tables",
+        "Mobile-only signup → synthetic +8801…@phone.arqamiq.app email, hidden in UI",
+        "Cookies HttpOnly, Secure, SameSite=Lax",
+        "Login rate limit"
+      ],
+      "files": [
+        "src/server/auth/*",
+        "src/app/api/auth/[...all]/route.ts",
+        "src/app/[locale]/(public)/login/*",
+        "src/app/[locale]/(public)/signup/*"
+      ],
+      "acceptance": [
+        "Sign up with email and with mobile only; log in with mobile + password; logout clears session row"
+      ],
+      "security": [
+        "Password hashing by library defaults",
+        "No user enumeration on login errors",
+        "BETTER_AUTH_SECRET from env only"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Synthetic email leaking into UI or emails",
+        "Mobile normalisation (+880 / 01…) creating duplicate accounts"
+      ],
+      "review_focus": [
+        "Session fixation, cookie flags, enumeration, rate limiting"
+      ],
+      "verify": [
+        "T4 journey: signup → login → logout on a throw-away DB"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P2-S02",
+      "phase": "P2",
+      "title": "Request context getCtx() and tenant-scoped repo tenantDb(ctx)",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P2-S01"
+      ],
+      "refs": [
+        "CONTEXT.md §4",
+        "AGENT_SKILLS.md §0.3"
+      ],
+      "goal": "Every request resolves {user, actor, tenant, membership, role, impersonation} from the /t/[slug] URL, and all tenant queries are filtered.",
+      "actions": [
+        "getCtx(): tenant from slug, active membership required, else notFound()",
+        "Never trust sessions.active_tenant_id for authorisation",
+        "tenantDb(ctx): adds tenant filter to reads, sets tenant_id on inserts, loads referenced ids through itself",
+        "D14 write wrapper: src/db/write.ts exposes withWrite(client, fn) as the ONLY function that opens a write transaction (calls beginWrite(), commits, rolls back on throw). tenantDb(ctx) exposes only read helpers and write(fn) built on withWrite; the raw libSQL client / drizzle db is not exported outside src/db.",
+        "D14 lint: ban .transaction(...) and .batch(...) calls everywhere in src/ except src/db/pragmas.ts and src/db/write.ts (batch also runs in a transaction without the pragmas). Prove with a bad-file probe."
+      ],
+      "files": [
+        "src/server/auth/ctx.ts",
+        "src/db/repo/*",
+        "src/db/repo/*.test.ts"
+      ],
+      "acceptance": [
+        "Non-member hitting /t/other-slug gets 404, not 403",
+        "Isolation test: tenant B cannot read or write tenant A rows for every repo function",
+        "The app db client and every write transaction use beginWrite() (src/db/pragmas.ts); no direct client.transaction()",
+        "withWrite: inside it PRAGMA recursive_triggers = 1; INSERT OR REPLACE over an audit row fails; a throw rolls everything back (tests)",
+        "Lint fails on db.transaction() / client.batch() / client.transaction() outside src/db/pragmas.ts and src/db/write.ts (probe once)"
+      ],
+      "security": [
+        "Fail closed: missing membership/suspended tenant blocks writes",
+        "Client-sent ids are untrusted until loaded through tenantDb"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Forgetting tenant filter in joins/subqueries",
+        "Leaking tenant existence via 403 or timing",
+        "Autocommit client.execute() writes outside a transaction also lack the pragmas: tenantDb must not expose raw execute for writes"
+      ],
+      "review_focus": [
+        "Every query path in repo has the tenant predicate",
+        "Suspended tenant: reads allowed, posting blocked",
+        "Every write path goes through withWrite (D14)"
+      ],
+      "verify": [
+        "npx vitest run src/db/repo"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P2-S03",
+      "phase": "P2",
+      "title": "RBAC helpers and audit log writer",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P2-S02"
+      ],
+      "refs": [
+        "CONTEXT.md §5",
+        "AGENT_SKILLS.md §0.5-§0.6"
+      ],
+      "goal": "requireRole, can(ctx, capability, entity), assertWritable and audit() used by every mutation.",
+      "actions": [
+        "src/server/auth/rbac.ts with the CONTEXT §5 matrix as data",
+        "Collector head scope + today-only rule",
+        "assertWritable rejects read-mode impersonation",
+        "src/server/audit.ts writes actor and effective user ids inside the caller's tx"
+      ],
+      "files": [
+        "src/server/auth/rbac.ts",
+        "src/server/audit.ts",
+        "src/server/auth/*.test.ts"
+      ],
+      "acceptance": [
+        "Table-driven test covers every cell of the RBAC matrix",
+        "Audit row written in same tx (rolled back with it)"
+      ],
+      "security": [
+        "Server-side only; UI hiding is cosmetic",
+        "No PINs/passwords/tokens in audit payloads"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Default-allow when a capability name is misspelled"
+      ],
+      "review_focus": [
+        "Unknown capability ⇒ deny",
+        "Cashier reverse: own entries, same Dhaka day only"
+      ],
+      "verify": [
+        "npx vitest run src/server/auth"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P2-S04",
+      "phase": "P2",
+      "title": "Institution signup and tenant seed",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P2-S03"
+      ],
+      "refs": [
+        "CONTEXT.md §11"
+      ],
+      "goal": "Signup creates user, tenant, inst_admin membership and seed data in one transaction.",
+      "actions": [
+        "Funds GF/MF/FF (MF restricted by default)",
+        "Cash payment method",
+        "Default income/expense heads + sub-types (CONTEXT §11)",
+        "System heads GOODS_GAIN/GOODS_LOSS/GOODS_DIST/GATEWAY_FEE (is_system=1)",
+        "Unique slug + receipt prefix"
+      ],
+      "files": [
+        "src/server/tenants/signup.ts",
+        "src/db/seed.ts",
+        "src/app/[locale]/(public)/signup/*"
+      ],
+      "acceptance": [
+        "Seeding twice with the same idempotency is a no-op",
+        "Failure mid-seed leaves no rows (single tx)"
+      ],
+      "security": [
+        "Slug cannot collide with reserved routes",
+        "Rate-limit signup"
+      ],
+      "risk": "sensitive",
+      "review": "recommended",
+      "pitfalls": [
+        "Seed outside the signup transaction leaves half-built tenants"
+      ],
+      "review_focus": [
+        "Atomicity and bilingual names (name + name_bn)"
+      ],
+      "verify": [
+        "T4: signup → dashboard shows 3 funds with ৳0"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P3-S01",
+      "phase": "P3",
+      "title": "postEntry(): the only writer of journal entries",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P1-S02",
+        "P2-S04"
+      ],
+      "refs": [
+        "LEDGER_RULES.md §4, §5.1, §5.2",
+        "AGENT_SKILLS.md §1 Server Actions, §5"
+      ],
+      "goal": "One function implements the 9-step posting procedure, plus the Server Action result/error-mapping pattern.",
+      "actions": [
+        "Idempotency lookup → authorise → resolve/auto-create accounts → draft → lines → post → side tables → gapless receipt number → audit, all in one write tx",
+        "Map LEDGER:*/SECURITY:* to {ok:false, code} and errors.ledger.<CODE> messages (bn/en)",
+        "Income and expense recipes",
+        "Run the whole posting procedure inside withWrite (D14); never open a transaction yourself"
+      ],
+      "files": [
+        "src/server/ledger/post.ts",
+        "src/server/ledger/schemas.ts",
+        "src/server/ledger/errors.ts",
+        "src/server/ledger/*.test.ts"
+      ],
+      "acceptance": [
+        "Retry with same idempotency key returns the same entry and receipt",
+        "Failed post leaves no receipt number gap",
+        "Overspend returns code NEGATIVE_BALANCE",
+        "postEntry() runs inside beginWrite(); a test proves INSERT OR REPLACE over an audit row is blocked through the app path"
+      ],
+      "security": [
+        "Idempotency key scoped to tenant (unique tenant_id+key)",
+        "Collector head scope enforced before insert"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Nested transactions",
+        "Receipt number taken outside the tx",
+        "Throwing raw DB errors to the client"
+      ],
+      "review_focus": [
+        "Race: two posts with same key at once",
+        "Every path writes audit in the same tx"
+      ],
+      "verify": [
+        "Ledger tests against real SQLite with migrations + triggers (pattern: scripts/ledger-smoke.ts)"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P3-S02",
+      "phase": "P3",
+      "title": "reverseEntry() and receipt voiding",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P3-S01"
+      ],
+      "refs": [
+        "LEDGER_RULES.md §5.6, I10"
+      ],
+      "goal": "Corrections are mirrored reversal entries with a reason; receipts are voided, never edited.",
+      "actions": [
+        "Mirror lines, reason required, set receipts.voided_by_entry_id",
+        "Friendly message when I6 blocks reversing already-spent income",
+        "Cashier: own entries same Dhaka day; inst_admin: any"
+      ],
+      "files": [
+        "src/server/ledger/reverse.ts",
+        "src/server/ledger/*.test.ts"
+      ],
+      "acceptance": [
+        "Second reversal of the same entry fails",
+        "Reversal of spent income returns NEGATIVE_BALANCE with the bn message"
+      ],
+      "security": [
+        "Reason stored and audited"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Reversing a reversal",
+        "Using the UTC day for the cashier same-day rule"
+      ],
+      "review_focus": [
+        "Permission checks and audit trail completeness"
+      ],
+      "verify": [],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P3-S03",
+      "phase": "P3",
+      "title": "Uploads: browser compression, presign, R2, attachments",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P2-S03"
+      ],
+      "refs": [
+        "AGENT_SKILLS.md §3",
+        "CONTEXT.md §4.5"
+      ],
+      "goal": "Voucher photos, slips and logos are compressed client-side and stored in R2 under the tenant prefix.",
+      "actions": [
+        "src/lib/compress.ts (dynamic import of browser-image-compression, strip EXIF)",
+        "PDF handling per AGENT_SKILLS §3",
+        "POST /api/upload/presign: tenant + role + mime + size checks, 5-min PUT URL",
+        "Server Action saves attachments row; key must start with tenantId/"
+      ],
+      "files": [
+        "src/lib/compress.ts",
+        "src/app/api/upload/presign/route.ts",
+        "src/server/uploads/*"
+      ],
+      "acceptance": [
+        "Phone photo lands < 100 KB WebP",
+        "Key from another tenant is rejected",
+        "> 500 KB rejected by DB CHECK"
+      ],
+      "security": [
+        "Presigned GET 1 h max; mime allow-list; no EXIF GPS"
+      ],
+      "risk": "sensitive",
+      "review": "required",
+      "pitfalls": [
+        "Static import of compression lib bloating client bundles",
+        "Trusting client-sent size/mime",
+        "browser-image-compression uses a Web Worker: needs worker-src self blob: in buildCsp (with unit + browser test); R2 image host goes in CSP_IMG_ORIGINS"
+      ],
+      "review_focus": [
+        "Tenant prefix enforcement on save and on GET signing"
+      ],
+      "verify": [],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P4-S01",
+      "phase": "P4",
+      "title": "Mobile app shell and shared UI primitives",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P1-S03"
+      ],
+      "refs": [
+        "CONTEXT.md §8",
+        "AGENT_SKILLS.md §4",
+        "~/.claude/design-references.md"
+      ],
+      "goal": "AppShell, BottomNav, StickyActionBar, BottomSheet, Money and state components, designed at 360px first.",
+      "actions": [
+        "Design pass first (brand colour from concept-logo.jpg)",
+        "Components with active states, ≥ 44px targets, safe-area padding",
+        "Skeleton/empty/error patterns",
+        "Add the language toggle (bn/en, each named in its own language) to the app bar; the home page already has a working one in src/app/[locale]/page.tsx to reuse"
+      ],
+      "files": [
+        "src/components/layout/*",
+        "src/components/fund/*",
+        "src/components/ui/money.tsx"
+      ],
+      "acceptance": [
+        "Checked at 360px and 1280px in a real browser",
+        "Colour never the only signal"
+      ],
+      "security": [],
+      "risk": "routine",
+      "review": "none",
+      "pitfalls": [
+        "CSP (AGENT_SKILLS 4b): no style={{}} on Server Components and no inline styles: shadcn/Radix popper positioning may need style-src-attr; test every overlay in real Chrome for violations"
+      ],
+      "review_focus": [],
+      "verify": [],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P4-S02",
+      "phase": "P4",
+      "title": "3-step income/expense entry flow",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P3-S01",
+        "P3-S03",
+        "P4-S01"
+      ],
+      "refs": [
+        "CONTEXT.md §8 3-step entry flow",
+        "LEDGER_RULES.md §5.1-§5.2"
+      ],
+      "goal": "A repeat donation in ≤ 5 taps and ≤ 10 seconds; expenses with voucher photo above the threshold.",
+      "actions": [
+        "FundPills, ModeToggle, income/expense segmented control",
+        "ChipGrid heads → sub-types (recent first), decimal keypad amount",
+        "DonorCombobox placeholder until P6",
+        "Confirm sheet → post → receipt; no optimistic UI",
+        "Idempotency key generated once per form mount"
+      ],
+      "files": [
+        "src/app/[locale]/(app)/t/[slug]/entry/*",
+        "src/components/entry/*"
+      ],
+      "acceptance": [
+        "Double-tap creates one entry",
+        "Collector sees only assigned heads and today's date",
+        "Voucher required ≥ settings.voucherRequiredAbove"
+      ],
+      "security": [
+        "Server re-checks everything the UI restricts"
+      ],
+      "risk": "sensitive",
+      "review": "recommended",
+      "pitfalls": [
+        "Losing fund/head on 'আরেকটি এন্ট্রি'",
+        "Amount parsed in the client with floats"
+      ],
+      "review_focus": [
+        "Tap count, error states, idempotency"
+      ],
+      "verify": [
+        "Playwright at 360px: income in ≤ 5 taps"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P4-S03",
+      "phase": "P4",
+      "title": "Receipts: screen, public share page, WhatsApp, PDF, thermal print",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P4-S02"
+      ],
+      "refs": [
+        "CONTEXT.md §9",
+        "AGENT_SKILLS.md §3 Generated PDFs"
+      ],
+      "goal": "Every income/goods receipt can be shared, downloaded and printed, and verified by QR.",
+      "actions": [
+        "Receipt view with amount in Bangla words",
+        "/receipt/[shareToken] public page (random token, no ids)",
+        "wa.me share link",
+        "pdfmake lazy-loaded with Noto Sans Bengali subset (< 60 KB PDF)",
+        "80mm print CSS",
+        "VOID watermark for voided receipts"
+      ],
+      "files": [
+        "src/components/receipt/*",
+        "src/app/[locale]/(public)/receipt/[token]/*",
+        "src/lib/pdf/*",
+        "public/fonts/*"
+      ],
+      "acceptance": [
+        "Public page shows no internal ids and no other tenant data",
+        "Voided receipt shows বাতিল / VOID"
+      ],
+      "security": [
+        "Share token unguessable; public page read-only and minimal PII"
+      ],
+      "risk": "sensitive",
+      "review": "recommended",
+      "pitfalls": [
+        "Bangla shaping broken in PDF without proper font",
+        "Client-side PDF (pdfmake) and PDF preview: object-src is none and frames are denied; use download or blob links, or add a deliberate frame-src/worker-src with tests"
+      ],
+      "review_focus": [
+        "PII on the public page"
+      ],
+      "verify": [],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P4-S04",
+      "phase": "P4",
+      "title": "Transactions list with filters and reverse action",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P3-S02",
+        "P4-S03"
+      ],
+      "refs": [
+        "CONTEXT.md §5 Reverse entry",
+        "AGENT_SKILLS.md §4 Lists"
+      ],
+      "goal": "Staff can find any entry, open its receipt and reverse it with a reason when allowed.",
+      "actions": [
+        "Card rows on mobile, table from lg:",
+        "Filters: fund, head, date range, type",
+        "Infinite scroll with 'আরো দেখুন' fallback",
+        "Reverse sheet with reason"
+      ],
+      "files": [
+        "src/app/[locale]/(app)/t/[slug]/transactions/*"
+      ],
+      "acceptance": [
+        "Reverse button hidden and server-rejected when not permitted"
+      ],
+      "security": [
+        "Collector sees own collections only"
+      ],
+      "risk": "sensitive",
+      "review": "recommended",
+      "pitfalls": [
+        "Unbounded queries without pagination"
+      ],
+      "review_focus": [
+        "Permission filter on the list query itself"
+      ],
+      "verify": [],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P5-S01",
+      "phase": "P5",
+      "title": "Funds, heads, sub-types and payment methods management",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P4-S01",
+        "P2-S04"
+      ],
+      "refs": [
+        "CONTEXT.md §5",
+        "LEDGER_RULES.md §9 (head deactivated, fund deleted)"
+      ],
+      "goal": "inst_admin manages master data with soft deactivation only.",
+      "actions": [
+        "CRUD with name + name_bn",
+        "is_active toggle instead of delete",
+        "Restricted flag on funds with shariah explanation",
+        "Fund edit form: disable the restricted toggle when the fund has entries; show why (Shariah: Zakat/Miskin money cannot become general money)"
+      ],
+      "files": [
+        "src/app/[locale]/(app)/t/[slug]/settings/*",
+        "src/server/settings/*"
+      ],
+      "acceptance": [
+        "Deactivated head hidden from entry form, history intact",
+        "Restricted toggle is editable only for a fund with zero entries; otherwise it is disabled with an explanation, and the server returns FUND_CHANGE_BLOCKED (D13)"
+      ],
+      "security": [
+        "inst_admin only; audited"
+      ],
+      "risk": "sensitive",
+      "review": "recommended",
+      "pitfalls": [
+        "Hard delete of a fund that has accounts"
+      ],
+      "review_focus": [
+        "No delete paths; audit before/after"
+      ],
+      "verify": [],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P5-S02",
+      "phase": "P5",
+      "title": "Users, roles and collector head scopes",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P5-S01"
+      ],
+      "refs": [
+        "CONTEXT.md §5"
+      ],
+      "goal": "inst_admin invites/deactivates members and assigns collector head scopes.",
+      "actions": [
+        "Invite by mobile/email",
+        "Role change and deactivation (audited)",
+        "Collector head scope editor"
+      ],
+      "files": [
+        "src/app/[locale]/(app)/t/[slug]/settings/users/*",
+        "src/server/settings/users.ts"
+      ],
+      "acceptance": [
+        "Last active inst_admin cannot be removed or demoted",
+        "Demoting/disabling an admin while a restricted transfer is pending shows the ADMIN_CHANGE_BLOCKED message with a \"cancel request\" action (LEDGER_RULES I13)"
+      ],
+      "security": [
+        "Role escalation only by inst_admin; changes take effect on next request"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Demoting yourself as the only admin",
+        "Admin-count changes affecting pending restricted transfers"
+      ],
+      "review_focus": [
+        "Escalation paths, interaction with solo_admin transfer rule"
+      ],
+      "verify": [],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P5-S03",
+      "phase": "P5",
+      "title": "Period locks, overdraft toggle, opening balances, back-dating",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P5-S02",
+        "P3-S01"
+      ],
+      "refs": [
+        "LEDGER_RULES.md §5.7, §6, §7"
+      ],
+      "goal": "Admin controls that change what posting allows, all audited.",
+      "actions": [
+        "Lock/unlock month (unlock needs reason, audit period.unlock)",
+        "Overdraft enable/disable (audit fund.overdraft.enable), red badge when negative",
+        "Opening balance entry per fund only when no other posted entries",
+        "settings.backdateDays enforced"
+      ],
+      "files": [
+        "src/server/settings/periods.ts",
+        "src/server/ledger/opening.ts",
+        "src/app/[locale]/(app)/t/[slug]/settings/*"
+      ],
+      "acceptance": [
+        "Posting into a locked month returns PERIOD_LOCKED",
+        "Second opening balance for a fund is rejected"
+      ],
+      "security": [
+        "inst_admin only; reasons required"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Back-date window computed in UTC"
+      ],
+      "review_focus": [
+        "Every toggle audited with reason"
+      ],
+      "verify": [],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P6-S01",
+      "phase": "P6",
+      "title": "Donors, quick-add and Donor ID + PIN",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P4-S02"
+      ],
+      "refs": [
+        "CONTEXT.md §13 Donor PIN",
+        "AGENT_SKILLS.md §4 DonorCombobox"
+      ],
+      "goal": "Donors are searchable by name/mobile/Donor ID and get a PIN for the portal.",
+      "actions": [
+        "Donor CRUD (soft deactivate)",
+        "DonorCombobox + 'নতুন দাতা' bottom sheet wired into entry flow",
+        "PIN set/reset by cashier/admin (scrypt, audited)"
+      ],
+      "files": [
+        "src/app/[locale]/(app)/t/[slug]/donors/*",
+        "src/server/donors/*",
+        "src/components/entry/donor-combobox.tsx"
+      ],
+      "acceptance": [
+        "PIN never stored or logged in plain text",
+        "Reset is audited"
+      ],
+      "security": [
+        "5 failed attempts → 15-min lock; IP rate limit"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Logging the new PIN",
+        "Duplicate donors on mobile format differences"
+      ],
+      "review_focus": [
+        "PIN hashing params, lockout, audit"
+      ],
+      "verify": [],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P6-S02",
+      "phase": "P6",
+      "title": "Pledges: periods, FIFO allocation, advance, pause, reversal",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P6-S01",
+        "P3-S02"
+      ],
+      "refs": [
+        "LEDGER_RULES.md §5.5, I12"
+      ],
+      "goal": "Pledge payments allocate correctly with snapshotted due amounts and append-only allocations.",
+      "actions": [
+        "Lazy period generation with due_amount snapshot",
+        "Allocation: picked periods → FIFO → future periods → extra donation",
+        "Pause/cancel marks future periods waived",
+        "Reversal inserts negative mirrored allocations"
+      ],
+      "files": [
+        "src/server/ledger/pledge.ts",
+        "src/server/ledger/pledge.test.ts",
+        "src/app/[locale]/(app)/t/[slug]/pledges/*"
+      ],
+      "acceptance": [
+        "Vitest: FIFO, partial, overpayment beyond end_period, waived periods",
+        "Ledger test: reversal restores period status"
+      ],
+      "security": [
+        "One pledge = one fund + head; payment cannot split funds"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Rewriting history when pledge amount changes",
+        "Allocating to waived periods"
+      ],
+      "review_focus": [
+        "Allocation sums equal entry amount minus extra donation"
+      ],
+      "verify": [
+        "npx vitest run src/server/ledger/pledge.test.ts"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P6-S03",
+      "phase": "P6",
+      "title": "Donor portal: login, history, pledge matrix, receipts",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P6-S02",
+        "P4-S03"
+      ],
+      "refs": [
+        "CONTEXT.md §1, §13",
+        "LEDGER_RULES.md §5.5 Matrix query"
+      ],
+      "goal": "Donors see their own history and paid/unpaid matrix via Donor ID + PIN.",
+      "actions": [
+        "donor_sessions separate from staff sessions",
+        "History, 12-cell matrix (✓ ◐ ✗ —) with labels, receipt download"
+      ],
+      "files": [
+        "src/app/[locale]/(donor)/d/*",
+        "src/server/donors/portal.ts"
+      ],
+      "acceptance": [
+        "Donor cannot see another donor's data (test)"
+      ],
+      "security": [
+        "Lockout + rate limit; session cookie flags"
+      ],
+      "risk": "sensitive",
+      "review": "required",
+      "pitfalls": [
+        "Donor session accepted on staff routes"
+      ],
+      "review_focus": [
+        "Session separation and IDOR on receipt download"
+      ],
+      "verify": [],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P7-S01",
+      "phase": "P7",
+      "title": "Goods receive (valued and unvalued memo) with receipt",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P4-S03"
+      ],
+      "refs": [
+        "LEDGER_RULES.md §5.4",
+        "CONTEXT.md §8 goods mode"
+      ],
+      "goal": "In-kind donations recorded as inventory (valued) or memo (unvalued) with a quantity receipt.",
+      "actions": [
+        "Goods mode in entry flow: description, quantity (milli-units), unit, optional estimated ৳",
+        "goods_receipt entry; 0-line memo when unvalued",
+        "Store movement"
+      ],
+      "files": [
+        "src/server/ledger/goods.ts",
+        "src/components/entry/*",
+        "src/app/[locale]/(app)/t/[slug]/goods/*"
+      ],
+      "acceptance": [
+        "Unvalued receipt shows quantity, no ৳"
+      ],
+      "security": [
+        "Collector limited to assigned heads"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Float quantities"
+      ],
+      "review_focus": [
+        "Memo entry rules match I1 exception"
+      ],
+      "verify": [],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P7-S02",
+      "phase": "P7",
+      "title": "Goods sell, distribute and write-off with pro-rata book value",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P7-S01"
+      ],
+      "refs": [
+        "LEDGER_RULES.md §5.4 table and partial disposal"
+      ],
+      "goal": "Disposals post the right gain/loss/distribution lines and leave no rounding dust.",
+      "actions": [
+        "B = round(book_value × q / remaining); last disposal takes remainder",
+        "Sale gain/loss heads; distribution expense; write-off needs inst_admin + reason",
+        "Status transitions partially_disposed → sold/distributed/written_off"
+      ],
+      "files": [
+        "src/server/ledger/goods.ts",
+        "src/server/ledger/goods.test.ts"
+      ],
+      "acceptance": [
+        "Vitest: pro-rata and last-disposal remainder",
+        "Inventory never negative (I6)"
+      ],
+      "security": [
+        "Write-off admin only"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Rounding dust left on the item"
+      ],
+      "review_focus": [
+        "Line sets per case match LEDGER_RULES table exactly"
+      ],
+      "verify": [],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P8-S01",
+      "phase": "P8",
+      "title": "Inter-fund transfers: direct, maker-checker, solo-admin, tamleek",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P0-S02",
+        "P0-S03",
+        "P0-S04",
+        "P0-S05",
+        "P3-S01",
+        "P3-S03",
+        "P5-S02"
+      ],
+      "refs": [
+        "LEDGER_RULES.md §5.3, I13 (after P0-S02 update)",
+        "src/db/triggers.sql ift_*"
+      ],
+      "goal": "Admins move money between funds with a reason; restricted sources need tamleek note and the right approval mode.",
+      "actions": [
+        "transfer service: 4-line entry, amount = 2 × transfer",
+        "Restricted source: pending_approval, tamleek note (≥ 10 chars) + optional attachment, shariah warning",
+        "Approve/reject/cancel screens; admin_count_at_approval snapshot inside tx"
+      ],
+      "files": [
+        "src/server/ledger/transfer.ts",
+        "src/app/[locale]/(app)/t/[slug]/transfers/*"
+      ],
+      "acceptance": [
+        "Requester cannot approve own restricted transfer when ≥ 2 admins",
+        "Σ equity_interfund = 0 after every test",
+        "Any active admin can cancel or reject a pending restricted transfer (needed to unblock admin changes, P0-S04)"
+      ],
+      "security": [
+        "Super admin can never approve a transfer they requested (CONTEXT §6.7)"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Computing approval mode in the client",
+        "Zod must reject whitespace-only notes with the same character set as src/db/ws.ts, for a friendly message"
+      ],
+      "review_focus": [
+        "Approval-mode race with membership changes"
+      ],
+      "verify": [],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P9-S01",
+      "phase": "P9",
+      "title": "Dashboard: fund balances, month income vs expense, alerts",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P4-S02"
+      ],
+      "refs": [
+        "CONTEXT.md §10 Dashboard",
+        "LEDGER_RULES.md §8"
+      ],
+      "goal": "Home screen shows balance per fund (liquid + goods), this month's totals, pending transfers, pledge arrears.",
+      "actions": [
+        "Queries via src/server/reports returning DTOs",
+        "RSC page with skeleton/empty states"
+      ],
+      "files": [
+        "src/app/[locale]/(app)/t/[slug]/page.tsx",
+        "src/server/reports/dashboard.ts"
+      ],
+      "acceptance": [
+        "Numbers equal v_fund_balances"
+      ],
+      "security": [
+        "Tenant-scoped queries"
+      ],
+      "risk": "routine",
+      "review": "none",
+      "pitfalls": [],
+      "review_focus": [],
+      "verify": [],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P9-S02",
+      "phase": "P9",
+      "title": "Reports: fund-wise, head-wise, cash book, collector, pledge, goods, transfers",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P9-S01",
+        "P6-S02",
+        "P7-S02",
+        "P8-S01"
+      ],
+      "refs": [
+        "CONTEXT.md §10",
+        "LEDGER_RULES.md §8"
+      ],
+      "goal": "All seven reports with today/month/year/custom ranges and 'hide reversed pairs' toggle.",
+      "actions": [
+        "Transfers excluded from income/expense totals",
+        "Goods in separate পণ্য section",
+        "Collector role sees own collections only"
+      ],
+      "files": [
+        "src/server/reports/*",
+        "src/app/[locale]/(app)/t/[slug]/reports/*"
+      ],
+      "acceptance": [
+        "Head-wise totals reconcile with fund balances for a seeded dataset"
+      ],
+      "security": [
+        "Role-filtered at query level"
+      ],
+      "risk": "sensitive",
+      "review": "recommended",
+      "pitfalls": [
+        "Counting transfers as income"
+      ],
+      "review_focus": [
+        "Reversal netting and range boundaries in Dhaka time"
+      ],
+      "verify": [],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P9-S03",
+      "phase": "P9",
+      "title": "Excel and PDF exports in Bangla",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P9-S02"
+      ],
+      "refs": [
+        "CONTEXT.md §10",
+        "AGENT_SKILLS.md §4 Performance"
+      ],
+      "goal": "Every report exports to Excel (exceljs, server) and PDF (pdfmake, client, lazy).",
+      "actions": [
+        "Streamed xlsx from a Server Action/route",
+        "pdfmake dynamic import with Bangla font"
+      ],
+      "files": [
+        "src/lib/xlsx/*",
+        "src/lib/pdf/*"
+      ],
+      "acceptance": [
+        "Entry/dashboard route JS stays < 150 KB gzip"
+      ],
+      "security": [
+        "Exports audited during impersonation"
+      ],
+      "risk": "routine",
+      "review": "none",
+      "pitfalls": [],
+      "review_focus": [],
+      "verify": [
+        "next build output: route sizes"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P9-S04",
+      "phase": "P9",
+      "title": "Nightly integrity cron",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P9-S02"
+      ],
+      "refs": [
+        "LEDGER_RULES.md §8 Nightly integrity job",
+        "CONTEXT.md §12 CRON_SECRET"
+      ],
+      "goal": "Detect cache drift, trial balance ≠ 0, Σ interfund ≠ 0 and receipt gaps; alert Super Admin.",
+      "actions": [
+        "/api/cron/integrity protected by CRON_SECRET",
+        "Vercel Cron schedule",
+        "Alert record visible in admin health"
+      ],
+      "files": [
+        "src/app/api/cron/integrity/route.ts",
+        "src/server/admin/integrity.ts",
+        "vercel.json"
+      ],
+      "acceptance": [
+        "Corrupted test DB triggers each of the 4 alerts"
+      ],
+      "security": [
+        "Constant-time secret compare; no tenant data in logs"
+      ],
+      "risk": "sensitive",
+      "review": "recommended",
+      "pitfalls": [
+        "Timeouts on large tenants (batch per tenant)"
+      ],
+      "review_focus": [
+        "Secret check and query cost"
+      ],
+      "verify": [],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P10-S01",
+      "phase": "P10",
+      "title": "bKash tokenized checkout with verified webhooks",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P3-S01",
+        "P5-S01"
+      ],
+      "refs": [
+        "LEDGER_RULES.md §5.8",
+        "CONTEXT.md §7"
+      ],
+      "goal": "Online donations post exactly once after execute + query confirmation.",
+      "actions": [
+        "payment_intents state machine",
+        "Create → redirect → callback → execute → query → postEntry(idempotency 'pi:'+intentId)",
+        "AES-GCM encrypted provider config (ENCRYPTION_KEY)"
+      ],
+      "files": [
+        "src/server/payments/bkash.ts",
+        "src/app/api/webhooks/bkash/route.ts",
+        "src/server/payments/crypto.ts"
+      ],
+      "acceptance": [
+        "Replayed/out-of-order webhook is a no-op",
+        "Redirect alone never posts"
+      ],
+      "security": [
+        "Signature verification; secrets never logged; UNIQUE(provider, provider_txn_id)"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Trusting the redirect query string",
+        "Logging provider tokens",
+        "A redirect to bKash is a navigation (not blocked by CSP) but any form POST to the provider needs its origin in form-action; add it with a test"
+      ],
+      "review_focus": [
+        "Replay, race, secret handling"
+      ],
+      "verify": [
+        "bKash sandbox only; never production credentials in tests"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P10-S02",
+      "phase": "P10",
+      "title": "Bangla QR, bank transfer slips and manual reconciliation",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P10-S01",
+        "P3-S03"
+      ],
+      "refs": [
+        "LEDGER_RULES.md §5.8",
+        "CONTEXT.md §7"
+      ],
+      "goal": "Pending intents from static QR or bank slips are verified by a cashier and posted; gateway fees as separate expense.",
+      "actions": [
+        "Static merchant QR on donation page and receipts",
+        "Slip upload → pending intent → cashier reconcile (reconciled_by)",
+        "GATEWAY_FEE expense at settlement"
+      ],
+      "files": [
+        "src/server/payments/banglaqr.ts",
+        "src/server/payments/reconcile.ts"
+      ],
+      "acceptance": [
+        "One intent can be reconciled only once"
+      ],
+      "security": [
+        "Cashier/admin only; audited"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Netting fees into income"
+      ],
+      "review_focus": [
+        "Double reconciliation race"
+      ],
+      "verify": [],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P11-S01",
+      "phase": "P11",
+      "title": "Super Admin console: tenants, suspend, health",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P9-S04"
+      ],
+      "refs": [
+        "CONTEXT.md §4.6, §5"
+      ],
+      "goal": "Platform owner sees tenants, suspends/unsuspends and reads integrity alerts.",
+      "actions": [
+        "src/server/admin/* only path for cross-tenant reads",
+        "Audit every cross-tenant financial read"
+      ],
+      "files": [
+        "src/app/[locale]/(admin)/admin/*",
+        "src/server/admin/*"
+      ],
+      "acceptance": [
+        "Suspended tenant: posting blocked, reads allowed"
+      ],
+      "security": [
+        "super_admin role check fail-closed"
+      ],
+      "risk": "sensitive",
+      "review": "required",
+      "pitfalls": [
+        "Admin queries reusing tenantDb bypass incorrectly"
+      ],
+      "review_focus": [
+        "Audit coverage of cross-tenant reads"
+      ],
+      "verify": [],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P11-S02",
+      "phase": "P11",
+      "title": "Audited impersonation with read/write modes",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P11-S01"
+      ],
+      "refs": [
+        "CONTEXT.md §6"
+      ],
+      "goal": "Super Admin can view as an institution user under strict audit, read-only unless elevated.",
+      "actions": [
+        "Start with reason ≥ 10 chars, 30-min expiry",
+        "Separate session cookie; original restored on exit",
+        "Elevate: second reason + password re-entry",
+        "Undismissable red banner",
+        "Tenant 'Admin access log' page"
+      ],
+      "files": [
+        "src/server/admin/impersonation.ts",
+        "src/components/layout/impersonation-banner.tsx"
+      ],
+      "acceptance": [
+        "Read mode rejects every mutating action (test over all actions)",
+        "Posted entries carry actor_user_id ≠ created_by"
+      ],
+      "security": [
+        "Never: change target password/PIN, delete tenant, approve own transfer"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "A Server Action missing assertWritable"
+      ],
+      "review_focus": [
+        "Session swap/restore, expiry enforcement, forbidden actions"
+      ],
+      "verify": [],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P11-S03",
+      "phase": "P11",
+      "title": "Feedback portal: reviews, feature requests, bugs, votes",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P11-S01"
+      ],
+      "refs": [
+        "CONTEXT.md §11 Feedback portal"
+      ],
+      "goal": "Institutions submit and vote; Super Admin triages and replies.",
+      "actions": [
+        "Submit/vote for inst_admin and cashier",
+        "Admin status + reply; institution sees reply"
+      ],
+      "files": [
+        "src/app/[locale]/(app)/t/[slug]/feedback/*",
+        "src/app/[locale]/(admin)/admin/feedback/*"
+      ],
+      "acceptance": [
+        "One vote per user per item"
+      ],
+      "security": [],
+      "risk": "routine",
+      "review": "none",
+      "pitfalls": [],
+      "review_focus": [],
+      "verify": [],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P12-S01",
+      "phase": "P12",
+      "title": "PWA: manifest, icons, offline fallback, install prompt",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P4-S01"
+      ],
+      "refs": [
+        "CONTEXT.md §8 PWA"
+      ],
+      "goal": "Installable app with maskable icons from concept-logo.jpg and an offline notice page.",
+      "actions": [
+        "Manifest + maskable icons",
+        "Service worker caching shell only (no ledger data offline in v1)",
+        "'ইন্টারনেট সংযোগ নেই' fallback",
+        "Install prompt after 3rd visit"
+      ],
+      "files": [
+        "src/app/manifest.ts",
+        "public/icons/*",
+        "public/sw.js"
+      ],
+      "acceptance": [
+        "Lighthouse PWA installable"
+      ],
+      "security": [
+        "No authenticated responses cached"
+      ],
+      "risk": "routine",
+      "review": "none",
+      "pitfalls": [],
+      "review_focus": [],
+      "verify": [],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P13-S01",
+      "phase": "P13",
+      "title": "End-to-end journey and performance budget",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P9-S03",
+        "P6-S03",
+        "P11-S02"
+      ],
+      "refs": [
+        "AGENT_SKILLS.md §1 Tests",
+        "CONTEXT.md §8 Performance budget",
+        "~/.claude/CLAUDE.md Testing tiers T4/T5"
+      ],
+      "goal": "One Playwright journey on a disposable DB covers signup → entry → receipt → reversal → report, at 360px.",
+      "actions": [
+        "Playwright at 360×740",
+        "Assert persisted DB state, not just HTTP status",
+        "Check JS < 150 KB gzip and LCP < 2.5 s (throttled)"
+      ],
+      "files": [
+        "e2e/*",
+        "playwright.config.ts"
+      ],
+      "acceptance": [
+        "Journey green on a throw-away DB; cleanup verified"
+      ],
+      "security": [
+        "Never run against shared/production DB"
+      ],
+      "risk": "sensitive",
+      "review": "recommended",
+      "pitfalls": [
+        "Tests sharing state across runs"
+      ],
+      "review_focus": [
+        "Coverage of money paths"
+      ],
+      "verify": [
+        "npx playwright test",
+        "Re-measure LCP/TTFB now that pages render per request (CSP nonce) and fonts are not preloaded"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P13-S02",
+      "phase": "P13",
+      "title": "Production deploy on Vercel + Turso with release security review",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P13-S01"
+      ],
+      "refs": [
+        "CONTEXT.md §2, §12",
+        "~/.claude/CLAUDE.md Security checklist"
+      ],
+      "goal": "Live production with migrations + triggers applied and a passed security review.",
+      "actions": [
+        "Turso prod DB, npm run db:migrate",
+        "Vercel env vars (CONTEXT §12)",
+        "Full serial test suite (T5) + independent security review",
+        "Backups / point-in-time restore confirmed"
+      ],
+      "files": [
+        "vercel.json",
+        ".env.example"
+      ],
+      "acceptance": [
+        "Integrity cron green on production after first day"
+      ],
+      "security": [
+        "Secrets only in Vercel env; CRON_SECRET and ENCRYPTION_KEY rotated from dev values"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Running tests or seeds against the production DB"
+      ],
+      "review_focus": [
+        "Tenancy, auth, payments, impersonation end to end"
+      ],
+      "verify": [
+        "On real Turso: confirm recursive_triggers is ON inside a write transaction (INSERT OR REPLACE over an audit row must fail)",
+        "Production: CSP_REPORT_ONLY=1 for the first deploy, watch for violations, then enforce; add a violation reporting endpoint"
+      ],
+      "completed_at": null,
+      "notes": []
+    },
+    {
+      "id": "P13-S03",
+      "phase": "P13",
+      "title": "Android TWA with Bubblewrap",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P12-S01",
+        "P13-S02"
+      ],
+      "refs": [
+        "CONTEXT.md §2 Android"
+      ],
+      "goal": "A ~1 MB APK wrapping the production PWA.",
+      "actions": [
+        "Bubblewrap init/build",
+        "/.well-known/assetlinks.json"
+      ],
+      "files": [
+        "public/.well-known/assetlinks.json",
+        "android/*"
+      ],
+      "acceptance": [
+        "APK opens full-screen without URL bar"
+      ],
+      "security": [
+        "Signing key kept out of repo"
+      ],
+      "risk": "routine",
+      "review": "none",
+      "pitfalls": [],
+      "review_focus": [],
+      "verify": [],
+      "completed_at": null,
+      "notes": [
+        "Needs the production domain from P13-S02 for assetlinks.json."
+      ]
+    }
+  ],
+  "last_saved": "2026-11-23T22:55:59Z",
+  "last_full_progress_save": null
+}

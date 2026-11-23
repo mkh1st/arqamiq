@@ -1,0 +1,44 @@
+{
+  "meta": {
+    "title": "ArqamiQ",
+    "description": "Intelligent Ledger for Modern Institutions"
+  },
+  "common": {
+    "appName": "ArqamiQ",
+    "language": {
+      "bn": "বাংলা",
+      "en": "English"
+    },
+    "switchLanguage": "Switch language"
+  },
+  "home": {
+    "tagline": "Intelligent Ledger for Modern Institutions",
+    "start": "Get started"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "The page you are looking for does not exist or has moved.",
+    "home": "Back to home"
+  },
+  "glossary": {
+    "fund": "Fund",
+    "generalFund": "General Fund",
+    "miskinFund": "Miskin Fund",
+    "fatihaFund": "Fatiha Fund",
+    "incomeHead": "Income head",
+    "expenseHead": "Expense head",
+    "subtype": "Sub-type",
+    "donation": "Donation",
+    "pledge": "Pledge",
+    "goods": "Goods",
+    "transfer": "Transfer",
+    "receipt": "Receipt",
+    "balance": "Balance",
+    "paid": "Paid",
+    "partial": "Partial",
+    "unpaid": "Unpaid",
+    "void": "Void",
+    "collector": "Collector",
+    "cashier": "Cashier"
+  }
+}
