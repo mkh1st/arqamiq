@@ -90,7 +90,10 @@
     "name": "Name",
     "mobile": "Mobile",
     "email": "Email",
-    "logout": "Log out"
+    "logout": "Log out",
+    "institutions": "Your institutions",
+    "noInstitutions": "You are not a member of any institution yet.",
+    "createInstitution": "Create an institution"
   },
   "tenant": {
     "role": "Your role",
@@ -102,5 +105,38 @@
     "funds": "Funds",
     "noFunds": "No funds yet",
     "suspended": "This institution is suspended. You can view its data, but nothing can be changed."
+  },
+  "institution": {
+    "title": "Set up your institution",
+    "intro": "We will create the three default funds and the standard income and expense heads. You can change them later.",
+    "fields": {
+      "name": {
+        "label": "Institution name"
+      },
+      "nameBn": {
+        "label": "Name in Bangla (optional)"
+      },
+      "mobile": {
+        "label": "Institution mobile",
+        "hint": "For example: 01712345678"
+      },
+      "email": {
+        "label": "Email (optional)"
+      },
+      "address": {
+        "label": "Address"
+      }
+    },
+    "fieldErrors": {
+      "required": "Fill in this field",
+      "invalid": "Enter a valid value",
+      "tooLong": "This is too long"
+    },
+    "submit": "Create institution",
+    "pending": "Creating...",
+    "errors": {
+      "RATE_LIMITED": "Too many attempts. Try again in {minutes} min.",
+      "SERVER_ERROR": "Something went wrong. Please try again."
+    }
   }
 }

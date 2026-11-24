@@ -8,7 +8,7 @@ import { getCtx, tenantDb } from '@/server/auth/ctx';
 export default async function TenantHome({ params }: { params: Promise<{ locale: string; slug: string }> }) {
   const { locale, slug } = await params;
   const ctx = await getCtx(slug); // sign-in redirect, or 404 for anyone who is not an active member
-  const funds = (await tenantDb(ctx).select(tables.funds)).sort((a, b) => a.code.localeCompare(b.code));
+  const funds = (await tenantDb(ctx).select(tables.funds)).sort((a, b) => a.sortOrder - b.sortOrder || a.code.localeCompare(b.code));
   const t = await getTranslations('tenant');
   const lang = locale === 'en' ? 'en' : 'bn';
 

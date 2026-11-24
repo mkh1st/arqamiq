@@ -44,6 +44,7 @@ describe('database imports: only through the repo entry point', () => {
   });
   it('the ledger and auth zones may import the db layer', async () => {
     expect(await rules(LEDGER, "import { createClient } from '@libsql/client'; export const x = createClient;")).toEqual([]);
+    expect(await rules('src/server/tenants/zz-probe.ts', "import { withWrite } from '@/db/write'; export const x = withWrite;")).toEqual([]);
     expect(await rules('src/server/auth/zz-probe.ts', "import { users } from '@/db/schema'; export const x = users;")).toEqual([]);
   });
 });
@@ -71,7 +72,7 @@ describe('write transactions: only src/db/pragmas.ts and src/db/write.ts may ope
 });
 
 describe('INSERT OR REPLACE is forbidden everywhere in src/, including the db zones', () => {
-  it.each([APP, LEDGER, DB_OTHER, 'src/server/auth/zz-probe.ts', 'src/db/write.ts'])('%s', async (file) => {
+  it.each([APP, LEDGER, DB_OTHER, 'src/server/auth/zz-probe.ts', 'src/server/tenants/zz-probe.ts', 'src/db/write.ts'])('%s', async (file) => {
     expect((await rules(file, "export const s = 'INSERT OR REPLACE INTO t VALUES (1)';")).length).toBeGreaterThan(0);
     expect((await rules(file, 'export const s = `replace into t values (1)`;')).length).toBeGreaterThan(0);
     expect(await rules(file, "export const s = 'INSERT INTO t VALUES (1) ON CONFLICT DO UPDATE SET a = 1';")).toEqual([]);

@@ -1,8 +1,11 @@
 import { getTranslations } from 'next-intl/server';
 import { Button } from '@/components/ui/button';
-import { redirect } from '@/i18n/navigation';
+import { Link, redirect } from '@/i18n/navigation';
+import { displayName } from '@/lib/display-name';
+import { getAuth } from '@/server/auth/auth';
 import { signOutAction } from '@/server/auth/actions';
 import { currentUser } from '@/server/auth/session';
+import { listMyInstitutions } from '@/server/tenants/signup';
 
 // Minimal protected page: proves login end to end. The real workspace arrives with tenancy (P2-S02).
 export default async function MePage({ params }: { params: Promise<{ locale: string }> }) {
@@ -10,6 +13,9 @@ export default async function MePage({ params }: { params: Promise<{ locale: str
   const user = await currentUser();
   if (!user) redirect({ href: '/login', locale });
   const t = await getTranslations('me');
+  const tt = await getTranslations('tenant');
+  const lang = locale === 'en' ? 'en' : 'bn';
+  const institutions = await listMyInstitutions(getAuth().db, user!.id);
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
       <h1 className="text-2xl font-semibold">{t('title')}</h1>
@@ -20,6 +26,26 @@ export default async function MePage({ params }: { params: Promise<{ locale: str
         {user!.mobile && (<><dt className="text-slate-500">{t('mobile')}</dt><dd data-testid="me-mobile" className="font-medium">{user!.mobile}</dd></>)}
         {user!.email && (<><dt className="text-slate-500">{t('email')}</dt><dd data-testid="me-email" className="font-medium break-all">{user!.email}</dd></>)}
       </dl>
+      <section>
+        <h2 className="mb-2 text-lg font-medium">{t('institutions')}</h2>
+        {institutions.length === 0 ? (
+          <p data-testid="no-institutions" className="text-slate-500">{t('noInstitutions')}</p>
+        ) : (
+          <ul data-testid="institution-list" className="flex flex-col gap-2">
+            {institutions.map((i) => (
+              <li key={i.slug}>
+                <Link href={`/t/${i.slug}`} className="flex min-h-12 flex-col justify-center rounded-lg border border-slate-200 p-3 active:bg-slate-50">
+                  <span className="font-medium">{displayName({ name: i.name, nameBn: i.nameBn }, lang)}</span>
+                  <span className="text-sm text-slate-500">{tt(`roles.${i.role}`)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Link href="/institution/new" data-testid="create-institution" className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-lg border border-slate-900 px-4 text-base font-medium active:bg-slate-100">
+          {t('createInstitution')}
+        </Link>
+      </section>
       <form action={signOutAction}>
         <Button type="submit" variant="outline" className="h-12 w-full text-base">{t('logout')}</Button>
       </form>

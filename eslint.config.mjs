@@ -49,8 +49,8 @@ const config = [
   },
   // Test scripts use `cond ? ok() : bad()` statements.
   { files: ['scripts/**'], rules: { '@typescript-eslint/no-unused-expressions': ['warn', { allowTernary: true, allowShortCircuit: true }] } },
-  // Allowed zones: the db layer itself, its repo, the ledger writer, and the auth module (Better Auth needs the db adapter).
-  { files: ['src/db/**', 'src/server/ledger/**', 'src/server/auth/**'], rules: { 'no-restricted-imports': 'off', 'no-restricted-syntax': ['error', ...replaceSelectors, ...txBan] } },
+  // Allowed zones: the db layer itself, its repo, the ledger writer, the auth module (Better Auth needs the db adapter) and tenant provisioning (one transaction creates the tenant itself).
+  { files: ['src/db/**', 'src/server/ledger/**', 'src/server/auth/**', 'src/server/tenants/**'], rules: { 'no-restricted-imports': 'off', 'no-restricted-syntax': ['error', ...replaceSelectors, ...txBan] } },
   // The two wrapper files are the only places allowed to open a transaction; tests may spy on one.
   { files: ['src/db/pragmas.ts', 'src/db/write.ts'], rules: { 'no-restricted-syntax': ['error', ...replaceSelectors] } },
   // Tests attack on purpose (INSERT OR REPLACE) and spy on transactions. The guard rules are tested separately on virtual files.

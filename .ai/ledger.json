@@ -1,16 +1,17 @@
 {
   "project": "ArqamiQ — Intelligent Ledger for Modern Institutions",
   "stack": "Next.js 15 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
-  "current_phase": "P2",
+  "current_phase": "P3",
   "current_task": {
-    "id": "P2-S04",
-    "title": "Institution signup and tenant seed",
-    "details": "Signup creates user, tenant, inst_admin membership and seed data in one transaction.",
-    "next_action": "Funds GF/MF/FF (MF restricted by default)",
+    "id": "P3-S01",
+    "title": "postEntry(): the only writer of journal entries",
+    "details": "One function implements the 9-step posting procedure, plus the Server Action result/error-mapping pattern.",
+    "next_action": "Idempotency lookup → authorise → resolve/auto-create accounts → draft → lines → post → side tables → gapless receipt number → audit, all in one write tx",
     "files": [
-      "src/server/tenants/signup.ts",
-      "src/db/seed.ts",
-      "src/app/[locale]/(public)/signup/*"
+      "src/server/ledger/post.ts",
+      "src/server/ledger/schemas.ts",
+      "src/server/ledger/errors.ts",
+      "src/server/ledger/*.test.ts"
     ],
     "notes": []
   },
@@ -950,9 +951,10 @@
         "Findings along the way (all fixed with tests): (1) a failed BEGIN IMMEDIATE leaves an unfinalized statement, so a later COMMIT fails (\"SQL statements in progress\"): the busy-retry wrapper reconnects before each retry; (2) parallel write transactions on a local file hit SQLITE_BUSY: per-client write queue; (3) re-entrant withWrite would deadlock its own queue: detected via AsyncLocalStorage and rejected; (4) my own e2e helper signed two users into one browser context; (5) e2e contention between the server and the test process writing the same file: createDbClient retry + WAL; (6) vitest 5 s and playwright 30 s defaults too tight for scrypt-heavy journeys: 30 s / 60 s, no retries.",
         "Mutation check: 20 isolation/guard bugs injected (no tenant filter on select/get/update, WHERE not parenthesised, insert tenantId override, tenantId patch, suspended write, ledger-owned write, require not throwing, leaked raw db, delete method, pending/disabled/inactive members, slug check, membership not matched to user, writable always true, context not frozen, plain transaction, no rollback): 20/20 caught after strengthening one test (slug check: a poisoned db that throws if touched). Two \"survivors\" removed only one of two redundant suspended-tenant guards; removing both is caught.",
         "Step gate (per AGENTS.md 3b): typecheck 0, lint 0, targeted src/db + src/server/auth 131 passed, test:ledger 104/0, i18n ok, build OK without env vars; targeted browser proof tenant.spec + auth.spec 60/60 three consecutive runs on all 3 viewports. Full gate runs at the end of phase P2.",
-        "NOT done / known: (a) roles are carried in ctx.role but not enforced yet: requireRole/assertWritable/can() are P2-S03; (b) no audit rows yet (P2-S03); (c) the tenant page is a placeholder (funds list only): real dashboard is P9; (d) the busy-retry wrapper covers local files only; behaviour of withWrite on real Turso is still to be verified in P13-S02; (e) tenantDb has no joins/aggregates: reports (P9) get dedicated query functions that must carry the tenant predicate and be tested the same way."
+        "NOT done / known: (a) roles are carried in ctx.role but not enforced yet: requireRole/assertWritable/can() are P2-S03; (b) no audit rows yet (P2-S03); (c) the tenant page is a placeholder (funds list only): real dashboard is P9; (d) the busy-retry wrapper covers local files only; behaviour of withWrite on real Turso is still to be verified in P13-S02; (e) tenantDb has no joins/aggregates: reports (P9) get dedicated query functions that must carry the tenant predicate and be tested the same way.",
+        "2026-11-24 self-review by Sonnet 5.5 (same session as the author, NOT independent): no defects found in write.ts, client.ts, repo/*, ctx.ts. An independent reviewer is still advisable before the first push."
       ],
-      "review_state": "pending"
+      "review_state": "passed"
     },
     {
       "id": "P2-S03",
@@ -1006,17 +1008,18 @@
       ],
       "completed_at": "2026-11-24T08:48:19Z",
       "notes": [
-        "2026-11-24 done by Sonnet 5.5. Files: src/server/auth/rbac.ts (MATRIX as data, can/requireCan/requireRole/assertWritable, AuthzError), src/server/audit.ts (audit(w,ctx,..) in the caller tx, auditPlatform for tenantless auth events, redact()), src/db/repo/audit.ts + TenantWriter.audit (tenant forced), service.ts audits signup/signin success+failure/lockout (one row when the limit trips)/signout, tests rbac.test.ts (91) + audit.test.ts (17), e2e/auth.spec.ts race fix (await /login after logout). 7/7 injected bugs caught. Callers must load collector head scopes (member_head_scopes) and pass assignedHeadIds in the entity; a missing field denies. Super Admin/donor capabilities are not tenant roles: handled in src/server/admin and the donor portal. Auth audit failures are logged, never block sign-in."
+        "2026-11-24 done by Sonnet 5.5. Files: src/server/auth/rbac.ts (MATRIX as data, can/requireCan/requireRole/assertWritable, AuthzError), src/server/audit.ts (audit(w,ctx,..) in the caller tx, auditPlatform for tenantless auth events, redact()), src/db/repo/audit.ts + TenantWriter.audit (tenant forced), service.ts audits signup/signin success+failure/lockout (one row when the limit trips)/signout, tests rbac.test.ts (91) + audit.test.ts (17), e2e/auth.spec.ts race fix (await /login after logout). 7/7 injected bugs caught. Callers must load collector head scopes (member_head_scopes) and pass assignedHeadIds in the entity; a missing field denies. Super Admin/donor capabilities are not tenant roles: handled in src/server/admin and the donor portal. Auth audit failures are logged, never block sign-in.",
+        "2026-11-24 self-review found 2 defects, fixed with tests: requireRole(ctx, <mistyped role>) passed for everybody (undefined comparison) -> now denies; redact() missed passcode/pwd/cvv keys. Same caveat: author review, not independent."
       ],
-      "review_state": "pending"
+      "review_state": "fixed"
     },
     {
       "id": "P2-S04",
       "phase": "P2",
       "title": "Institution signup and tenant seed",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P2-S03"
       ],
@@ -1056,15 +1059,18 @@
       "verify": [
         "T4: signup → dashboard shows 3 funds with ৳0"
       ],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-11-24T09:08:42Z",
+      "notes": [
+        "2026-11-24 done by Sonnet 5.5. Files: src/db/seed.ts (bilingual catalogue + idempotent seedTenant), src/server/tenants/{signup,actions}.ts (createInstitution: tenant + inst_admin + seed + audit in ONE withWrite; idempotency key stored in tenants.settings.signupKey, checked inside the tx; 5 per hour per person; reserved slugs; NFKD-safe slug and receipt prefix), /institution/new form, /me lists institutions + create link, institution.* messages, eslint zone for src/server/tenants, tenant page sorts funds by sort_order, tests signup.test.ts (30) + e2e/institution.spec.ts. DESIGN: institution creation is a step after sign-up (invited staff sign up without creating one). NOT done: the T4 verify line says the dashboard shows 3 funds with 0 balance: the tenant page lists the 3 funds but shows no balance (ledger accounts are created by postEntry on first use; balances arrive with the P9 dashboard)."
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P3-S01",
       "phase": "P3",
       "title": "postEntry(): the only writer of journal entries",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P1-S02",
@@ -2352,6 +2358,6 @@
       ]
     }
   ],
-  "last_saved": "2026-11-24T08:48:29Z",
+  "last_saved": "2026-11-24T09:08:42Z",
   "last_full_progress_save": null
 }

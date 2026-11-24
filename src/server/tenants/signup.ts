@@ -1,0 +1,171 @@
+import { and, eq } from 'drizzle-orm';
+import type { Client } from '@libsql/client';
+import { z } from 'zod';
+import { insertAuditRow } from '@/db/repo';
+import * as schema from '@/db/schema';
+import { seedTenant } from '@/db/seed';
+import { withWrite, type Db } from '@/db/write';
+import { normalizeBdMobile } from '@/lib/mobile';
+import { ulid } from '@/lib/ulid';
+import { hitLimit, limitKey, type Rule } from '@/server/auth/limiter';
+
+export const CREATE_LIMIT: Rule = { max: 5, windowSec: 60 * 60 }; // institutions per person per hour
+
+/** Slugs that must never be handed out: they read like routes, platform names or system words. */
+export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
+  'admin', 'api', 'app', 'auth', 'login', 'logout', 'signup', 'me', 't', 'd', 'new', 'institution', 'donor', 'donors',
+  'receipt', 'receipts', 'www', 'static', 'assets', 'public', 'health', 'status', 'support', 'help', 'about', 'feedback',
+  'arqamiq', 'aq', 'null', 'undefined', 'root', 'system', 'settings', 'webhooks', 'cron', 'upload', 'inst',
+]);
+
+const blank = /^[\s​-‍﻿]*$/;
+const text = (max: number) => z.string().trim().min(1, 'required').max(max, 'tooLong').refine((v) => !blank.test(v), 'required');
+const optional = <T extends z.ZodType>(schemaOf: T) => z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), schemaOf.optional());
+
+const inputSchema = z.object({
+  name: text(100),
+  nameBn: optional(text(100)),
+  mobile: z
+    .string()
+    .trim()
+    .max(30, 'invalid')
+    .transform((v, ctx) => {
+      const m = normalizeBdMobile(v);
+      if (!m) ctx.addIssue({ code: 'custom', message: 'invalid' });
+      return m ?? '';
+    }),
+  email: optional(z.string().trim().toLowerCase().max(254, 'tooLong').pipe(z.email('invalid'))),
+  address: text(300),
+  idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/, 'invalid'),
+});
+
+export type InstitutionResult =
+  | { ok: true; slug: string; replay: boolean }
+  | { ok: false; code: 'INVALID_INPUT'; fieldErrors: Record<string, string[]> }
+  | { ok: false; code: 'RATE_LIMITED'; retryAfterSec: number }
+  | { ok: false; code: 'SERVER_ERROR' };
+
+const MARKS = new RegExp('\\p{M}', 'gu'); // combining accents left by NFKD (ā -> a + mark)
+
+/** URL slug from a name: ASCII letters and digits only (a Bangla-only name has none and falls back to "inst"). */
+export function slugBase(name: string): string {
+  const ascii = name
+    .normalize('NFKD')
+    .replace(MARKS, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/, '');
+  return ascii.length < 3 || RESERVED_SLUGS.has(ascii) ? 'inst' : ascii;
+}
+
+/** Receipt prefix: initials of the ASCII words (max 4 letters), or "AQ". */
+export function receiptPrefixOf(name: string): string {
+  const initials = (name.normalize('NFKD').replace(MARKS, '').toUpperCase().match(/[A-Z0-9]+/g) ?? [])
+    .map((w) => w[0])
+    .join('')
+    .slice(0, 4);
+  return initials.length >= 2 ? initials : 'AQ';
+}
+
+async function freeSlug(tx: Db, base: string): Promise<string> {
+  const taken = async (slug: string) =>
+    RESERVED_SLUGS.has(slug) || (await tx.select({ id: schema.tenants.id }).from(schema.tenants).where(eq(schema.tenants.slug, slug)).limit(1)).length > 0;
+  for (let i = 1; i <= 20; i++) {
+    const c = i === 1 ? base : `${base}-${i}`;
+    if (!(await taken(c))) return c;
+  }
+  for (;;) {
+    const c = `${base}-${ulid().slice(-6).toLowerCase()}`; // the unique index is the final judge; writers are serialised
+    if (!(await taken(c))) return c;
+  }
+}
+
+export interface InstitutionDeps {
+  db: Db;
+  client: Client;
+  /** Server secret, for the HMAC rate-limit key. */
+  secret: string;
+}
+
+/**
+ * Creates an institution for a signed-in user: tenant + inst_admin membership + default funds, cash box and heads
+ * + audit row, all in ONE write transaction (nothing is left half-built, nothing is created twice).
+ * `idempotencyKey` is generated once per form mount: a double tap or retry returns the tenant it already made.
+ */
+export async function createInstitution(
+  d: InstitutionDeps,
+  user: { id: string },
+  input: unknown,
+  locale: 'bn' | 'en' = 'bn',
+  nowMs: number = Date.now(),
+): Promise<InstitutionResult> {
+  const parsed = inputSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, code: 'INVALID_INPUT', fieldErrors: { ...z.flattenError(parsed.error).fieldErrors } as Record<string, string[]> };
+  const v = parsed.data;
+
+  const hit = await hitLimit(d.db, limitKey(d.secret, 'tenant:create:user', user.id), CREATE_LIMIT, nowMs);
+  if (!hit.allowed) return { ok: false, code: 'RATE_LIMITED', retryAfterSec: hit.retryAfterSec };
+
+  try {
+    return await withWrite(d.client, async (tx) => {
+      // inside the transaction: two simultaneous submits cannot both pass this check
+      const mine = await tx.select({ slug: schema.tenants.slug, settings: schema.tenants.settings }).from(schema.tenants).where(eq(schema.tenants.createdBy, user.id));
+      const same = mine.find((t) => t.settings?.signupKey === v.idempotencyKey);
+      if (same) return { ok: true as const, slug: same.slug, replay: true };
+
+      const id = ulid();
+      const slug = await freeSlug(tx, slugBase(v.name));
+      await tx.insert(schema.tenants).values({
+        id,
+        slug,
+        name: v.name,
+        nameBn: v.nameBn ?? null,
+        mobile: v.mobile,
+        email: v.email ?? null,
+        address: v.address,
+        receiptPrefix: receiptPrefixOf(v.name),
+        defaultLocale: locale,
+        settings: { signupKey: v.idempotencyKey },
+        createdBy: user.id,
+      });
+      await tx.insert(schema.memberships).values({ tenantId: id, userId: user.id, role: 'inst_admin', status: 'active' });
+      await seedTenant(tx, id);
+      await insertAuditRow(tx, {
+        tenantId: id,
+        actorUserId: user.id,
+        effectiveUserId: user.id,
+        impersonationSessionId: null,
+        action: 'tenant.create',
+        entityType: 'tenant',
+        entityId: id,
+        before: null,
+        after: { slug },
+        ipAddress: null,
+        userAgent: null,
+      });
+      return { ok: true as const, slug, replay: false };
+    });
+  } catch (e) {
+    console.error({ action: 'tenant.create', userId: user.id, error: e instanceof Error ? e.message : String(e) });
+    return { ok: false, code: 'SERVER_ERROR' };
+  }
+}
+
+export interface MyInstitution {
+  slug: string;
+  name: string;
+  nameBn: string | null;
+  role: 'inst_admin' | 'cashier' | 'collector';
+}
+
+/** Institutions this user is an active member of (for the /me page). */
+export async function listMyInstitutions(db: Db, userId: string): Promise<MyInstitution[]> {
+  const rows = await db
+    .select({ slug: schema.tenants.slug, name: schema.tenants.name, nameBn: schema.tenants.nameBn, role: schema.memberships.role })
+    .from(schema.memberships)
+    .innerJoin(schema.tenants, eq(schema.tenants.id, schema.memberships.tenantId))
+    .where(and(eq(schema.memberships.userId, userId), eq(schema.memberships.status, 'active')));
+  return rows.sort((a, b) => a.name.localeCompare(b.name));
+}

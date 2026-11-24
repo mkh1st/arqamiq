@@ -1,0 +1,18 @@
+import { getTranslations } from 'next-intl/server';
+import { InstitutionForm } from '@/components/institution/institution-form';
+import { redirect } from '@/i18n/navigation';
+import { currentUser } from '@/server/auth/session';
+
+export default async function NewInstitutionPage({ params }: { params: Promise<{ locale: string }> }) {
+  const { locale } = await params;
+  const user = await currentUser();
+  if (!user) redirect({ href: '/login', locale });
+  const t = await getTranslations('institution');
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
+      <h1 className="text-2xl font-semibold">{t('title')}</h1>
+      <p className="text-slate-600">{t('intro')}</p>
+      <InstitutionForm defaultMobile={user!.mobile ? `0${user!.mobile.slice(4)}` : ''} />
+    </main>
+  );
+}

@@ -66,6 +66,12 @@
 - `audit(w, ctx, ...)` takes the writer from `tdb.write`: the row commits or rolls back with the change (a failing audit insert rolls the change back). Never open a second transaction for it. Values pass through `redact()` (password/pin/token/secret/cookie keys become `[redacted]`), but do not rely on it: do not put secrets in payloads.
 - Tenantless events (auth) use `auditPlatform(db, userId, ...)`; it logs and swallows its own errors so an audit outage cannot lock people out. Identifiers go in as an HMAC (`limitKey`), never raw. Lockout writes ONE row when the limit trips, not one per blocked attempt.
 
+## 1e. Creating an institution (src/server/tenants, src/db/seed.ts)
+- `createInstitution(deps, user, input, locale)` is the ONLY place a tenant is created: tenant + `inst_admin` membership + `seedTenant` + audit row in ONE `withWrite`. It is a separate step after sign-up (invited staff sign up without creating an institution). Never create tenant rows anywhere else, never seed outside that transaction.
+- `seedTenant(tx, tenantId)` is idempotent (ON CONFLICT DO NOTHING on natural keys, check-then-insert for the cash box) and never overwrites edited names. New default funds/heads/sub-types go in `SEED_*` in `src/db/seed.ts` with `name` + `nameBn`. Ledger accounts are NOT seeded: `postEntry` creates them on first use.
+- The idempotency key lives in `tenants.settings.signupKey` and is checked inside the transaction, scoped to the creator. Slugs: ASCII only, `RESERVED_SLUGS` never handed out (checked twice), `-2`, `-3` on collision. Rate limit 5 per hour per person.
+- `src/server/tenants/**` is an allowed db zone in `eslint.config.mjs` (a test covers it): keep it to tenant provisioning.
+
 ## 2. Bangla / English i18n
 - Library: **`next-intl`**. Locales: `bn` (default), `en`. Routes: `/[locale]/…`. Messages: `src/i18n/messages/{bn,en}.json`.
 - **Keys are namespaced and semantic**: `entry.fund.label`, `errors.ledger.NEGATIVE_BALANCE`, `report.headwise.title`. Add both locales in the same commit. CI fails on missing keys.
