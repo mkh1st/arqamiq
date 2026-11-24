@@ -3,15 +3,14 @@
   "stack": "Next.js 15 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
   "current_phase": "P2",
   "current_task": {
-    "id": "P2-S01",
-    "title": "Staff auth with Better Auth (email or mobile + password)",
-    "details": "Staff can sign up, log in and out; sessions stored in DB.",
-    "next_action": "Better Auth with Drizzle adapter on existing users/sessions/auth_accounts/verifications tables",
+    "id": "P2-S02",
+    "title": "Request context getCtx() and tenant-scoped repo tenantDb(ctx)",
+    "details": "Every request resolves {user, actor, tenant, membership, role, impersonation} from the /t/[slug] URL, and all tenant queries are filtered.",
+    "next_action": "getCtx(): tenant from slug, active membership required, else notFound()",
     "files": [
-      "src/server/auth/*",
-      "src/app/api/auth/[...all]/route.ts",
-      "src/app/[locale]/(public)/login/*",
-      "src/app/[locale]/(public)/signup/*"
+      "src/server/auth/ctx.ts",
+      "src/db/repo/*",
+      "src/db/repo/*.test.ts"
     ],
     "notes": []
   },
@@ -47,7 +46,9 @@
       "2026-11-24: P1-S02 done (money/date/words libs, 105 unit tests, 8 browser tests incl. 5 time zones), review pending. CR04 open (Bangla spelling review). Next: P1-S03.",
       "2026-11-24: user decisions D13 (restricted flag frozen once fund has entries: implemented, 104/0) and D14 (write wrapper, scheduled in P2-S02). CR03 closed.",
       "2026-11-24: P1-S03 done (next-intl, bn/en messages, self-hosted Hind Siliguri, i18n:check, localized 404, toggle). 119 unit + 48 browser tests. Next: P1-S04.",
-      "2026-11-24: P1-S04 done: Next 16.4.6 upgrade (0 prod vulnerabilities) and strict nonce CSP, browser-proven incl. XSS simulation. 131 unit + 69 browser tests. Next: P2-S01."
+      "2026-11-24: P1-S04 done: Next 16.4.6 upgrade (0 prod vulnerabilities) and strict nonce CSP, browser-proven incl. XSS simulation. 131 unit + 69 browser tests. Next: P2-S01.",
+      "2026-11-24: P2-S01 done: Better Auth staff auth (mobile or email), own atomic rate limiter, browser journey + 22/22 mutants caught. 209 unit/integration + 102 browser tests. D15, CR05 added. Next: P2-S02.",
+      "2026-11-24: user rules recorded: step gate = targeted tests + browser proof; phase gate = npm run verify; commit per step; push only on request (Vercel build limits). P2-S01 committed locally after a full green verify (209 unit/integration, 104 ledger, 102 browser)."
     ]
   },
   "agent_protocol": [
@@ -57,7 +58,8 @@
     "Gate: global_definition_of_done + the step's acceptance, security and verify lists.",
     "On done: flip done/status, set completed_at, move next:true to the next not-done item, update current_phase/current_task, run node .ai/trigger-ledger-update.cjs --task-done.",
     "Never write .ai/progress.md unless the user says 'save progress' (then --append-progress).",
-    "Never delete or reorder todo items; append new steps at the end of their phase, then run --validate."
+    "Never delete or reorder todo items; append new steps at the end of their phase, then run --validate.",
+    "Git: after each STEP run typecheck + lint + only that step's targeted tests and browser proof, then commit locally. Full gate (npm run verify) once per PHASE and before any push. Never push per step/phase (Vercel build limits): push only when the user asks. See AGENTS.md section 3b."
   ],
   "status_values": [
     "todo",
@@ -94,17 +96,20 @@
     "db_tables": 33,
     "next_app_exists": true,
     "typecheck": "passes (2026-11-24)",
-    "test_ledger": "passes: 104 passed, 0 failed (2026-11-24)",
+    "test_ledger": "passes: 104 passed, 0 failed",
     "test_db": "scripts/ledger-smoke.ts recreates ./ledger-smoke.db each run (gitignored *.db)",
-    "test_e2e": "69 passed (home, headers, locale, csp, libs-in-Chrome x 3 viewports), real Chrome, production build",
+    "test_e2e": "102 passed (home, headers, locale, csp, auth, libs-in-Chrome x 3 viewports), real Chrome, production build, throw-away WAL database",
     "browser": "Chrome at C:/Program Files/Google/Chrome/Application; Playwright uses channel \"chrome\" (no browser download)",
     "git": "initialised 2026-11-24, no commits yet",
     "npm_audit": "prod: 0 vulnerabilities. dev: 4 moderate (drizzle-kit -> old esbuild dev server), accepted",
     "libsql_client_note": "@libsql/client opens a new connection per transaction: connection pragmas are lost; use beginWrite()",
-    "test_unit": "131 passed (vitest: src/lib, src/i18n)",
+    "test_unit": "209 passed (vitest: src/lib, src/i18n, src/server/auth integration on real SQLite)",
     "i18n": "next-intl 4: locales bn (default), en; prefix always; detection off",
     "next": "Next 16.4.6 (Turbopack), React 19.3, proxy.ts, eslint-config-next 16 (flat)",
-    "csp": "nonce + strict-dynamic, per-request rendering, enforced; CSP_REPORT_ONLY=1 for report-only"
+    "csp": "nonce + strict-dynamic, per-request rendering, enforced; CSP_REPORT_ONLY=1 for report-only",
+    "auth": "Better Auth 1.7.27, own limiter, cookies aq.session_token, 7-day sessions, raw HTTP sign-up/in disabled",
+    "vercel": "https://arqamiq.vercel.app deployed 2026-11-24 from main; no env vars set yet (login/signup need them)",
+    "github": "https://github.com/mkh1st/arqamiq (main), commit author uses the GitHub no-reply address (repo-local git config)"
   },
   "global_definition_of_done": [
     "npm run typecheck, npm run lint and npm run test:ledger pass (0 failed); UI changes also pass npm run test:e2e.",
@@ -218,6 +223,12 @@
       "date": "2026-11-24",
       "title": "All writes go through one repo-level wrapper built on beginWrite()",
       "why": "User decision: @libsql/client loses connection pragmas per transaction, so recursive_triggers (REPLACE protection) must be set inside every write transaction. The wrapper plus a lint ban on raw .transaction()/.batch() make it impossible to forget. Built in P2-S02."
+    },
+    {
+      "id": "D15",
+      "date": "2026-11-24",
+      "title": "Auth limits and session length (author's defaults, please confirm)",
+      "why": "Sessions 7 days (sliding 1 day); 5 attempts per 15 min per account, 60 per 15 min per IP, 10 sign-ups per hour per IP; passwords 8-128 chars; no e-mail verification. Chosen for a finance app used on shared phones; adjust in src/server/auth/auth.ts and service.ts LIMITS."
     }
   ],
   "change_requests": [
@@ -252,6 +263,14 @@
       "title": "Native-speaker review of Bangla amount-in-words spellings",
       "detail": "src/lib/bn-words.ts holds a hand-written 0-99 table (Bangla Academy forms from the author’s knowledge). Variants exist (ঊনিশ/উনিশ, ছয় forms, অষ্টাশি vs আটাশি for 88). A Bangla-speaking accountant should check all 99 words and the shapes (একশত, দুইশত) before receipts go live.",
       "raised_by_step": "P1-S02"
+    },
+    {
+      "id": "CR05",
+      "date": "2026-11-24",
+      "status": "open",
+      "title": "Password recovery for mobile-only users",
+      "detail": "There is no way to recover a forgotten password: mobile-only users have no e-mail, and there is no SMS/WhatsApp integration (SMS is deliberately out of scope for v1). Options: (a) inst_admin resets a member's password (interim, planned in P5-S02), (b) Super Admin reset for the last admin, (c) WhatsApp/SMS OTP later, (d) e-mail reset for e-mail users. Needs the user's decision, especially for the LAST admin of an institution who forgets their password.",
+      "raised_by_step": "P2-S01"
     }
   ],
   "open_questions_ref": "No open-questions file yet. Ask the human; record each answer as a new decisions[] entry.",
@@ -807,9 +826,9 @@
       "id": "P2-S01",
       "phase": "P2",
       "title": "Staff auth with Better Auth (email or mobile + password)",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P1-S03"
       ],
@@ -830,7 +849,9 @@
         "src/app/[locale]/(public)/signup/*"
       ],
       "acceptance": [
-        "Sign up with email and with mobile only; log in with mobile + password; logout clears session row"
+        "Sign up with email and with mobile only; log in with mobile + password; logout clears session row",
+        "Browser journey (e2e/auth.spec.ts, real Chrome, 360/375/1280, throw-away WAL database): sign up by mobile (Bangla) and email (English), session row + hashed password persisted, cookie HttpOnly/Lax/7d, logout deletes the row, stolen cookie replay fails, login with +880 and Bangla digits, signed-in users skip /login, generic errors, brute-force lockout, validation, layout incl. error state, CSP clean",
+        "test:auth integration (src/server/auth/auth.test.ts, 39 cases on a real migrated SQLite): fixation, cookie flags (http and https), enumeration, rate limiting, mass assignment, CSRF refusal, closed HTTP routes, fail-closed env"
       ],
       "security": [
         "Password hashing by library defaults",
@@ -849,15 +870,25 @@
       "verify": [
         "T4 journey: signup → login → logout on a throw-away DB"
       ],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-11-24T00:14:07Z",
+      "notes": [
+        "2026-11-24 done by Sonnet 5.5, tests first. Design: Better Auth 1.7.27 + Drizzle adapter on the existing users/sessions/auth_accounts/verifications tables (+ new rate_limits table, migration regenerated, diff = that table only).",
+        "Files: src/lib/mobile.ts (BD mobile normaliser, synthetic email, parseIdentifier), src/server/auth/{auth,service,limiter,actions,session}.ts, src/app/api/auth/[...all]/route.ts, src/app/[locale]/(public)/{login,signup}, (app)/me (minimal protected page), src/components/auth/auth-form.tsx, ui/input.tsx, auth.* and me.* messages (bn+en), home links, e2e/auth.spec.ts, scripts/e2e-db.ts, playwright.config.ts (fresh DB + env, expect timeout 10s), eslint zone for src/server/auth.",
+        "Design decisions: raw HTTP sign-up/sign-in disabled (everything via service); own atomic fixed-window limiter (one SQL upsert, HMAC-hashed keys); identical response for wrong password / unknown / inactive account (Better Auth already hashes for unknown users; we hash for inactive and invalid input); sessions 7 days, cookieCache off; mobile accepted forms: 01XXXXXXXXX, +880, 880, 00880, Bangla digits, spaces/dashes/direction marks, operators 013-019.",
+        "Findings along the way (all fixed, with tests): (1) Better Auth disables its origin/CSRF check when NODE_ENV=test, so my first CSRF test ran with protection off: now pinned on explicitly. (2) Concurrent sign-ups returned a generic error: now ACCOUNT_EXISTS after a re-check. (3) readAuthEnv rejected a production build on localhost (e2e): now precise local-host detection (localhost.evil.com and user@host tricks tested). (4) e2e: reading the SQLite file while the server writes caused \"database is locked\": WAL on the throw-away DB. (5) A layout gap: forms were only measured on first load: error state now asserted.",
+        "Mutation check: 22 deliberate security bugs reintroduced (open HTTP routes, CSRF off, httpOnly off, SameSite=None, no Secure, 30-day sessions, cookie cache, isSuperAdmin/isActive from input, weak secret, deactivated user, no revoke on login, no counter reset, unknown account not counted, differing answers, synthetic email leak, trusted client mobile, limiter off by one, window never reopens, raw identifier in key, mobile formats, claimable synthetic address): 22/22 caught after adding one defence-in-depth test (the first run caught 20: the isSuperAdmin survivor was a real gap, the other a badly written mutant).",
+        "Visual check at 375px in the built-in browser: signup form and the error state look right; measured gutters 24px, no overflow.",
+        "Gates: typecheck 0, lint 0, unit+integration 209, test:ledger 104/0, i18n ok, build OK with NO env vars (lazy config), test:e2e 102 passed, four consecutive clean full runs.",
+        "NOT done / known: (a) no password recovery (CR05); (b) auth events are not audited yet: the audit writer arrives in P2-S03 (action added there); (c) auth writes use Better Auth's adapter, not beginWrite()/withWrite (no triggers on those tables, no REPLACE used); (d) per-IP limits trust x-forwarded-for (safe on Vercel only); (e) password rules: min 8, max 128, not all whitespace: no breach/common-password check; (f) signup discloses \"account exists\" (accepted: mobile-only accounts cannot mask it without SMS); (g) the deployed Vercel site has NO env vars yet: login/signup pages show the generic server error until they are set and the database is migrated."
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P2-S02",
       "phase": "P2",
       "title": "Request context getCtx() and tenant-scoped repo tenantDb(ctx)",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P2-S01"
@@ -872,7 +903,8 @@
         "Never trust sessions.active_tenant_id for authorisation",
         "tenantDb(ctx): adds tenant filter to reads, sets tenant_id on inserts, loads referenced ids through itself",
         "D14 write wrapper: src/db/write.ts exposes withWrite(client, fn) as the ONLY function that opens a write transaction (calls beginWrite(), commits, rolls back on throw). tenantDb(ctx) exposes only read helpers and write(fn) built on withWrite; the raw libSQL client / drizzle db is not exported outside src/db.",
-        "D14 lint: ban .transaction(...) and .batch(...) calls everywhere in src/ except src/db/pragmas.ts and src/db/write.ts (batch also runs in a transaction without the pragmas). Prove with a bad-file probe."
+        "D14 lint: ban .transaction(...) and .batch(...) calls everywhere in src/ except src/db/pragmas.ts and src/db/write.ts (batch also runs in a transaction without the pragmas). Prove with a bad-file probe.",
+        "getCtx() builds on currentUser() (src/server/auth/session.ts); never read cookies or sessions directly. active_tenant_id on sessions is never trusted for authorisation."
       ],
       "files": [
         "src/server/auth/ctx.ts",
@@ -927,7 +959,8 @@
         "src/server/auth/rbac.ts with the CONTEXT §5 matrix as data",
         "Collector head scope + today-only rule",
         "assertWritable rejects read-mode impersonation",
-        "src/server/audit.ts writes actor and effective user ids inside the caller's tx"
+        "src/server/audit.ts writes actor and effective user ids inside the caller's tx",
+        "Audit auth events through the new audit() writer: sign-up, sign-in success, sign-in failure (no password, hashed identifier), lockout (RATE_LIMITED), sign-out. P2-S01 does not audit yet."
       ],
       "files": [
         "src/server/auth/rbac.ts",
@@ -936,7 +969,8 @@
       ],
       "acceptance": [
         "Table-driven test covers every cell of the RBAC matrix",
-        "Audit row written in same tx (rolled back with it)"
+        "Audit row written in same tx (rolled back with it)",
+        "Every auth event above produces exactly one audit row; no password, token or raw identifier in audit payloads"
       ],
       "security": [
         "Server-side only; UI hiding is cosmetic",
@@ -1398,7 +1432,8 @@
       "actions": [
         "Invite by mobile/email",
         "Role change and deactivation (audited)",
-        "Collector head scope editor"
+        "Collector head scope editor",
+        "inst_admin can reset a member's password (CR05 interim recovery), audited, never able to read it; the member must change it at next login"
       ],
       "files": [
         "src/app/[locale]/(app)/t/[slug]/settings/users/*",
@@ -1415,7 +1450,8 @@
       "review": "required",
       "pitfalls": [
         "Demoting yourself as the only admin",
-        "Admin-count changes affecting pending restricted transfers"
+        "Admin-count changes affecting pending restricted transfers",
+        "Invitations by e-mail must not trust users.email: sign-up does not verify e-mail (no delivery yet); invite by mobile/ID or require verification first"
       ],
       "review_focus": [
         "Escalation paths, interaction with solo_admin transfer rule"
@@ -2071,7 +2107,8 @@
       "risk": "critical",
       "review": "required",
       "pitfalls": [
-        "A Server Action missing assertWritable"
+        "A Server Action missing assertWritable",
+        "Impersonation swaps the session cookie: Better Auth session rows must stay consistent with sessions.impersonation_session_id; re-test fixation/revocation (sign-in revokes the presented session)"
       ],
       "review_focus": [
         "Session swap/restore, expiry enforcement, forbidden actions"
@@ -2196,7 +2233,8 @@
       ],
       "verify": [
         "npx playwright test",
-        "Re-measure LCP/TTFB now that pages render per request (CSP nonce) and fonts are not preloaded"
+        "Re-measure LCP/TTFB now that pages render per request (CSP nonce) and fonts are not preloaded",
+        "T4 journey: reuse e2e/auth.spec.ts patterns (per-test IP, throw-away WAL database, persisted-state assertions)"
       ],
       "completed_at": null,
       "notes": []
@@ -2242,7 +2280,8 @@
       ],
       "verify": [
         "On real Turso: confirm recursive_triggers is ON inside a write transaction (INSERT OR REPLACE over an audit row must fail)",
-        "Production: CSP_REPORT_ONLY=1 for the first deploy, watch for violations, then enforce; add a violation reporting endpoint"
+        "Production: CSP_REPORT_ONLY=1 for the first deploy, watch for violations, then enforce; add a violation reporting endpoint",
+        "Vercel env: TURSO_DATABASE_URL, TURSO_AUTH_TOKEN, BETTER_AUTH_SECRET (new random 48+ chars), BETTER_AUTH_URL=https://<domain>; run npm run db:migrate against Turso first. Then check on the real site: signup, login, logout, lockout, x-forwarded-for really is the client IP."
       ],
       "completed_at": null,
       "notes": []
@@ -2287,6 +2326,6 @@
       ]
     }
   ],
-  "last_saved": "2026-11-23T22:55:59Z",
+  "last_saved": "2026-11-24T00:14:07Z",
   "last_full_progress_save": null
 }

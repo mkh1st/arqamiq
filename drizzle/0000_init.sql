@@ -528,6 +528,14 @@ CREATE TABLE `pledges` (
 );
 --> statement-breakpoint
 CREATE INDEX `pledges_tenant_donor_idx` ON `pledges` (`tenant_id`,`donor_id`);--> statement-breakpoint
+CREATE TABLE `rate_limits` (
+	`id` text PRIMARY KEY NOT NULL,
+	`key` text NOT NULL,
+	`count` integer DEFAULT 0 NOT NULL,
+	`last_request` integer NOT NULL
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX `rate_limits_key_uq` ON `rate_limits` (`key`);--> statement-breakpoint
 CREATE TABLE `receipt_sequences` (
 	`tenant_id` text NOT NULL,
 	`year` integer NOT NULL,

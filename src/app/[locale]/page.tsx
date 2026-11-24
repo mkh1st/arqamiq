@@ -11,7 +11,12 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 p-6">
       <h1 className="text-2xl font-semibold">{t('common.appName')}</h1>
       <p className="text-slate-600">{t('home.tagline')}</p>
-      <Button className="h-12 w-full text-base">{t('home.start')}</Button>
+      <Button asChild className="h-12 w-full text-base">
+        <Link href="/signup">{t('home.start')}</Link>
+      </Button>
+      <Button asChild variant="outline" className="h-12 w-full text-base">
+        <Link href="/login">{t('home.login')}</Link>
+      </Button>
       {/* Each language name is written in that language, so people find theirs without reading the other. */}
       <Link
         href="/"

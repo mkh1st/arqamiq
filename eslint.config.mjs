@@ -35,8 +35,8 @@ const config = [
   },
   // Test scripts use `cond ? ok() : bad()` statements.
   { files: ['scripts/**'], rules: { '@typescript-eslint/no-unused-expressions': ['warn', { allowTernary: true, allowShortCircuit: true }] } },
-  // Allowed zones: the db layer itself, its repo, and the ledger writer.
-  { files: ['src/db/**', 'src/server/ledger/**'], rules: { 'no-restricted-imports': 'off', 'no-restricted-syntax': ['error', ...replaceSelectors] } },
+  // Allowed zones: the db layer itself, its repo, the ledger writer, and the auth module (Better Auth needs the db adapter).
+  { files: ['src/db/**', 'src/server/ledger/**', 'src/server/auth/**'], rules: { 'no-restricted-imports': 'off', 'no-restricted-syntax': ['error', ...replaceSelectors] } },
 ];
 
 export default config;

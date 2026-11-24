@@ -142,6 +142,22 @@ export const verifications = sqliteTable('verifications', {
   updatedAt: updatedAt(),
 });
 
+/**
+ * Fixed-window counters for login/signup throttling (src/server/auth/limiter.ts) and Better Auth's own
+ * HTTP rate limit. Shared by every serverless instance, unlike in-memory counters. `key` never holds
+ * personal data: identifiers are hashed before use.
+ */
+export const rateLimits = sqliteTable(
+  'rate_limits',
+  {
+    id: id(),
+    key: text('key').notNull(),
+    count: integer('count').notNull().default(0),
+    lastRequest: integer('last_request').notNull(), // epoch ms: start of the current window
+  },
+  (t) => [uniqueIndex('rate_limits_key_uq').on(t.key)],
+);
+
 // ═════════════════════════ TENANCY & RBAC ═════════════════════════
 export const tenants = sqliteTable(
   'tenants',

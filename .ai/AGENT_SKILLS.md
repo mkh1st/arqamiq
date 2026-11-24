@@ -30,6 +30,21 @@
 - **Dependencies**: prefer the platform and the existing stack. Ask before adding any dependency over 20 KB gzip to client bundles.
 - **Tests**: Vitest for pure logic (money, allocation FIFO, pro-rata goods, Bangla number-to-words). Ledger behaviour is tested against a real SQLite file with the migrations and triggers applied (pattern: `scripts/ledger-smoke.ts`). Playwright for the 3-step entry flow on a 360 px viewport.
 
+## 1b. Authentication (src/server/auth, Better Auth 1.7)
+- **Users are created and authenticated ONLY in `src/server/auth/service.ts`** (`signUp`, `signIn`, `signOut`, `getUser`); server actions are thin wrappers. The raw Better Auth routes `/api/auth/sign-up/email` and `/sign-in/email` are disabled (they would skip validation, mobile normalisation and rate limits). Never call `auth.api.signUpEmail` / `signInEmail` anywhere else.
+- **Identity**: one person = one account however the number is typed. Always go through `parseIdentifier()` / `normalizeBdMobile()` (`src/lib/mobile.ts`); never compare raw strings. A mobile-only user has a hidden synthetic email (`<E.164>@phone.arqamiq.app`) that must **never** reach the UI, an e-mail or a log: use `PublicUser` (it nulls it), never the raw `users.email`.
+- **Who is signed in**: `currentUser()` (`session.ts`) in Server Components/Actions. It returns null on any problem, including a misconfigured server (fail closed). Authorisation is always decided on the server.
+- **Environment** is validated lazily by `readAuthEnv()` (first request, so `next build` needs no secrets): `BETTER_AUTH_SECRET` (32+ chars), `BETTER_AUTH_URL` (https in production), `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` (remote in production). Only a production build served on `localhost` may use http and a file database (e2e). Missing values throw; there are no insecure defaults.
+- **Traps found while building it (do not reintroduce):**
+  - Better Auth silently **disables its origin/CSRF check when `NODE_ENV=test`**; `createAuth` pins `disableOriginCheck: false` and `disableCSRFCheck: false`.
+  - `disabledPaths` closes HTTP routes only; `auth.api.*` still works server-side.
+  - Better Auth's rate limiter covers **HTTP requests only**, not server-side `auth.api` calls: our own atomic limiter (`limiter.ts`, table `rate_limits`, keys are HMAC-hashed) protects sign-in/sign-up. Limits: 5 attempts / 15 min per account, 60 / 15 min per IP, 10 sign-ups / hour per IP.
+  - `x-forwarded-for` is set by the platform on Vercel but is client-controlled elsewhere: off Vercel the per-IP limits can be bypassed (per-account limits still hold).
+  - Privilege flags (`isSuperAdmin`, `isActive`) are `input: false`; never add them to a sign-up body.
+  - Sign-in revokes the session the browser arrived with (fixation) by deleting it directly, never via `signOut` (its cookie-clearing header would undo the new cookie).
+  - Unverified e-mails exist (no e-mail delivery yet): invitations and recovery must never trust them.
+- Cookies: `aq.session_token`, HttpOnly, SameSite=Lax, 7 days, Secure (and `__Secure-` prefixed) on https; no cookie cache, so logout and deactivation take effect immediately.
+
 ## 2. Bangla / English i18n
 - Library: **`next-intl`**. Locales: `bn` (default), `en`. Routes: `/[locale]/…`. Messages: `src/i18n/messages/{bn,en}.json`.
 - **Keys are namespaced and semantic**: `entry.fund.label`, `errors.ledger.NEGATIVE_BALANCE`, `report.headwise.title`. Add both locales in the same commit. CI fails on missing keys.

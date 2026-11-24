@@ -13,7 +13,8 @@
   },
   "home": {
     "tagline": "Intelligent Ledger for Modern Institutions",
-    "start": "Get started"
+    "start": "Get started",
+    "login": "Log in"
   },
   "notFound": {
     "title": "Page not found",
@@ -40,5 +41,55 @@
     "void": "Void",
     "collector": "Collector",
     "cashier": "Cashier"
+  },
+  "auth": {
+    "signup": {
+      "title": "Create your account",
+      "submit": "Create account",
+      "haveAccount": "Already have an account?",
+      "loginLink": "Log in"
+    },
+    "login": {
+      "title": "Log in",
+      "submit": "Log in",
+      "noAccount": "No account yet?",
+      "signupLink": "Create an account"
+    },
+    "pending": "Please wait…",
+    "fields": {
+      "name": {
+        "label": "Your name"
+      },
+      "identifier": {
+        "label": "Mobile number or email",
+        "hint": "For example: 01712345678"
+      },
+      "password": {
+        "label": "Password",
+        "hintNew": "At least 8 characters",
+        "show": "Show password",
+        "hide": "Hide password"
+      }
+    },
+    "fieldErrors": {
+      "required": "Please fill in this field",
+      "invalid": "Enter a valid mobile number (01XXXXXXXXX) or email",
+      "tooShort": "Use at least 8 characters",
+      "tooLong": "This is too long"
+    },
+    "errors": {
+      "INVALID_CREDENTIALS": "The mobile/email or password is incorrect",
+      "ACCOUNT_EXISTS": "An account already exists for this mobile/email. Please log in.",
+      "RATE_LIMITED": "Too many attempts. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
+      "SERVER_ERROR": "Something went wrong. Please try again in a moment."
+    }
+  },
+  "me": {
+    "title": "My account",
+    "signedInAs": "You are signed in",
+    "name": "Name",
+    "mobile": "Mobile",
+    "email": "Email",
+    "logout": "Log out"
   }
 }
