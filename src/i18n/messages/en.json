@@ -140,5 +140,10 @@
       "SERVER_ERROR": "Something went wrong. Please try again."
     },
     "backToProfile": "Your profile and sign out"
+  },
+  "shell": {
+    "menu": "Menu",
+    "institutions": "Your institutions",
+    "profile": "Profile"
   }
 }

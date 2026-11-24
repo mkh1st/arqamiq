@@ -1,5 +1,6 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { getLocale } from 'next-intl/server';
 import { redirect } from '@/i18n/navigation';
 import { getAuth } from '@/server/auth/auth';
@@ -34,6 +35,7 @@ export async function createInstitutionAction(_prev: InstitutionFormState, formD
   if (!r.ok) {
     return { code: r.code, values, ...('fieldErrors' in r ? { fieldErrors: r.fieldErrors } : {}), ...('retryAfterSec' in r ? { retryAfterSec: r.retryAfterSec } : {}) };
   }
+  revalidatePath('/', 'layout'); // the app bar (institution list) is part of the layout: it must see the new membership
   redirect({ href: `/t/${r.slug}`, locale });
   return null;
 }

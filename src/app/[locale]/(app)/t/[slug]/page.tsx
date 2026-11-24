@@ -14,7 +14,7 @@ export default async function TenantHome({ params }: { params: Promise<{ locale:
   const lang = locale === 'en' ? 'en' : 'bn';
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
+    <main className="mx-auto flex min-h-[calc(100dvh-3.5rem)] max-w-md flex-col justify-center gap-6 p-6">
       <h1 data-testid="tenant-name" className="text-2xl font-semibold">{displayName({ name: ctx.tenant.name, nameBn: ctx.tenant.nameBn }, lang)}</h1>
       {!ctx.writable && (
         <div role="status" data-testid="tenant-suspended" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">

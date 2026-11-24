@@ -17,7 +17,7 @@ export default async function MePage({ params }: { params: Promise<{ locale: str
   const lang = locale === 'en' ? 'en' : 'bn';
   const institutions = await listMyInstitutions(getAuth().db, user!.id);
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
+    <main className="mx-auto flex min-h-[calc(100dvh-3.5rem)] max-w-md flex-col justify-center gap-6 p-6">
       <h1 className="text-2xl font-semibold">{t('title')}</h1>
       <p className="text-slate-600">{t('signedInAs')}</p>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">

@@ -274,6 +274,14 @@
       "title": "Password recovery for mobile-only users",
       "detail": "There is no way to recover a forgotten password: mobile-only users have no e-mail, and there is no SMS/WhatsApp integration (SMS is deliberately out of scope for v1). Options: (a) inst_admin resets a member's password (interim, planned in P5-S02), (b) Super Admin reset for the last admin, (c) WhatsApp/SMS OTP later, (d) e-mail reset for e-mail users. Needs the user's decision, especially for the LAST admin of an institution who forgets their password.",
       "raised_by_step": "P2-S01"
+    },
+    {
+      "id": "CR06",
+      "date": "2026-11-24",
+      "status": "open",
+      "title": "Invitations by mobile number and temporary passwords",
+      "detail": "See P5-S02 note: invite existing accounts (accept/decline), temporary password + forced change for new ones, no claimable password-less accounts. Needs the user decision on temporary passwords vs another way to verify a phone (WhatsApp OTP later, CR05).",
+      "raised_by_step": "P4-S05"
     }
   ],
   "open_questions_ref": "No open-questions file yet. Ask the human; record each answer as a new decisions[] entry.",
@@ -1252,7 +1260,9 @@
       "review_focus": [],
       "verify": [],
       "completed_at": null,
-      "notes": []
+      "notes": [
+        "2026-11-24 PART DONE: top app bar (title, switcher, language toggle, menu, sign out) as the shell. NOT built yet (no destinations exist): BottomNav, StickyActionBar, BottomSheet, Money, skeleton/empty/error components, brand colours."
+      ]
     },
     {
       "id": "P4-S02",
@@ -1401,9 +1411,9 @@
       "id": "P4-S05",
       "phase": "P4",
       "title": "Post-login routing and institution switcher",
-      "done": false,
+      "done": true,
       "next": false,
-      "status": "todo",
+      "status": "done",
       "depends_on": [
         "P2-S04",
         "P4-S01"
@@ -1435,14 +1445,68 @@
       "verify": [
         "Playwright journey at 375px"
       ],
-      "completed_at": null,
+      "completed_at": "2026-11-24T14:45:33Z",
       "notes": [
         "Added 2026-11-24 from the P2 improvement review. Ask the user before building: it changes an existing flow.",
-        "2026-11-24 PART DONE (routing): landingFor() sends sign-up/sign-in and signed-in /login,/signup visits to create form / only workspace / /me list; create form and workspace link back to /me (sign-out reachable); e2e specs updated. STILL OPEN: institution switcher + name in the app bar (needs the P4-S01 app shell). Full local verify green: 447 unit, 104 ledger, browser suite all passed."
+        "2026-11-24 PART DONE (routing): landingFor() sends sign-up/sign-in and signed-in /login,/signup visits to create form / only workspace / /me list; create form and workspace link back to /me (sign-out reachable); e2e specs updated. STILL OPEN: institution switcher + name in the app bar (needs the P4-S01 app shell). Full local verify green: 447 unit, 104 ledger, browser suite all passed.",
+        "2026-11-24 switcher part done with the P4-S01 top bar (src/components/layout/app-bar.tsx, (app)/layout.tsx): institution name + switcher menu with role per institution, language toggle that keeps the page, profile, create institution, sign out. createInstitutionAction revalidates the layout so the bar sees the new membership; any future action that changes memberships (accept invite) must do the same. Browser tests e2e/shell.spec.ts (7 tests x 3 viewports). Full verify green: 447 unit, 104 ledger, 171 browser."
       ],
       "pitfalls": [
         "Open redirect: never build the target from a query string",
         "Existing e2e specs assume /me after sign-up"
+      ],
+      "review_state": "pending"
+    },
+    {
+      "id": "P4-S06",
+      "phase": "P4",
+      "title": "Share by WhatsApp from the user's own phone (no messaging provider)",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P4-S03"
+      ],
+      "refs": [
+        "CONTEXT.md §9"
+      ],
+      "goal": "The app prepares a message (text + receipt link or file) and hands it to WhatsApp on the person's own phone; the app never sends and uses no Twilio or similar.",
+      "actions": [
+        "Single recipient: wa.me/<number>?text=<message> deep link (number from the donor/member record, E.164 without +)",
+        "Files (receipt PDF/image): Web Share API (navigator.share with files) opens the phone share sheet where the person picks WhatsApp, a contact or a GROUP; fall back to a download + text link where unsupported (desktop)",
+        "Several members selected: a checklist screen with one tap per member (wa.me links in turn, each marked done); WhatsApp has no bulk send without its business API, say so in the UI",
+        "Message templates in bn/en with placeholders; the person can edit before sending; never put secrets (PIN, password) in a prefilled message by default",
+        "Audit a share action (who shared which receipt/member count), not the content"
+      ],
+      "files": [
+        "src/components/share/*",
+        "src/lib/whatsapp.ts"
+      ],
+      "acceptance": [
+        "Link builder tested: number normalisation, URL-encoding of Bangla text, length limits",
+        "Browser test: link href is correct; share sheet path feature-detected"
+      ],
+      "security": [
+        "Only numbers of records in the caller's tenant; no personal data of other tenants; no PIN/password in prefilled text"
+      ],
+      "risk": "sensitive",
+      "review": "recommended",
+      "pitfalls": [
+        "wa.me cannot attach a file or target a group: only the OS share sheet can",
+        "Very long text is truncated by some clients",
+        "Do not log message bodies"
+      ],
+      "review_focus": [
+        "Tenant scope of recipients",
+        "No secrets in templates"
+      ],
+      "verify": [
+        "Playwright at 375px; manual check on a real Android phone"
+      ],
+      "completed_at": null,
+      "notes": [
+        "Added 2026-11-24 from the user's request: share from the user's own WhatsApp, not from the app.",
+        "Member and donor recipients arrive with P5-S02 and P6-S01; until then the receipt share needs only the receipt link."
       ]
     },
     {
@@ -1533,7 +1597,9 @@
       ],
       "verify": [],
       "completed_at": null,
-      "notes": []
+      "notes": [
+        "2026-11-24 DESIGN FROM THE USER (to confirm before building): a person can be in several institutions with a different role in each. (1) Admin adds a member by MOBILE NUMBER + role. If an account with that mobile exists -> membership status invited; the person sees an invitation in the app bar/me and ACCEPTS or declines after login (explicit consent; nothing activates silently; accepting calls revalidatePath(layout)). (2) If no account exists -> admin creates the account with a temporary password the admin sees once and tells the person; must_change_password at first login (needs a column + gate). Do NOT create a password-less account that the first person to sign up with that number could claim: mobile numbers are not verified (no SMS). (3) After login a person with several institutions chooses one (done: P4-S05). Never trust unverified e-mail for invitations."
+      ]
     },
     {
       "id": "P5-S03",
@@ -2455,6 +2521,6 @@
       ]
     }
   ],
-  "last_saved": "2026-11-24T09:08:42Z",
+  "last_saved": "2026-11-24T14:45:41Z",
   "last_full_progress_save": null
 }
