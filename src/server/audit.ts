@@ -1,7 +1,7 @@
 import { insertAuditRow, type Ctx, type Db, type TenantWriter } from '@/db/repo';
 
 /** Keys whose values never reach the audit log: passwords, PINs, tokens, secrets, encrypted payment config. */
-const SECRET_KEY = /password|passwd|token|secret|apikey|authorization|cookie|credential|configencrypted|^otp|pin$|pinhash/;
+const SECRET_KEY = /password|passwd|passcode|^pwd|token|secret|apikey|authorization|cookie|credential|configencrypted|^otp|cvv|pin$|pinhash/;
 const REDACTED = '[redacted]';
 const MAX_DEPTH = 6;
 

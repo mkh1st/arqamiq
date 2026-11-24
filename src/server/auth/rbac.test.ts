@@ -105,6 +105,12 @@ describe('requireRole (hierarchy inst_admin > cashier > collector)', () => {
   });
 });
 
+describe('requireRole with a mistyped minimum role', () => {
+  it.each(['inst_adm', 'admin', '', 'toString', 'constructor'])('%j denies everybody, admin included', (bad) => {
+    for (const role of ROLES) expect(() => requireRole(ctxOf(role), bad as Role)).toThrow(AuthzError);
+  });
+});
+
 describe('collector income: assigned heads, today only', () => {
   const c = ctxOf('collector');
   it('allows an assigned head today', () => expect(can(c, 'entry.income', good, NOW)).toBe(true));

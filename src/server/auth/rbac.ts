@@ -22,7 +22,8 @@ const RANK: Readonly<Record<Role, number>> = { inst_admin: 3, cashier: 2, collec
 
 export function requireRole(ctx: Ctx, minimum: Role): void {
   const have = Object.hasOwn(RANK, ctx.role) ? RANK[ctx.role] : 0;
-  if (have === 0 || have < RANK[minimum]) throw new AuthzError('FORBIDDEN');
+  // a mistyped `minimum` (JS callers, casts) must deny: `have < undefined` is false, which would let everybody in
+  if (have === 0 || !Object.hasOwn(RANK, minimum) || have < RANK[minimum]) throw new AuthzError('FORBIDDEN');
 }
 
 /** What a rule may look at. A missing field makes a conditional rule deny (fail closed). */

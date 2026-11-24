@@ -153,12 +153,12 @@ describe('redact()', () => {
   it('replaces passwords, PINs, tokens, secrets and encrypted config at any depth, keeps the rest', () => {
     const out = redact({
       name: 'Rahim', password: 'p', newPassword: 'p2', pin: '123456', donorPin: '1', pinHash: 'h', sessionToken: 't', refresh_token: 'r',
-      apiKey: 'k', client_secret: 's', Authorization: 'Bearer x', cookie: 'c', configEncrypted: 'enc',
+      passcode: 'pc9', Pwd: 'pw9', cvv: '737', apiKey: 'k', client_secret: 's', Authorization: 'Bearer x', cookie: 'c', configEncrypted: 'enc',
       nested: { token: 't', list: [{ password: 'x', amount: 5 }], amount: 100 },
       when: new Date('2026-01-02T03:04:05Z'), skipped: undefined, shipping: 'ok', identifierHash: 'abc',
     }) as Record<string, unknown>;
     const json = JSON.stringify(out);
-    for (const secret of ['"p"', '"p2"', '123456', '"h"', '"t"', '"r"', '"k"', '"s"', 'Bearer', '"c"', '"enc"']) expect(json).not.toContain(secret);
+    for (const secret of ['"p"', '"p2"', '123456', '"h"', '"t"', '"r"', '"k"', 'pc9', 'pw9', '737', '"s"', 'Bearer', '"c"', '"enc"']) expect(json).not.toContain(secret);
     expect(out).toMatchObject({
       name: 'Rahim', password: '[redacted]', pin: '[redacted]', donorPin: '[redacted]', pinHash: '[redacted]', configEncrypted: '[redacted]',
       nested: { token: '[redacted]', list: [{ password: '[redacted]', amount: 5 }], amount: 100 },
