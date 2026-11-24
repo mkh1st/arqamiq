@@ -1437,7 +1437,8 @@
       ],
       "completed_at": null,
       "notes": [
-        "Added 2026-11-24 from the P2 improvement review. Ask the user before building: it changes an existing flow."
+        "Added 2026-11-24 from the P2 improvement review. Ask the user before building: it changes an existing flow.",
+        "2026-11-24 PART DONE (routing): landingFor() sends sign-up/sign-in and signed-in /login,/signup visits to create form / only workspace / /me list; create form and workspace link back to /me (sign-out reachable); e2e specs updated. STILL OPEN: institution switcher + name in the app bar (needs the P4-S01 app shell). Full local verify green: 447 unit, 104 ledger, browser suite all passed."
       ],
       "pitfalls": [
         "Open redirect: never build the target from a query string",

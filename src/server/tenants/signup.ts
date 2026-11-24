@@ -169,3 +169,13 @@ export async function listMyInstitutions(db: Db, userId: string): Promise<MyInst
     .where(and(eq(schema.memberships.userId, userId), eq(schema.memberships.status, 'active')));
   return rows.sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/**
+ * Where a signed-in person starts: no institution -> the create form, exactly one -> its workspace,
+ * several -> the list on /me. Fixed internal paths built from our own data (slugs are validated), never from input.
+ */
+export async function landingFor(db: Db, userId: string): Promise<string> {
+  const mine = await listMyInstitutions(db, userId);
+  if (mine.length === 0) return '/institution/new';
+  return mine.length === 1 ? `/t/${mine[0]!.slug}` : '/me';
+}

@@ -13,7 +13,7 @@ import { createTenantDb, resolveCtx, tables } from '@/db/repo';
 import * as schema from '@/db/schema';
 import { SEED_FUNDS, SEED_HEADS, seedTenant } from '@/db/seed';
 import { withWrite } from '@/db/write';
-import { CREATE_LIMIT, RESERVED_SLUGS, createInstitution, listMyInstitutions, receiptPrefixOf, slugBase } from './signup';
+import { CREATE_LIMIT, RESERVED_SLUGS, createInstitution, landingFor, listMyInstitutions, receiptPrefixOf, slugBase } from './signup';
 
 const SECRET = 'test-secret-test-secret-test-secret-1234';
 let dir: string;
@@ -239,5 +239,37 @@ describe('rate limit', () => {
     expect(blocked).toMatchObject({ ok: false, code: 'RATE_LIMITED' });
     expect(await rows("SELECT id FROM tenants WHERE name = 'Limit Over Trust'")).toHaveLength(0);
     expect((await createInstitution(deps(), await mkUser(), form({ name: 'Other Person Trust' }))).ok).toBe(true);
+  });
+});
+
+describe('landingFor: where a signed-in person starts', () => {
+  it('none -> create form, one -> its workspace, two -> /me; invited and disabled memberships do not count', async () => {
+    const u = await mkUser();
+    expect(await landingFor(db, u.id)).toBe('/institution/new');
+
+    const a = await createInstitution(deps(), u, form({ name: 'Land One' }));
+    if (!a.ok) throw new Error('failed');
+    expect(await landingFor(db, u.id)).toBe(`/t/${a.slug}`);
+
+    const b = await createInstitution(deps(), u, form({ name: 'Land Two' }));
+    if (!b.ok) throw new Error('failed');
+    expect(await landingFor(db, u.id)).toBe('/me');
+
+    // someone else's institutions never leak into this person's landing
+    const v = await mkUser();
+    expect(await landingFor(db, v.id)).toBe('/institution/new');
+    const [t] = await rows('SELECT id FROM tenants WHERE slug = ?', [a.slug]);
+    for (const status of ['invited', 'disabled']) {
+      await exec('INSERT INTO memberships (id,tenant_id,user_id,role,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?)', [`m-${status}-${v.id}`, t!.id, v.id, 'cashier', status, now, now]);
+      expect(await landingFor(db, v.id)).toBe('/institution/new');
+      await exec('DELETE FROM memberships WHERE id = ?', [`m-${status}-${v.id}`]);
+    }
+  });
+
+  it('the target is always a fixed internal path (slugs are validated at creation)', async () => {
+    const u = await mkUser();
+    const r = await createInstitution(deps(), u, form({ name: 'Slash//..\Evil' }));
+    if (!r.ok) throw new Error('failed');
+    expect(await landingFor(db, u.id)).toMatch(/^\/t\/[a-z0-9][a-z0-9-]*$/);
   });
 });

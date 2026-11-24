@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 import { getLocale } from 'next-intl/server';
 import { redirect } from '@/i18n/navigation';
 import { getAuth } from './auth';
+import { landingFor } from '@/server/tenants/signup';
 import { signIn, signOut, signUp } from './service';
 
 /** What a form shows after a failed submit. The password is never sent back. */
@@ -31,7 +32,7 @@ export async function signUpAction(_prev: FormState, formData: FormData): Promis
   if (!d) return { code: 'SERVER_ERROR', values };
   const r = await signUp({ ...d, headers: await headers() }, { ...values, password: text(formData, 'password') });
   if (!r.ok) return { code: r.code, values, ...('fieldErrors' in r ? { fieldErrors: r.fieldErrors } : {}), ...('retryAfterSec' in r ? { retryAfterSec: r.retryAfterSec } : {}) };
-  redirect({ href: '/me', locale: await getLocale() }); // the session cookie was set by Better Auth's nextCookies plugin
+  redirect({ href: await landingFor(d.db, r.user.id), locale: await getLocale() }); // the session cookie was set by Better Auth's nextCookies plugin
   return null;
 }
 
@@ -41,7 +42,7 @@ export async function signInAction(_prev: FormState, formData: FormData): Promis
   if (!d) return { code: 'SERVER_ERROR', values };
   const r = await signIn({ ...d, headers: await headers() }, { identifier: values.identifier, password: text(formData, 'password') });
   if (!r.ok) return { code: r.code, values, ...('retryAfterSec' in r ? { retryAfterSec: r.retryAfterSec } : {}) };
-  redirect({ href: '/me', locale: await getLocale() });
+  redirect({ href: await landingFor(d.db, r.user.id), locale: await getLocale() });
   return null;
 }
 

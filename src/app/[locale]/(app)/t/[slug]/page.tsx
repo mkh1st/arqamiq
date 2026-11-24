@@ -1,5 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 import { tables } from '@/db/repo';
+import { Link } from '@/i18n/navigation';
 import { displayName } from '@/lib/display-name';
 import { getCtx, tenantDb } from '@/server/auth/ctx';
 
@@ -38,6 +39,7 @@ export default async function TenantHome({ params }: { params: Promise<{ locale:
           </ul>
         )}
       </section>
+      <Link href="/me" data-testid="to-profile" className="inline-flex min-h-11 items-center text-sm font-medium text-slate-700 underline underline-offset-4">{t('allInstitutions')}</Link>
     </main>
   );
 }

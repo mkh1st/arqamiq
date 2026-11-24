@@ -104,7 +104,8 @@
     },
     "funds": "Funds",
     "noFunds": "No funds yet",
-    "suspended": "This institution is suspended. You can view its data, but nothing can be changed."
+    "suspended": "This institution is suspended. You can view its data, but nothing can be changed.",
+    "allInstitutions": "Profile and institutions"
   },
   "institution": {
     "title": "Set up your institution",
@@ -137,6 +138,7 @@
     "errors": {
       "RATE_LIMITED": "Too many attempts. Try again in {minutes} min.",
       "SERVER_ERROR": "Something went wrong. Please try again."
-    }
+    },
+    "backToProfile": "Your profile and sign out"
   }
 }

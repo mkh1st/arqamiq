@@ -34,7 +34,7 @@ async function signUpUser(page: Page, name = 'Test Member') {
   await page.locator('input[name=identifier]').fill(m);
   await page.locator('input[name=password]').fill(PW);
   await page.getByRole('button', { name: 'অ্যাকাউন্ট খুলুন', exact: true }).click();
-  await expect(page).toHaveURL(/\/bn\/me$/);
+  await expect(page).toHaveURL(/\/bn\/institution\/new$/);
   const [u] = await rows('SELECT id FROM users WHERE mobile = ?', [e164(m)]);
   return { id: String(u!.id), mobile: m };
 }

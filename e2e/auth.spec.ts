@@ -53,7 +53,8 @@ test('journey (Bangla): sign up with a mobile number, see /me, session persisted
   const violations = await watchViolations(page);
   const m = mobile();
   await signUp(page, 'bn', 'রহিম উদ্দিন', m);
-  await expect(page).toHaveURL(/\/bn\/me$/);
+  await expect(page).toHaveURL(/\/bn\/institution\/new$/); // no institution yet: sign-up lands on the create form
+  await page.goto('/bn/me');
   await expect(page.getByTestId('me-name')).toHaveText('রহিম উদ্দিন');
   await expect(page.getByTestId('me-mobile')).toHaveText(e164(m));
   await expect(page.getByTestId('me-email')).toHaveCount(0); // the hidden synthetic address is never shown
@@ -81,7 +82,8 @@ test('journey (Bangla): sign up with a mobile number, see /me, session persisted
 test('logout deletes the session row; the stolen cookie is useless; /me needs a login again', async ({ page, context, browser }) => {
   const m = mobile();
   await signUp(page, 'bn', 'করিম', m);
-  await expect(page).toHaveURL(/\/bn\/me$/);
+  await expect(page).toHaveURL(/\/bn\/institution\/new$/); // no institution yet: sign-up lands on the create form
+  await page.goto('/bn/me');
   const [u] = await rows('SELECT id FROM users WHERE mobile = ?', [e164(m)]);
   const stolen = (await context.cookies()).filter((c) => c.name.startsWith('aq.'));
 
@@ -105,6 +107,8 @@ test('logout deletes the session row; the stolen cookie is useless; /me needs a 
 test('log in again with the mobile typed another way (+880 and Bangla digits); signed-in users skip /login', async ({ page }) => {
   const m = mobile();
   await signUp(page, 'bn', 'সালমা', m);
+  await expect(page).toHaveURL(/\/bn\/institution\/new$/); // wait for the sign-up redirect before navigating away
+  await page.goto('/bn/me');
   await page.getByRole('button', { name: T.bn.logout, exact: true }).click();
   await expect(page).toHaveURL(/\/bn\/login$/);
 
@@ -113,10 +117,12 @@ test('log in again with the mobile typed another way (+880 and Bangla digits); s
     await field(page, 'identifier').fill(typed);
     await field(page, 'password').fill(PW);
     await page.getByRole('button', { name: T.bn.login, exact: true }).click();
-    await expect(page).toHaveURL(/\/bn\/me$/);
+    await expect(page).toHaveURL(/\/bn\/institution\/new$/);
+    await page.goto('/bn/me');
     await expect(page.getByTestId('me-mobile')).toHaveText(e164(m));
     await page.goto('/bn/login');
-    await expect(page, 'already signed in: /login goes to /me').toHaveURL(/\/bn\/me$/);
+    await expect(page, 'already signed in: /login goes to the create form (no institution yet)').toHaveURL(/\/bn\/institution\/new$/);
+    await page.goto('/bn/me');
     await page.getByRole('button', { name: T.bn.logout, exact: true }).click();
     await expect(page).toHaveURL(/\/bn\/login$/);
   }
@@ -125,7 +131,8 @@ test('log in again with the mobile typed another way (+880 and Bangla digits); s
 test('journey (English): sign up with an email address', async ({ page }) => {
   const email = `Owner${rnd(8)}@Example.com`;
   await signUp(page, 'en', 'Amina Begum', email);
-  await expect(page).toHaveURL(/\/en\/me$/);
+  await expect(page).toHaveURL(/\/en\/institution\/new$/); // no institution yet: sign-up lands on the create form
+  await page.goto('/en/me');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByTestId('me-email')).toHaveText(email.toLowerCase());
   await expect(page.getByTestId('me-mobile')).toHaveCount(0);
@@ -135,6 +142,8 @@ test('journey (English): sign up with an email address', async ({ page }) => {
 test('wrong password and unknown account show the SAME generic message; the password never comes back', async ({ page }) => {
   const m = mobile();
   await signUp(page, 'bn', 'ফাতিমা', m);
+  await expect(page).toHaveURL(/\/bn\/institution\/new$/); // wait for the sign-up redirect before navigating away
+  await page.goto('/bn/me');
   await page.getByRole('button', { name: T.bn.logout, exact: true }).click();
   await expect(page).toHaveURL(/\/bn\/login$/);
 
@@ -160,7 +169,8 @@ test('wrong password and unknown account show the SAME generic message; the pass
 test('a duplicate sign-up is refused with a clear message; nothing is created twice', async ({ page }) => {
   const m = mobile();
   await signUp(page, 'en', 'First', m);
-  await expect(page).toHaveURL(/\/en\/me$/);
+  await expect(page).toHaveURL(/\/en\/institution\/new$/); // no institution yet: sign-up lands on the create form
+  await page.goto('/en/me');
   await page.getByRole('button', { name: T.en.logout, exact: true }).click();
   await expect(page).toHaveURL(/\/en\/login$/); // wait for the logout redirect, or it lands after the next goto()
   await signUp(page, 'en', 'Second', e164(m));
@@ -197,6 +207,8 @@ test('form validation: field errors in the page language, nothing created', asyn
 test('brute force: the 6th attempt on an account is refused with a wait time, even with the right password', async ({ page }) => {
   const m = mobile();
   await signUp(page, 'bn', 'লক', m);
+  await expect(page).toHaveURL(/\/bn\/institution\/new$/); // wait for the sign-up redirect before navigating away
+  await page.goto('/bn/me');
   await page.getByRole('button', { name: T.bn.logout, exact: true }).click();
   await page.goto('/bn/login');
   await field(page, 'identifier').fill(m);

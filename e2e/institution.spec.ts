@@ -30,7 +30,7 @@ async function signUpUser(page: Page, locale: 'bn' | 'en', submitName: string) {
   await page.locator('input[name=identifier]').fill(mobile());
   await page.locator('input[name=password]').fill(PW);
   await page.getByRole('button', { name: submitName, exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/${locale}/me$`));
+  await expect(page).toHaveURL(new RegExp(`/${locale}/institution/new$`));
 }
 
 async function noOverflow(page: Page) {
@@ -50,6 +50,7 @@ test('English journey: sign up -> create institution -> workspace with 3 default
     document.addEventListener('securitypolicyviolation', (e) => (window as unknown as { __csp: string[] }).__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
   });
   await signUpUser(page, 'en', 'Create account');
+  await page.goto('/en/me');
   await expect(page.getByTestId('no-institutions')).toBeVisible();
   await page.getByTestId('create-institution').click();
   await expect(page).toHaveURL(/\/en\/institution\/new$/);
@@ -124,4 +125,60 @@ test('a double tap creates ONE institution', async ({ page }) => {
 test('signed out: the page sends you to log in', async ({ page }) => {
   await page.goto('/en/institution/new');
   await expect(page).toHaveURL(/\/en\/login$/);
+});
+
+async function createViaForm(page: Page, name: string) {
+  await page.goto('/en/institution/new');
+  await page.locator('input[name=name]').fill(name);
+  await page.locator('input[name=address]').fill('Dhaka');
+  await page.getByRole('button', { name: 'Create institution', exact: true }).click();
+  await expect(page).toHaveURL(/\/en\/t\//);
+}
+
+test('landing: 0 institutions -> create form, 1 -> its workspace, 2 -> the list; same on /login when signed in', async ({ page }) => {
+  const m = mobile();
+  await page.goto('/en/signup');
+  await page.locator('input[name=name]').fill('Router Person');
+  await page.locator('input[name=identifier]').fill(m);
+  await page.locator('input[name=password]').fill(PW);
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await expect(page).toHaveURL(/\/en\/institution\/new$/); // 0
+
+  const tag = rnd(6);
+  await createViaForm(page, `Route One ${tag}`);
+  const one = new URL(page.url()).pathname;
+  await expect(page.getByTestId('tenant-name')).toHaveText(`Route One ${tag}`);
+
+  // sign out from the profile, sign in again: straight into the only institution
+  await page.getByTestId('to-profile').click();
+  await expect(page).toHaveURL(/\/en\/me$/);
+  await page.getByRole('button', { name: 'Log out', exact: true }).click();
+  await expect(page).toHaveURL(/\/en\/login$/);
+  const signIn = async () => {
+    await page.goto('/en/login');
+    await page.locator('input[name=identifier]').fill(m);
+    await page.locator('input[name=password]').fill(PW);
+    await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  };
+  await signIn();
+  await expect(page).toHaveURL(new RegExp(`${one}$`)); // 1
+  await page.goto('/en/login');
+  await expect(page, 'signed in: /login goes to the workspace').toHaveURL(new RegExp(`${one}$`));
+  await page.goto('/en/signup');
+  await expect(page, 'signed in: /signup goes to the workspace').toHaveURL(new RegExp(`${one}$`));
+
+  // a second institution: now the list, with both
+  await createViaForm(page, `Route Two ${tag}`);
+  await page.getByTestId('to-profile').click();
+  await page.getByRole('button', { name: 'Log out', exact: true }).click();
+  await signIn();
+  await expect(page).toHaveURL(/\/en\/me$/); // 2
+  await expect(page.getByTestId('institution-list').locator('li')).toHaveCount(2);
+  await expect(page.getByTestId('create-institution')).not.toHaveClass(/bg-slate-900/); // secondary once you have some
+});
+
+test('the create form and the workspace both link back to the profile (sign out is reachable)', async ({ page }) => {
+  await signUpUser(page, 'en', 'Create account');
+  await page.getByTestId('to-profile').click();
+  await expect(page).toHaveURL(/\/en\/me$/);
 });
