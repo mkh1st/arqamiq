@@ -1,0 +1,126 @@
+import type { Client } from '@libsql/client';
+import { and, eq, sql, type InferInsertModel, type InferSelectModel, type SQL } from 'drizzle-orm';
+import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
+import { withWrite, type Db } from '../write';
+import { LEDGER_OWNED, type TenantTable } from './tables';
+import { TenantError, type Ctx } from './types';
+
+type Row<T extends TenantTable> = InferSelectModel<T>;
+type NewRow<T extends TenantTable> = Omit<InferInsertModel<T>, 'tenantId'>;
+type Patch<T extends TenantTable> = Partial<Omit<InferInsertModel<T>, 'tenantId' | 'id'>>;
+
+export interface TenantReader {
+  /** Rows of THIS tenant. An extra `where` can only narrow the result: it is AND-ed with the tenant filter. */
+  select<T extends TenantTable>(table: T, where?: SQL): Promise<Row<T>[]>;
+  /** One row by id, or null (also null when the id belongs to another tenant). */
+  get<T extends TenantTable>(table: T, id: string): Promise<Row<T> | null>;
+  /**
+   * Like get(), but throws NOT_FOUND. EVERY id that arrives from a request (fundId, headId, donorId...) goes
+   * through this before use: a foreign key proves the row exists, not that it belongs to this tenant.
+   */
+  require<T extends TenantTable>(table: T, id: string): Promise<Row<T>>;
+}
+
+export interface TenantWriter extends TenantReader {
+  /** Inserts with tenant_id forced to the caller's tenant, whatever `values` contains. */
+  insert<T extends TenantTable>(table: T, values: NewRow<T>): Promise<Row<T>>;
+  /** Updates one row of this tenant. Returns the row, or null if it is not in this tenant. Cannot change id or tenant_id. */
+  update<T extends TenantTable>(table: T, id: string, patch: Patch<T>): Promise<Row<T> | null>;
+}
+
+export interface TenantDb extends TenantReader {
+  readonly tenantId: string;
+  /**
+   * Runs `fn` in ONE write transaction (withWrite: pragmas on, commit, rollback on throw). Refused for a
+   * suspended tenant. There is deliberately no delete: master data is deactivated, money is reversed.
+   */
+  write<R>(fn: (w: TenantWriter) => Promise<R>): Promise<R>;
+}
+
+export interface TenantDbDeps {
+  db: Db;
+  client: Client;
+}
+
+type AnyTable = SQLiteTable & { tenantId: SQLiteColumn; id?: SQLiteColumn };
+// Drizzle's builders are typed per table; the repo is generic over all tenant tables, so the dynamic calls are
+// typed through these small interfaces (the public signatures above stay fully typed).
+interface LooseDb {
+  insert(t: unknown): { values(v: unknown): { returning(): Promise<unknown[]> } };
+  update(t: unknown): { set(v: unknown): { where(c: unknown): { returning(): Promise<unknown[]> } } };
+}
+const col = (t: unknown) => (t as AnyTable).tenantId;
+const idCol = (t: unknown) => {
+  const c = (t as AnyTable).id;
+  if (!c) throw new TenantError('NO_ID_COLUMN', 'this table has no single id column');
+  return c;
+};
+
+/**
+ * The tenant-scoped repository. Every query it builds carries `tenant_id = ctx.tenant.id`; insert stamps
+ * it; update/get match id AND tenant. The raw database, client and execute() are not exposed.
+ * `opts.ledgerWriter` is for src/server/ledger only: it may write the ledger-owned tables.
+ */
+export function createTenantDb(ctx: Ctx, { db, client }: TenantDbDeps, opts: { ledgerWriter?: boolean } = {}): TenantDb {
+  const tenantId = ctx.tenant.id;
+
+  const reader = (d: Db): TenantReader => {
+    const get: TenantReader['get'] = async (table, id) => {
+      const [row] = await d.select().from(table as never).where(and(eq(idCol(table), id), eq(col(table), tenantId))).limit(1);
+      return (row ?? null) as never;
+    };
+    return {
+      async select(table, where) {
+        // the caller's condition is parenthesised: `a OR b` must not escape the tenant filter by precedence
+        const cond = where ? and(eq(col(table), tenantId), sql`(${where})`) : eq(col(table), tenantId);
+        return (await d.select().from(table as never).where(cond)) as never;
+      },
+      get,
+      async require(table, id) {
+        const row = await get(table, id);
+        if (!row) throw new TenantError('NOT_FOUND');
+        return row;
+      },
+    };
+  };
+
+  const guardWrite = (table: TenantTable) => {
+    if (!ctx.writable) throw new TenantError('TENANT_SUSPENDED');
+    if (LEDGER_OWNED.has(table) && !opts.ledgerWriter) {
+      throw new TenantError('LEDGER_ONLY', 'money and approval tables are written only by src/server/ledger services');
+    }
+  };
+
+  const writer = (d: Db): TenantWriter => ({
+    ...reader(d),
+    async insert(table, values) {
+      guardWrite(table);
+      const [row] = await (d as unknown as LooseDb)
+        .insert(table)
+        .values({ ...(values as object), tenantId }) // tenantId last: it always wins
+        .returning();
+      return row as never;
+    },
+    async update(table, id, patch) {
+      guardWrite(table);
+      if ('tenantId' in (patch as object) || 'id' in (patch as object)) {
+        throw new TenantError('FORBIDDEN_FIELD', 'id and tenantId cannot be changed');
+      }
+      const [row] = await (d as unknown as LooseDb)
+        .update(table)
+        .set(patch)
+        .where(and(eq(idCol(table), id), eq(col(table), tenantId)))
+        .returning();
+      return (row ?? null) as never;
+    },
+  });
+
+  return {
+    tenantId,
+    ...reader(db),
+    async write(fn) {
+      if (!ctx.writable) throw new TenantError('TENANT_SUSPENDED');
+      return withWrite(client, (tx) => fn(writer(tx)));
+    },
+  };
+}

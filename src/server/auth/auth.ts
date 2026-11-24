@@ -1,8 +1,9 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { nextCookies } from 'better-auth/next-js';
-import { createClient } from '@libsql/client';
+import type { Client } from '@libsql/client';
 import { drizzle, type LibSQLDatabase } from 'drizzle-orm/libsql';
+import { createDbClient } from '@/db/client';
 import * as schema from '@/db/schema';
 import { ulid } from '@/lib/ulid';
 
@@ -115,15 +116,17 @@ export function createAuth({ db, secret, baseURL, nextCookies: useNextCookies = 
 export type Auth = ReturnType<typeof createAuth>;
 
 // One instance per server process (survives dev hot reloads).
-const g = globalThis as unknown as { __aqAuth?: Auth; __aqDb?: Db };
+const g = globalThis as unknown as { __aqAuth?: Auth; __aqDb?: Db; __aqClient?: Client };
 
 /** Lazy singleton for the running app. Throws (fail closed) when the environment is incomplete. */
-export function getAuth(): { auth: Auth; db: Db } {
-  if (!g.__aqAuth || !g.__aqDb) {
+export function getAuth(): { auth: Auth; db: Db; client: Client } {
+  if (!g.__aqAuth || !g.__aqDb || !g.__aqClient) {
     const env = readAuthEnv(process.env);
-    const db = drizzle(createClient({ url: env.databaseUrl, authToken: env.authToken }), { schema });
+    const client = createDbClient({ url: env.databaseUrl, authToken: env.authToken });
+    const db = drizzle(client, { schema });
+    g.__aqClient = client;
     g.__aqDb = db;
     g.__aqAuth = createAuth({ db, secret: env.secret, baseURL: env.baseURL });
   }
-  return { auth: g.__aqAuth, db: g.__aqDb };
+  return { auth: g.__aqAuth, db: g.__aqDb, client: g.__aqClient };
 }

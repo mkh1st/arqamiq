@@ -3,14 +3,14 @@
   "stack": "Next.js 15 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
   "current_phase": "P2",
   "current_task": {
-    "id": "P2-S02",
-    "title": "Request context getCtx() and tenant-scoped repo tenantDb(ctx)",
-    "details": "Every request resolves {user, actor, tenant, membership, role, impersonation} from the /t/[slug] URL, and all tenant queries are filtered.",
-    "next_action": "getCtx(): tenant from slug, active membership required, else notFound()",
+    "id": "P2-S03",
+    "title": "RBAC helpers and audit log writer",
+    "details": "requireRole, can(ctx, capability, entity), assertWritable and audit() used by every mutation.",
+    "next_action": "src/server/auth/rbac.ts with the CONTEXT §5 matrix as data",
     "files": [
-      "src/server/auth/ctx.ts",
-      "src/db/repo/*",
-      "src/db/repo/*.test.ts"
+      "src/server/auth/rbac.ts",
+      "src/server/audit.ts",
+      "src/server/auth/*.test.ts"
     ],
     "notes": []
   },
@@ -48,7 +48,8 @@
       "2026-11-24: P1-S03 done (next-intl, bn/en messages, self-hosted Hind Siliguri, i18n:check, localized 404, toggle). 119 unit + 48 browser tests. Next: P1-S04.",
       "2026-11-24: P1-S04 done: Next 16.4.6 upgrade (0 prod vulnerabilities) and strict nonce CSP, browser-proven incl. XSS simulation. 131 unit + 69 browser tests. Next: P2-S01.",
       "2026-11-24: P2-S01 done: Better Auth staff auth (mobile or email), own atomic rate limiter, browser journey + 22/22 mutants caught. 209 unit/integration + 102 browser tests. D15, CR05 added. Next: P2-S02.",
-      "2026-11-24: user rules recorded: step gate = targeted tests + browser proof; phase gate = npm run verify; commit per step; push only on request (Vercel build limits). P2-S01 committed locally after a full green verify (209 unit/integration, 104 ledger, 102 browser)."
+      "2026-11-24: user rules recorded: step gate = targeted tests + browser proof; phase gate = npm run verify; commit per step; push only on request (Vercel build limits). P2-S01 committed locally after a full green verify (209 unit/integration, 104 ledger, 102 browser).",
+      "2026-11-24: P2-S02 done: request context + tenant-scoped repo + withWrite (D14) + busy-retry client; isolation proven (92 db tests, 60 browser tests x3 clean, 20/20 mutants caught). Commit local only. Next: P2-S03."
     ]
   },
   "agent_protocol": [
@@ -103,13 +104,14 @@
     "git": "initialised 2026-11-24, no commits yet",
     "npm_audit": "prod: 0 vulnerabilities. dev: 4 moderate (drizzle-kit -> old esbuild dev server), accepted",
     "libsql_client_note": "@libsql/client opens a new connection per transaction: connection pragmas are lost; use beginWrite()",
-    "test_unit": "209 passed (vitest: src/lib, src/i18n, src/server/auth integration on real SQLite)",
+    "test_unit": "targeted this step: src/db + src/server/auth 131 passed; full unit/integration count refreshed at the P2 phase gate",
     "i18n": "next-intl 4: locales bn (default), en; prefix always; detection off",
     "next": "Next 16.4.6 (Turbopack), React 19.3, proxy.ts, eslint-config-next 16 (flat)",
     "csp": "nonce + strict-dynamic, per-request rendering, enforced; CSP_REPORT_ONLY=1 for report-only",
     "auth": "Better Auth 1.7.27, own limiter, cookies aq.session_token, 7-day sessions, raw HTTP sign-up/in disabled",
     "vercel": "https://arqamiq.vercel.app deployed 2026-11-24 from main; no env vars set yet (login/signup need them)",
-    "github": "https://github.com/mkh1st/arqamiq (main), commit author uses the GitHub no-reply address (repo-local git config)"
+    "github": "https://github.com/mkh1st/arqamiq (main), commit author uses the GitHub no-reply address (repo-local git config)",
+    "tenancy": "getCtx(slug) -> frozen Ctx; tenantDb(ctx) scoped repo; withWrite (D14); createDbClient busy-retry for local files; 24 tables registered, 2 exempt (goods_units, audit_logs)"
   },
   "global_definition_of_done": [
     "npm run typecheck, npm run lint and npm run test:ledger pass (0 failed); UI changes also pass npm run test:e2e.",
@@ -887,9 +889,9 @@
       "id": "P2-S02",
       "phase": "P2",
       "title": "Request context getCtx() and tenant-scoped repo tenantDb(ctx)",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P2-S01"
       ],
@@ -916,7 +918,9 @@
         "Isolation test: tenant B cannot read or write tenant A rows for every repo function",
         "The app db client and every write transaction use beginWrite() (src/db/pragmas.ts); no direct client.transaction()",
         "withWrite: inside it PRAGMA recursive_triggers = 1; INSERT OR REPLACE over an audit row fails; a throw rolls everything back (tests)",
-        "Lint fails on db.transaction() / client.batch() / client.transaction() outside src/db/pragmas.ts and src/db/write.ts (probe once)"
+        "Lint fails on db.transaction() / client.batch() / client.transaction() outside src/db/pragmas.ts and src/db/write.ts (probe once)",
+        "Browser journey (e2e/tenant.spec.ts, real Chrome, 360/375/1280): a member sees own tenant/role/funds only; someone else's tenant and a nonexistent one give an IDENTICAL 404 page; logged out -> login; logout/deactivation/removal take effect on the next request; invited/disabled -> 404; suspended -> read-only banner; malformed slugs -> 404; layout",
+        "src/db/repo/repo.test.ts (isolation, structural registry), write.test.ts, client.test.ts, lint-guard.test.ts: 92 tests on a real migrated SQLite"
       ],
       "security": [
         "Fail closed: missing membership/suspended tenant blocks writes",
@@ -937,15 +941,25 @@
       "verify": [
         "npx vitest run src/db/repo"
       ],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-11-24T03:13:31Z",
+      "notes": [
+        "2026-11-24 done by Sonnet 5.5, tests first. Files: src/db/write.ts (withWrite: beginWrite + per-client write queue + nested-call guard), src/db/client.ts (createDbClient: busy-retry for local files), src/db/repo/{types,context,tables,tenant-db,index}.ts, src/server/auth/ctx.ts (getCtx, tenantDb), getAuth() now returns the client, app/[locale]/(app)/t/[slug]/page.tsx (minimal tenant home), tenant.* messages, eslint config, e2e/tenant.spec.ts, vitest/playwright timeouts, AGENT_SKILLS section 1c.",
+        "Design: resolveCtx = one query (membership x tenant x user, active only) -> Ctx | null; null is the only failure so 404 cannot reveal tenant existence; slug format checked before any query; context deep-frozen; sessions.active_tenant_id never read. tenantDb: select/get/require/write, no delete, no raw db/client; ledger-owned tables read-only (LEDGER_OWNED) unless ledgerWriter (src/server/ledger only); suspended tenant -> TENANT_SUSPENDED.",
+        "D14 delivered: withWrite is the only write-transaction opener; lint bans .transaction()/.batch() everywhere in src/ except pragmas.ts and write.ts (tests may spy). Probe proved drizzle's own db.transaction() leaves recursive_triggers = 0 while drizzle over beginWrite()'s tx has it ON and REPLACE over an audit row is blocked.",
+        "Lint: only \"@/db/repo\" may be imported from application code. Gotcha: gitignore-style patterns cannot re-include a path under an excluded parent, so the patterns exclude children one level at a time. The rules are tested by lint-guard.test.ts through ESLint's API.",
+        "Findings along the way (all fixed with tests): (1) a failed BEGIN IMMEDIATE leaves an unfinalized statement, so a later COMMIT fails (\"SQL statements in progress\"): the busy-retry wrapper reconnects before each retry; (2) parallel write transactions on a local file hit SQLITE_BUSY: per-client write queue; (3) re-entrant withWrite would deadlock its own queue: detected via AsyncLocalStorage and rejected; (4) my own e2e helper signed two users into one browser context; (5) e2e contention between the server and the test process writing the same file: createDbClient retry + WAL; (6) vitest 5 s and playwright 30 s defaults too tight for scrypt-heavy journeys: 30 s / 60 s, no retries.",
+        "Mutation check: 20 isolation/guard bugs injected (no tenant filter on select/get/update, WHERE not parenthesised, insert tenantId override, tenantId patch, suspended write, ledger-owned write, require not throwing, leaked raw db, delete method, pending/disabled/inactive members, slug check, membership not matched to user, writable always true, context not frozen, plain transaction, no rollback): 20/20 caught after strengthening one test (slug check: a poisoned db that throws if touched). Two \"survivors\" removed only one of two redundant suspended-tenant guards; removing both is caught.",
+        "Step gate (per AGENTS.md 3b): typecheck 0, lint 0, targeted src/db + src/server/auth 131 passed, test:ledger 104/0, i18n ok, build OK without env vars; targeted browser proof tenant.spec + auth.spec 60/60 three consecutive runs on all 3 viewports. Full gate runs at the end of phase P2.",
+        "NOT done / known: (a) roles are carried in ctx.role but not enforced yet: requireRole/assertWritable/can() are P2-S03; (b) no audit rows yet (P2-S03); (c) the tenant page is a placeholder (funds list only): real dashboard is P9; (d) the busy-retry wrapper covers local files only; behaviour of withWrite on real Turso is still to be verified in P13-S02; (e) tenantDb has no joins/aggregates: reports (P9) get dedicated query functions that must carry the tenant predicate and be tested the same way."
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P2-S03",
       "phase": "P2",
       "title": "RBAC helpers and audit log writer",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P2-S02"
@@ -960,7 +974,9 @@
         "Collector head scope + today-only rule",
         "assertWritable rejects read-mode impersonation",
         "src/server/audit.ts writes actor and effective user ids inside the caller's tx",
-        "Audit auth events through the new audit() writer: sign-up, sign-in success, sign-in failure (no password, hashed identifier), lockout (RATE_LIMITED), sign-out. P2-S01 does not audit yet."
+        "Audit auth events through the new audit() writer: sign-up, sign-in success, sign-in failure (no password, hashed identifier), lockout (RATE_LIMITED), sign-out. P2-S01 does not audit yet.",
+        "requireRole(ctx, ...) / can(ctx, capability, entity) / assertWritable(ctx) take the frozen Ctx from getCtx(); ctx.role is already resolved. Unknown capability => deny.",
+        "audit(ctx, ...) must be written inside the SAME tdb.write() transaction as the mutation it records (use the writer from tenantDb.write, not a second transaction)."
       ],
       "files": [
         "src/server/auth/rbac.ts",
@@ -1010,7 +1026,8 @@
         "Cash payment method",
         "Default income/expense heads + sub-types (CONTEXT §11)",
         "System heads GOODS_GAIN/GOODS_LOSS/GOODS_DIST/GATEWAY_FEE (is_system=1)",
-        "Unique slug + receipt prefix"
+        "Unique slug + receipt prefix",
+        "Signup + seed run in ONE withWrite (tenant, membership inst_admin, funds, cash method, heads, system heads); creating the tenant row cannot go through tenantDb (no tenant exists yet): put it in src/server/tenants with its own withWrite."
       ],
       "files": [
         "src/server/tenants/signup.ts",
@@ -1059,7 +1076,8 @@
         "Idempotency lookup → authorise → resolve/auto-create accounts → draft → lines → post → side tables → gapless receipt number → audit, all in one write tx",
         "Map LEDGER:*/SECURITY:* to {ok:false, code} and errors.ledger.<CODE> messages (bn/en)",
         "Income and expense recipes",
-        "Run the whole posting procedure inside withWrite (D14); never open a transaction yourself"
+        "Run the whole posting procedure inside withWrite (D14); never open a transaction yourself",
+        "postEntry() lives in src/server/ledger and writes via createTenantDb(ctx, deps, { ledgerWriter: true }).write(...): the only code allowed to write LEDGER_OWNED tables."
       ],
       "files": [
         "src/server/ledger/post.ts",
@@ -1631,7 +1649,8 @@
       "risk": "sensitive",
       "review": "required",
       "pitfalls": [
-        "Donor session accepted on staff routes"
+        "Donor session accepted on staff routes",
+        "donor_sessions has no tenant_id column: resolve the tenant through the donor row and test that donor A cannot reach donor B of another tenant"
       ],
       "review_focus": [
         "Session separation and IDOR on receipt download"
@@ -1674,7 +1693,8 @@
       "risk": "critical",
       "review": "required",
       "pitfalls": [
-        "Float quantities"
+        "Float quantities",
+        "goods_units has a nullable tenant_id (EXEMPT_TABLES): needs a dedicated repo function returning system + own-tenant units, never other tenants'"
       ],
       "review_focus": [
         "Memo entry rules match I1 exception"
@@ -1849,7 +1869,8 @@
       "risk": "sensitive",
       "review": "recommended",
       "pitfalls": [
-        "Counting transfers as income"
+        "Counting transfers as income",
+        "Reports use dedicated query functions (joins/aggregates are outside tenantDb): each must carry tenant_id on EVERY joined table and have a cross-tenant leak test"
       ],
       "review_focus": [
         "Reversal netting and range boundaries in Dhaka time"
@@ -2063,7 +2084,8 @@
       "risk": "sensitive",
       "review": "required",
       "pitfalls": [
-        "Admin queries reusing tenantDb bypass incorrectly"
+        "Admin queries reusing tenantDb bypass incorrectly",
+        "Super Admin cross-tenant reads live in src/server/admin and must not use getCtx/tenantDb of a tenant they are not a member of; audit each read"
       ],
       "review_focus": [
         "Audit coverage of cross-tenant reads"
@@ -2281,7 +2303,8 @@
       "verify": [
         "On real Turso: confirm recursive_triggers is ON inside a write transaction (INSERT OR REPLACE over an audit row must fail)",
         "Production: CSP_REPORT_ONLY=1 for the first deploy, watch for violations, then enforce; add a violation reporting endpoint",
-        "Vercel env: TURSO_DATABASE_URL, TURSO_AUTH_TOKEN, BETTER_AUTH_SECRET (new random 48+ chars), BETTER_AUTH_URL=https://<domain>; run npm run db:migrate against Turso first. Then check on the real site: signup, login, logout, lockout, x-forwarded-for really is the client IP."
+        "Vercel env: TURSO_DATABASE_URL, TURSO_AUTH_TOKEN, BETTER_AUTH_SECRET (new random 48+ chars), BETTER_AUTH_URL=https://<domain>; run npm run db:migrate against Turso first. Then check on the real site: signup, login, logout, lockout, x-forwarded-for really is the client IP.",
+        "On real Turso: withWrite (BEGIN IMMEDIATE, pragmas inside the transaction, COMMIT) and the nested-call guard behave as in the local file tests; check write queue behaviour under concurrent requests"
       ],
       "completed_at": null,
       "notes": []
@@ -2326,6 +2349,6 @@
       ]
     }
   ],
-  "last_saved": "2026-11-24T00:14:07Z",
+  "last_saved": "2026-11-24T03:13:32Z",
   "last_full_progress_save": null
 }

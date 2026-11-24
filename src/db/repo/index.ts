@@ -1,0 +1,9 @@
+// The ONLY module application code may import from the database layer (lint enforces it).
+// It exposes the scoped repository and the context resolver, never the raw database or client.
+export { resolveCtx } from './context';
+export { createTenantDb } from './tenant-db';
+export type { TenantDb, TenantReader, TenantWriter, TenantDbDeps } from './tenant-db';
+export { tables, EXEMPT_TABLES } from './tables';
+export type { TenantTable } from './tables';
+export { TenantError } from './types';
+export type { Ctx, CtxUser, Role, TenantErrorCode } from './types';

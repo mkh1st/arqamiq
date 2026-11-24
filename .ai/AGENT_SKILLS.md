@@ -45,6 +45,20 @@
   - Unverified e-mails exist (no e-mail delivery yet): invitations and recovery must never trust them.
 - Cookies: `aq.session_token`, HttpOnly, SameSite=Lax, 7 days, Secure (and `__Secure-` prefixed) on https; no cookie cache, so logout and deactivation take effect immediately.
 
+## 1c. Tenancy and data access (src/db/repo, src/server/auth/ctx.ts)
+- **Every tenant page, layout, Server Action and Route Handler starts with `const ctx = await getCtx(slug)`** (`@/server/auth/ctx`). Not signed in -> login redirect. Signed in but not an active member -> **404, never 403** (unknown tenant, someone else's tenant, invited/disabled membership, deactivated user and a non-member Super Admin are indistinguishable). `sessions.active_tenant_id` is never used for authorisation. The context is frozen.
+- **All tenant data goes through `tenantDb(ctx)`**: `select(table, where?)`, `get`, `require`, and `write(fn)`. Application code never imports the schema or the db: it names tables via `tables.*` from `@/db/repo` (lint enforces: `@/db/repo` is the only allowed import).
+  - Reads always carry `tenant_id`; an extra `where` is parenthesised and AND-ed, so it can only narrow.
+  - **Every id that comes from a request (fundId, headId, donorId, ...) is loaded with `tdb.require(table, id)` before use.** A foreign key proves a row exists, not that it belongs to this tenant.
+  - `insert` forces `tenant_id`; `update` matches id AND tenant and cannot change `id`/`tenantId`.
+  - **There is no delete.** Master data is deactivated (`is_active = 0`), money is reversed (rule 7).
+  - **Money and approval tables are read-only here** (`LEDGER_OWNED` in `tables.ts`: journal entries/lines, ledger accounts, receipts, sequences, pledge allocations, interfund transfers, inventory, period locks, payment intents, impersonation sessions). Only `src/server/ledger` services write them, via `createTenantDb(ctx, deps, { ledgerWriter: true })`.
+  - A **suspended tenant** can be read but every write throws `TenantError('TENANT_SUSPENDED')` (fail closed).
+- **A new table with a `tenant_id`** must be added to `tables` in `tables.ts` (a test fails otherwise). A nullable `tenant_id` needs an entry with a reason in `EXEMPT_TABLES` and a dedicated repo function (`goods_units`, `audit_logs`). `donor_sessions` and `feedback_votes` have no tenant column: reach them through their donor/feedback row.
+- **Writes** use `tdb.write(fn)` = `withWrite()` (D14): one transaction, pragmas on, rollback on throw, writers queued per client. It is not re-entrant (nested call throws). Never `.transaction()` / `.batch()` (lint). Do the whole business action in one callback.
+- **The client** comes from `createDbClient()` (`src/db/client.ts`): for a local file it retries SQLITE_BUSY for up to 5 s (a second process such as a test or db:studio holds the lock; a failed BEGIN poisons the connection for COMMIT, so it reconnects before each retry). Remote Turso is untouched.
+- The lint rules are themselves tested (`src/db/repo/lint-guard.test.ts`, via ESLint's API on virtual files): if you change `eslint.config.mjs`, that test tells you whether a guard weakened.
+
 ## 2. Bangla / English i18n
 - Library: **`next-intl`**. Locales: `bn` (default), `en`. Routes: `/[locale]/…`. Messages: `src/i18n/messages/{bn,en}.json`.
 - **Keys are namespaced and semantic**: `entry.fund.label`, `errors.ledger.NEGATIVE_BALANCE`, `report.headwise.title`. Add both locales in the same commit. CI fails on missing keys.

@@ -1,0 +1,50 @@
+import type { MEMBER_ROLES } from '../schema';
+
+export type Role = (typeof MEMBER_ROLES)[number];
+
+/** The authenticated person, as the repo needs to know them (structurally the same as auth's PublicUser). */
+export interface CtxUser {
+  id: string;
+  name: string;
+  mobile: string | null;
+  email: string | null;
+  locale: 'bn' | 'en';
+}
+
+/**
+ * Everything a request may rely on. Built once per request by getCtx(slug), then FROZEN: a handler
+ * cannot swap its tenant, role or writability halfway through.
+ */
+export interface Ctx {
+  /** The effective user (the one whose permissions apply). */
+  readonly user: CtxUser;
+  /** The real human. Differs from `user` only while a Super Admin impersonates (P11). */
+  readonly actor: CtxUser;
+  readonly tenant: {
+    readonly id: string;
+    readonly slug: string;
+    readonly name: string;
+    readonly nameBn: string | null;
+    readonly status: 'active' | 'suspended';
+    readonly receiptPrefix: string;
+    readonly defaultLocale: 'bn' | 'en';
+  };
+  readonly membership: { readonly id: string; readonly role: Role; readonly status: 'active' };
+  readonly role: Role;
+  /** Set only by P11 impersonation; null today. */
+  readonly impersonation: null;
+  /** false for a suspended tenant (reads allowed, every write refused) and, later, read-only impersonation. */
+  readonly writable: boolean;
+}
+
+export type TenantErrorCode = 'NOT_FOUND' | 'FORBIDDEN_FIELD' | 'TENANT_SUSPENDED' | 'LEDGER_ONLY' | 'NO_ID_COLUMN';
+
+export class TenantError extends Error {
+  constructor(
+    public readonly code: TenantErrorCode,
+    message?: string,
+  ) {
+    super(message ?? code);
+    this.name = 'TenantError';
+  }
+}

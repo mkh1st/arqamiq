@@ -6,7 +6,9 @@ const PORT = 3101;
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
-  // A server-action round trip can exceed the 5 s default when six workers share one CPU. No retries: a real flake must stay visible.
+  // Password hashing (scrypt) is deliberately slow and six workers share one CPU, so a journey with several sign-ups/logins
+  // can take longer than the 30 s default. No retries: a real flake must stay visible.
+  timeout: 60_000,
   expect: { timeout: 10_000 },
   forbidOnly: !!process.env.CI,
   reporter: [['list']],

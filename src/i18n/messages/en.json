@@ -91,5 +91,16 @@
     "mobile": "Mobile",
     "email": "Email",
     "logout": "Log out"
+  },
+  "tenant": {
+    "role": "Your role",
+    "roles": {
+      "inst_admin": "Institution admin",
+      "cashier": "Cashier",
+      "collector": "Collector"
+    },
+    "funds": "Funds",
+    "noFunds": "No funds yet",
+    "suspended": "This institution is suspended. You can view its data, but nothing can be changed."
   }
 }
