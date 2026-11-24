@@ -278,10 +278,11 @@
     {
       "id": "CR06",
       "date": "2026-11-24",
-      "status": "open",
+      "status": "decided",
       "title": "Invitations by mobile number and temporary passwords",
       "detail": "See P5-S02 note: invite existing accounts (accept/decline), temporary password + forced change for new ones, no claimable password-less accounts. Needs the user decision on temporary passwords vs another way to verify a phone (WhatsApp OTP later, CR05).",
-      "raised_by_step": "P4-S05"
+      "raised_by_step": "P4-S05",
+      "decision": "2026-11-24 user chose: temporary password. Admin creates the account for a mobile with no account, sees the temporary password once and tells the person; the person must change it at first login. Existing accounts get an invitation to accept or decline."
     }
   ],
   "open_questions_ref": "No open-questions file yet. Ask the human; record each answer as a new decisions[] entry.",
@@ -1598,7 +1599,8 @@
       "verify": [],
       "completed_at": null,
       "notes": [
-        "2026-11-24 DESIGN FROM THE USER (to confirm before building): a person can be in several institutions with a different role in each. (1) Admin adds a member by MOBILE NUMBER + role. If an account with that mobile exists -> membership status invited; the person sees an invitation in the app bar/me and ACCEPTS or declines after login (explicit consent; nothing activates silently; accepting calls revalidatePath(layout)). (2) If no account exists -> admin creates the account with a temporary password the admin sees once and tells the person; must_change_password at first login (needs a column + gate). Do NOT create a password-less account that the first person to sign up with that number could claim: mobile numbers are not verified (no SMS). (3) After login a person with several institutions chooses one (done: P4-S05). Never trust unverified e-mail for invitations."
+        "2026-11-24 DESIGN FROM THE USER (to confirm before building): a person can be in several institutions with a different role in each. (1) Admin adds a member by MOBILE NUMBER + role. If an account with that mobile exists -> membership status invited; the person sees an invitation in the app bar/me and ACCEPTS or declines after login (explicit consent; nothing activates silently; accepting calls revalidatePath(layout)). (2) If no account exists -> admin creates the account with a temporary password the admin sees once and tells the person; must_change_password at first login (needs a column + gate). Do NOT create a password-less account that the first person to sign up with that number could claim: mobile numbers are not verified (no SMS). (3) After login a person with several institutions chooses one (done: P4-S05). Never trust unverified e-mail for invitations.",
+        "2026-11-24 DECIDED (CR06): temporary password + must_change_password at first login for new accounts; invitation accept/decline for existing accounts. Needs: users.must_change_password column + migration, a gate that sends such a user to a change-password page before anything else, temp password shown once and never stored or logged in clear (audit records only that it was issued), accept/decline action with revalidatePath(layout), rate limits, tests incl. the claim-by-signup attack."
       ]
     },
     {
