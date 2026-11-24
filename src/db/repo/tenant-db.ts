@@ -2,6 +2,7 @@ import type { Client } from '@libsql/client';
 import { and, eq, sql, type InferInsertModel, type InferSelectModel, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { withWrite, type Db } from '../write';
+import { insertAuditRow, type AuditRow } from './audit';
 import { LEDGER_OWNED, type TenantTable } from './tables';
 import { TenantError, type Ctx } from './types';
 
@@ -26,6 +27,8 @@ export interface TenantWriter extends TenantReader {
   insert<T extends TenantTable>(table: T, values: NewRow<T>): Promise<Row<T>>;
   /** Updates one row of this tenant. Returns the row, or null if it is not in this tenant. Cannot change id or tenant_id. */
   update<T extends TenantTable>(table: T, id: string, patch: Patch<T>): Promise<Row<T> | null>;
+  /** Appends an audit row IN THIS transaction (tenant_id forced), so it commits or rolls back with the mutation. */
+  audit(row: Omit<AuditRow, 'tenantId'>): Promise<void>;
 }
 
 export interface TenantDb extends TenantReader {
@@ -112,6 +115,10 @@ export function createTenantDb(ctx: Ctx, { db, client }: TenantDbDeps, opts: { l
         .where(and(eq(idCol(table), id), eq(col(table), tenantId)))
         .returning();
       return (row ?? null) as never;
+    },
+    async audit(row) {
+      if (!ctx.writable) throw new TenantError('TENANT_SUSPENDED');
+      await insertAuditRow(d, { ...row, tenantId });
     },
   });
 

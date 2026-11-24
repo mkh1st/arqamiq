@@ -4,6 +4,7 @@ import type { LibSQLDatabase } from 'drizzle-orm/libsql';
 import { z } from 'zod';
 import * as schema from '@/db/schema';
 import { isSyntheticEmail, parseIdentifier } from '@/lib/mobile';
+import { auditPlatform } from '@/server/audit';
 import type { Auth } from './auth';
 import { hitLimit, limitKey, resetLimit, type Rule } from './limiter';
 
@@ -73,6 +74,16 @@ const toPublic = (u: { id: string; name: string; email: string; mobile?: string 
   locale: u.locale === 'en' ? 'en' : 'bn',
 });
 
+/** One audit row for an auth event. Never carries a password, token or raw identifier (only an HMAC of it). */
+const authEvent = (d: AuthDeps, userId: string | null, action: string, after?: Record<string, unknown>) =>
+  auditPlatform(d.db, userId, {
+    action,
+    ...(userId ? { entityType: 'user', entityId: userId } : {}),
+    after,
+    ipAddress: clientIp(d.headers),
+    userAgent: d.headers.get('user-agent'),
+  });
+
 const setCookiesOf = (h: Headers | undefined): string[] => (h ? h.getSetCookie() : []);
 
 function log(action: string, e: unknown) {
@@ -99,6 +110,7 @@ export async function signUp(d: AuthDeps, input: unknown): Promise<SignUpResult>
       headers: d.headers,
       returnHeaders: true,
     });
+    await authEvent(d, res.response.user.id, 'auth.signup');
     return {
       ok: true,
       user: toPublic({ id: res.response.user.id, name: res.response.user.name, email: res.response.user.email, mobile: id.mobile, locale: 'bn' }),
@@ -132,18 +144,24 @@ export async function signIn(d: AuthDeps, input: unknown): Promise<SignInResult>
   const idKey = limitKey(secretOf(d), 'signin:id', ident?.email ?? 'invalid');
   const idHit = ident ? await hitLimit(d.db, idKey, lim.signInPerIdentifier, t) : null;
   if (!ipHit.allowed || (idHit && !idHit.allowed)) {
+    // one row when the limit first trips, not one per blocked attempt (an attacker must not be able to flood the log)
+    if (ipHit.count === lim.signInPerIp.max + 1 || idHit?.count === lim.signInPerIdentifier.max + 1) {
+      await authEvent(d, null, 'auth.signin.lockout', { scope: idHit && !idHit.allowed ? 'account' : 'ip', identifierHash: idKey });
+    }
     return { ok: false, code: 'RATE_LIMITED', retryAfterSec: Math.max(ipHit.allowed ? 0 : ipHit.retryAfterSec, idHit && !idHit.allowed ? idHit.retryAfterSec : 0) };
   }
 
   const ctx = await d.auth.$context;
   if (!parsed.success || !ident) {
     await ctx.password.hash('x'.repeat(12)); // same cost as a real attempt
+    await authEvent(d, null, 'auth.signin.failure', { identifierHash: idKey });
     return { ok: false, code: 'INVALID_CREDENTIALS' };
   }
 
   const [row] = await d.db.select({ isActive: schema.users.isActive }).from(schema.users).where(eq(schema.users.email, ident.email)).limit(1);
   if (row && !row.isActive) {
     await ctx.password.hash(parsed.data.password); // a deactivated account must not be distinguishable by timing
+    await authEvent(d, null, 'auth.signin.failure', { identifierHash: idKey });
     return { ok: false, code: 'INVALID_CREDENTIALS' };
   }
 
@@ -157,9 +175,11 @@ export async function signIn(d: AuthDeps, input: unknown): Promise<SignInResult>
 
     await resetLimit(d.db, idKey);
     const [u] = await d.db.select().from(schema.users).where(eq(schema.users.id, res.response.user.id)).limit(1);
+    await authEvent(d, res.response.user.id, 'auth.signin.success');
     return { ok: true, user: toPublic(u!), setCookies: setCookiesOf(res.headers) };
   } catch (e) {
     if (e instanceof APIError && (e.status === 401 || e.status === 400 || e.status === 'UNAUTHORIZED' || e.status === 'BAD_REQUEST')) {
+      await authEvent(d, null, 'auth.signin.failure', { identifierHash: idKey });
       return { ok: false, code: 'INVALID_CREDENTIALS' };
     }
     log('auth.signIn', e);
@@ -168,6 +188,8 @@ export async function signIn(d: AuthDeps, input: unknown): Promise<SignInResult>
 }
 
 export async function signOut(d: AuthDeps): Promise<{ ok: true; setCookies: string[] }> {
+  const who = await d.auth.api.getSession({ headers: d.headers }).catch(() => null);
+  if (who) await authEvent(d, who.user.id, 'auth.signout');
   try {
     const res = await d.auth.api.signOut({ headers: d.headers, returnHeaders: true });
     return { ok: true, setCookies: setCookiesOf(res.headers) };

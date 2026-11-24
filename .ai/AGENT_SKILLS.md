@@ -59,6 +59,13 @@
 - **The client** comes from `createDbClient()` (`src/db/client.ts`): for a local file it retries SQLITE_BUSY for up to 5 s (a second process such as a test or db:studio holds the lock; a failed BEGIN poisons the connection for COMMIT, so it reconnects before each retry). Remote Turso is untouched.
 - The lint rules are themselves tested (`src/db/repo/lint-guard.test.ts`, via ESLint's API on virtual files): if you change `eslint.config.mjs`, that test tells you whether a guard weakened.
 
+## 1d. Authorisation and audit (src/server/auth/rbac.ts, src/server/audit.ts)
+- Every Server Action: `getCtx(slug)` -> `requireRole(ctx, 'cashier')` and/or `requireCan(ctx, 'entry.reverse', entity)` -> `assertWritable(ctx)` -> one `tdb.write(async (w) => { ...mutation...; await audit(w, ctx, {...}) })`. All three guards throw `AuthzError` (`FORBIDDEN | READ_ONLY | TENANT_SUSPENDED`): map it to a result code, never to a stack trace.
+- The CONTEXT §5 matrix is `MATRIX` in rbac.ts (data). **Unknown capability, unknown role, or a missing entity field = deny.** A new capability is a new key there plus a row in `EXPECTED` in rbac.test.ts (a test fails if they diverge).
+- Conditional rules read the `Entity` you pass: collector income/goods need `headId` + `assignedHeadIds` (load `member_head_scopes` through tenantDb), income also `entryDate` (today, Asia/Dhaka); cashier reverse needs `createdBy` + `postedAt` (own entry, same Dhaka day); collector receipts need `createdBy`. Forget a field and the answer is "no".
+- `audit(w, ctx, ...)` takes the writer from `tdb.write`: the row commits or rolls back with the change (a failing audit insert rolls the change back). Never open a second transaction for it. Values pass through `redact()` (password/pin/token/secret/cookie keys become `[redacted]`), but do not rely on it: do not put secrets in payloads.
+- Tenantless events (auth) use `auditPlatform(db, userId, ...)`; it logs and swallows its own errors so an audit outage cannot lock people out. Identifiers go in as an HMAC (`limitKey`), never raw. Lockout writes ONE row when the limit trips, not one per blocked attempt.
+
 ## 2. Bangla / English i18n
 - Library: **`next-intl`**. Locales: `bn` (default), `en`. Routes: `/[locale]/…`. Messages: `src/i18n/messages/{bn,en}.json`.
 - **Keys are namespaced and semantic**: `entry.fund.label`, `errors.ledger.NEGATIVE_BALANCE`, `report.headwise.title`. Add both locales in the same commit. CI fails on missing keys.

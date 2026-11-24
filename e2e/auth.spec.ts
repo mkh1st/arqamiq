@@ -162,6 +162,7 @@ test('a duplicate sign-up is refused with a clear message; nothing is created tw
   await signUp(page, 'en', 'First', m);
   await expect(page).toHaveURL(/\/en\/me$/);
   await page.getByRole('button', { name: T.en.logout, exact: true }).click();
+  await expect(page).toHaveURL(/\/en\/login$/); // wait for the logout redirect, or it lands after the next goto()
   await signUp(page, 'en', 'Second', e164(m));
   await expect(page.getByTestId('form-alert')).toContainText(T.en.exists);
   await expect(page).toHaveURL(/\/en\/signup$/);

@@ -3,14 +3,14 @@
   "stack": "Next.js 15 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
   "current_phase": "P2",
   "current_task": {
-    "id": "P2-S03",
-    "title": "RBAC helpers and audit log writer",
-    "details": "requireRole, can(ctx, capability, entity), assertWritable and audit() used by every mutation.",
-    "next_action": "src/server/auth/rbac.ts with the CONTEXT §5 matrix as data",
+    "id": "P2-S04",
+    "title": "Institution signup and tenant seed",
+    "details": "Signup creates user, tenant, inst_admin membership and seed data in one transaction.",
+    "next_action": "Funds GF/MF/FF (MF restricted by default)",
     "files": [
-      "src/server/auth/rbac.ts",
-      "src/server/audit.ts",
-      "src/server/auth/*.test.ts"
+      "src/server/tenants/signup.ts",
+      "src/db/seed.ts",
+      "src/app/[locale]/(public)/signup/*"
     ],
     "notes": []
   },
@@ -958,9 +958,9 @@
       "id": "P2-S03",
       "phase": "P2",
       "title": "RBAC helpers and audit log writer",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P2-S02"
       ],
@@ -1004,15 +1004,18 @@
       "verify": [
         "npx vitest run src/server/auth"
       ],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-11-24T08:48:19Z",
+      "notes": [
+        "2026-11-24 done by Sonnet 5.5. Files: src/server/auth/rbac.ts (MATRIX as data, can/requireCan/requireRole/assertWritable, AuthzError), src/server/audit.ts (audit(w,ctx,..) in the caller tx, auditPlatform for tenantless auth events, redact()), src/db/repo/audit.ts + TenantWriter.audit (tenant forced), service.ts audits signup/signin success+failure/lockout (one row when the limit trips)/signout, tests rbac.test.ts (91) + audit.test.ts (17), e2e/auth.spec.ts race fix (await /login after logout). 7/7 injected bugs caught. Callers must load collector head scopes (member_head_scopes) and pass assignedHeadIds in the entity; a missing field denies. Super Admin/donor capabilities are not tenant roles: handled in src/server/admin and the donor portal. Auth audit failures are logged, never block sign-in."
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P2-S04",
       "phase": "P2",
       "title": "Institution signup and tenant seed",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P2-S03"
@@ -2349,6 +2352,6 @@
       ]
     }
   ],
-  "last_saved": "2026-11-24T03:13:32Z",
+  "last_saved": "2026-11-24T08:48:29Z",
   "last_full_progress_save": null
 }
