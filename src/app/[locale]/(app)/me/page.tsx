@@ -42,7 +42,7 @@ export default async function MePage({ params }: { params: Promise<{ locale: str
             ))}
           </ul>
         )}
-        <Link href="/institution/new" data-testid="create-institution" className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-lg border border-slate-900 px-4 text-base font-medium active:bg-slate-100">
+        <Link href="/institution/new" data-testid="create-institution" className={`mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-lg border border-slate-900 px-4 text-base font-medium ${institutions.length === 0 ? 'bg-slate-900 text-white active:bg-slate-800' : 'active:bg-slate-100'}`}>
           {t('createInstitution')}
         </Link>
       </section>

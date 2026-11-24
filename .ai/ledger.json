@@ -1398,6 +1398,53 @@
       "notes": []
     },
     {
+      "id": "P4-S05",
+      "phase": "P4",
+      "title": "Post-login routing and institution switcher",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P2-S04",
+        "P4-S01"
+      ],
+      "refs": [
+        "CONTEXT.md §8"
+      ],
+      "goal": "A person lands where they can work: no institution -> create form, one -> its workspace, several -> a picker; and can switch from inside the app.",
+      "actions": [
+        "After sign-up and sign-in: 0 institutions -> /institution/new, 1 -> /t/<slug>, >1 -> /me list (fixed internal targets, never a user-supplied redirect)",
+        "Institution name + switch + logout in the app bar menu",
+        "Update e2e specs that assume /me after sign-up/sign-in"
+      ],
+      "files": [
+        "src/server/auth/actions.ts",
+        "src/components/layout/*"
+      ],
+      "acceptance": [
+        "Sign-up to first workspace in 2 screens instead of 4 (sign-up, /me, create form, workspace)"
+      ],
+      "security": [
+        "Server-side checks only; UI hiding is cosmetic"
+      ],
+      "risk": "sensitive",
+      "review": "recommended",
+      "review_focus": [
+        "Redirect targets are same-origin and never taken from user input"
+      ],
+      "verify": [
+        "Playwright journey at 375px"
+      ],
+      "completed_at": null,
+      "notes": [
+        "Added 2026-11-24 from the P2 improvement review. Ask the user before building: it changes an existing flow."
+      ],
+      "pitfalls": [
+        "Open redirect: never build the target from a query string",
+        "Existing e2e specs assume /me after sign-up"
+      ]
+    },
+    {
       "id": "P5-S01",
       "phase": "P5",
       "title": "Funds, heads, sub-types and payment methods management",
@@ -1531,6 +1578,55 @@
       "verify": [],
       "completed_at": null,
       "notes": []
+    },
+    {
+      "id": "P5-S04",
+      "phase": "P5",
+      "title": "Institution profile, URL name choice and admin audit view",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P5-S01",
+        "P2-S03"
+      ],
+      "refs": [
+        "CONTEXT.md §6.6",
+        "P2-S03"
+      ],
+      "goal": "Fix mistakes and see who did what: edit institution name/address/mobile/logo, choose a readable URL name (Bangla-only names currently get inst, inst-2), and a read-only audit log for inst_admin.",
+      "actions": [
+        "Edit institution profile with audit before/after",
+        "Let the admin pick the slug at creation or later (old links keep working or redirect; no collisions; reserved list)",
+        "Audit log list for inst_admin only: filter by user, action, date; never shows secrets; mobile-first cards",
+        "Note: the create form currently has no way to correct a typo in name or address"
+      ],
+      "files": [
+        "src/server/tenants/*",
+        "src/app/[locale]/(app)/t/[slug]/settings/*"
+      ],
+      "acceptance": [
+        "A wrong institution name or address can be corrected, with an audit row (who, when, old, new)",
+        "Admin sees a readable audit list; cashier and collector get 404/denied"
+      ],
+      "security": [
+        "Server-side checks only; UI hiding is cosmetic"
+      ],
+      "risk": "sensitive",
+      "review": "recommended",
+      "review_focus": [
+        "Slug change cannot take a slug owned by another tenant; audit list is tenant-scoped"
+      ],
+      "verify": [
+        "Playwright journey at 375px"
+      ],
+      "completed_at": null,
+      "notes": [
+        "Added 2026-11-24 from the P2 improvement review. Ask the user before building: it changes an existing flow."
+      ],
+      "pitfalls": [
+        "Changing a slug must not orphan receipt share links or let someone take a taken slug"
+      ]
     },
     {
       "id": "P6-S01",
