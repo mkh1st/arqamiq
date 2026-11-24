@@ -268,6 +268,56 @@ describe('ledger-owned tables are read-only through tenantDb (AGENT_SKILLS rule 
     const row = await tdb(ctxA).write((w) => w.insert(tables.funds, { code: `OK${++n}`, name: 'x', isRestricted: false } as never));
     expect(row.tenantId).toBe('tA');
   });
+
+  it('ensureLedgerAccount and nextReceiptSeq are refused for non-ledger callers (LEDGER_ONLY)', async () => {
+    const t = tdb(ctxA);
+    await expect(
+      t.write((w) => w.ensureLedgerAccount({ fundId: 'fA1', type: 'asset_cash', headId: null, paymentMethodId: null, key: 'fA1:asset_cash:-', name: 'GF Cash' })),
+    ).rejects.toMatchObject({ name: 'TenantError', code: 'LEDGER_ONLY' });
+    await expect(t.write((w) => w.nextReceiptSeq(2026))).rejects.toMatchObject({ name: 'TenantError', code: 'LEDGER_ONLY' });
+  });
+
+  it('ledgerWriter: ensureLedgerAccount is idempotent and isolated per tenant', async () => {
+    const tA = createTenantDb(ctxA, { db, client }, { ledgerWriter: true });
+    const tB = createTenantDb(ctxB, { db, client }, { ledgerWriter: true });
+    const specA = { fundId: 'fA1', type: 'asset_cash' as const, headId: null, paymentMethodId: null, key: 'fA1:asset_cash:-', name: 'GF Cash A' };
+    const a1 = await tA.write((w) => w.ensureLedgerAccount(specA));
+    const a2 = await tA.write((w) => w.ensureLedgerAccount(specA));
+    expect(a1.id).toBe(a2.id);
+    expect(a1.tenantId).toBe('tA');
+
+    // Tenant B gets its own account even with the same key string; Tenant A cannot see it via tenantDb
+    const b1 = await tB.write((w) => w.ensureLedgerAccount({ ...specA, fundId: 'fB1', name: 'GF Cash B' }));
+    expect(b1.tenantId).toBe('tB');
+    expect(b1.id).not.toBe(a1.id);
+    expect(await tA.get(tables.ledgerAccounts, b1.id)).toBeNull();
+  });
+
+  it('ledgerWriter: nextReceiptSeq is gapless per (tenant, year), rolls back on throw, and isolates tenants', async () => {
+    const tA = createTenantDb(ctxA, { db, client }, { ledgerWriter: true });
+    const tB = createTenantDb(ctxB, { db, client }, { ledgerWriter: true });
+    expect(await tA.write((w) => w.nextReceiptSeq(2026))).toBe(1);
+    expect(await tA.write((w) => w.nextReceiptSeq(2026))).toBe(2);
+    expect(await tA.write((w) => w.nextReceiptSeq(2027))).toBe(1);
+    expect(await tB.write((w) => w.nextReceiptSeq(2026))).toBe(1);
+
+    await expect(
+      tA.write(async (w) => {
+        expect(await w.nextReceiptSeq(2026)).toBe(3);
+        throw new Error('rollback sequence');
+      }),
+    ).rejects.toThrow('rollback sequence');
+
+    // No gap left after rollback
+    expect(await tA.write((w) => w.nextReceiptSeq(2026))).toBe(3);
+  });
+
+  it('tenantMeta returns fresh status, receiptPrefix and frozen settings inside write()', async () => {
+    await exec(`UPDATE tenants SET receipt_prefix = 'MA', settings = '{"backdateDays":5}' WHERE id = 'tA'`);
+    const meta = await tdb(ctxA).write((w) => w.tenantMeta());
+    expect(meta).toEqual({ status: 'active', receiptPrefix: 'MA', settings: { backdateDays: 5 } });
+    expect(Object.isFrozen(meta.settings)).toBe(true);
+  });
 });
 
 describe('tenantDb.write goes through withWrite (D14)', () => {
@@ -321,6 +371,11 @@ describe('suspended tenant: reads yes, writes no (fail closed)', () => {
       code: 'TENANT_SUSPENDED',
     });
     await expect(tdb(ctxS).write((w) => w.update(tables.funds, 'fSW', { name: 'renamed' }))).rejects.toBeInstanceOf(TenantError);
+    const ledgerS = createTenantDb(ctxS, { db, client }, { ledgerWriter: true });
+    await expect(
+      ledgerS.write((w) => w.ensureLedgerAccount({ fundId: 'fSW', type: 'asset_cash', headId: null, paymentMethodId: null, key: 'fSW:asset_cash:-', name: 'Cash' })),
+    ).rejects.toMatchObject({ code: 'TENANT_SUSPENDED' });
+    await expect(ledgerS.write((w) => w.nextReceiptSeq(2026))).rejects.toMatchObject({ code: 'TENANT_SUSPENDED' });
     expect((await rows("SELECT name, (SELECT COUNT(*) FROM funds WHERE tenant_id='tSW') c FROM funds WHERE id='fSW'"))[0]).toMatchObject({ name: 'Fund GF', c: 1 });
   });
 

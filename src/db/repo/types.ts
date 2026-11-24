@@ -37,6 +37,12 @@ export interface Ctx {
   readonly writable: boolean;
 }
 
+export interface TenantMeta {
+  readonly status: 'active' | 'suspended';
+  readonly receiptPrefix: string;
+  readonly settings: Readonly<Record<string, unknown>>;
+}
+
 export type TenantErrorCode = 'NOT_FOUND' | 'FORBIDDEN_FIELD' | 'TENANT_SUSPENDED' | 'LEDGER_ONLY' | 'NO_ID_COLUMN';
 
 export class TenantError extends Error {

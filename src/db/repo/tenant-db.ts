@@ -1,14 +1,24 @@
 import type { Client } from '@libsql/client';
-import { and, eq, sql, type InferInsertModel, type InferSelectModel, type SQL } from 'drizzle-orm';
+import { and, eq, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
+import { tenants, type ACCOUNT_TYPES } from '../schema';
 import { withWrite, type Db } from '../write';
 import { insertAuditRow, type AuditRow } from './audit';
-import { LEDGER_OWNED, type TenantTable } from './tables';
-import { TenantError, type Ctx } from './types';
+import { LEDGER_OWNED, tables, type TenantTable } from './tables';
+import { TenantError, type Ctx, type TenantMeta } from './types';
 
-type Row<T extends TenantTable> = InferSelectModel<T>;
-type NewRow<T extends TenantTable> = Omit<InferInsertModel<T>, 'tenantId'>;
-type Patch<T extends TenantTable> = Partial<Omit<InferInsertModel<T>, 'tenantId' | 'id'>>;
+type Row<T extends TenantTable> = T['$inferSelect'];
+type NewRow<T extends TenantTable> = Omit<T['$inferInsert'], 'tenantId'>;
+type Patch<T extends TenantTable> = Partial<Omit<T['$inferInsert'], 'tenantId' | 'id'>>;
+
+export interface LedgerAccountSpec {
+  fundId: string;
+  type: (typeof ACCOUNT_TYPES)[number];
+  headId: string | null;
+  paymentMethodId: string | null;
+  key: string;
+  name: string;
+}
 
 export interface TenantReader {
   /** Rows of THIS tenant. An extra `where` can only narrow the result: it is AND-ed with the tenant filter. */
@@ -29,6 +39,12 @@ export interface TenantWriter extends TenantReader {
   update<T extends TenantTable>(table: T, id: string, patch: Patch<T>): Promise<Row<T> | null>;
   /** Appends an audit row IN THIS transaction (tenant_id forced), so it commits or rolls back with the mutation. */
   audit(row: Omit<AuditRow, 'tenantId'>): Promise<void>;
+  /** Fresh tenant metadata (status, receiptPrefix, settings) read inside the write transaction. */
+  tenantMeta(): Promise<TenantMeta>;
+  /** Resolves or creates a ledger account by (tenant_id, key). Ledger-writer only. */
+  ensureLedgerAccount(spec: LedgerAccountSpec): Promise<Row<typeof tables.ledgerAccounts>>;
+  /** Atomically increments and returns the next gapless receipt sequence number for (tenant_id, year). Ledger-writer only. */
+  nextReceiptSeq(year: number): Promise<number>;
 }
 
 export interface TenantDb extends TenantReader {
@@ -119,6 +135,54 @@ export function createTenantDb(ctx: Ctx, { db, client }: TenantDbDeps, opts: { l
     async audit(row) {
       if (!ctx.writable) throw new TenantError('TENANT_SUSPENDED');
       await insertAuditRow(d, { ...row, tenantId });
+    },
+    async tenantMeta() {
+      const [row] = await d
+        .select({
+          status: tenants.status,
+          receiptPrefix: tenants.receiptPrefix,
+          settings: tenants.settings,
+        })
+        .from(tenants)
+        .where(eq(tenants.id, tenantId))
+        .limit(1);
+      if (!row) throw new TenantError('NOT_FOUND');
+      return {
+        status: row.status,
+        receiptPrefix: row.receiptPrefix,
+        settings: Object.freeze({ ...(row.settings ?? {}) }),
+      };
+    },
+    async ensureLedgerAccount(spec) {
+      guardWrite(tables.ledgerAccounts);
+      const cond = and(eq(tables.ledgerAccounts.tenantId, tenantId), eq(tables.ledgerAccounts.key, spec.key));
+      const [existing] = await d.select().from(tables.ledgerAccounts).where(cond).limit(1);
+      if (existing) return existing;
+
+      await d
+        .insert(tables.ledgerAccounts)
+        .values({ ...spec, tenantId }) // tenantId last: it always wins
+        .onConflictDoNothing({ target: [tables.ledgerAccounts.tenantId, tables.ledgerAccounts.key] });
+
+      const [created] = await d.select().from(tables.ledgerAccounts).where(cond).limit(1);
+      if (!created) throw new TenantError('NOT_FOUND');
+      return created;
+    },
+    async nextReceiptSeq(year) {
+      guardWrite(tables.receiptSequences);
+      if (!Number.isInteger(year) || year < 2000 || year > 2999) {
+        throw new RangeError(`invalid receipt year: ${year}`);
+      }
+      const [row] = await d
+        .insert(tables.receiptSequences)
+        .values({ tenantId, year, lastNo: 1 })
+        .onConflictDoUpdate({
+          target: [tables.receiptSequences.tenantId, tables.receiptSequences.year],
+          set: { lastNo: sql`${tables.receiptSequences.lastNo} + 1` },
+        })
+        .returning({ lastNo: tables.receiptSequences.lastNo });
+      if (!row) throw new Error('missing receipt sequence row');
+      return row.lastNo;
     },
   });
 
