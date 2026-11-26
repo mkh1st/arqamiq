@@ -166,6 +166,26 @@ describe('R2 configuration, object keys & SigV4 presigner', () => {
       signR2Url(cfg, { method: 'GET', key: 'ten-up-a/2026/11/a.webp', expiresInSec: 3601, now: NOW }),
     ).toThrow(/expires/i);
 
+    const putWithLen = signR2Url(cfg, {
+      method: 'PUT',
+      key: 'ten-up-a/2026/11/01JB123456789ABCDEFGHJKMNP.webp',
+      contentType: 'image/webp',
+      contentLength: 81_920,
+      expiresInSec: 300,
+      now: NOW,
+    });
+    expect(new URL(putWithLen).searchParams.get('X-Amz-SignedHeaders')).toBe('content-length;content-type;host');
+    expect(() =>
+      signR2Url(cfg, {
+        method: 'PUT',
+        key: 'ten-up-a/2026/11/a.webp',
+        contentType: 'image/webp',
+        contentLength: 0,
+        expiresInSec: 300,
+        now: NOW,
+      }),
+    ).toThrow(/contentLength/i);
+
     const getUrl = new URL(signR2Url(cfg, { method: 'GET', key: 'ten-up-a/2026/11/a.webp', expiresInSec: 3600, now: NOW }));
     expect(getUrl.searchParams.get('X-Amz-Expires')).toBe('3600');
     expect(getUrl.searchParams.get('X-Amz-SignedHeaders')).toBe('host');
@@ -222,6 +242,17 @@ describe('createUploadPresign(), saveAttachment() & getSignedAttachmentUrl()', (
         entityType: 'journal_entry',
         entityId: postedA.data.entry.id,
         r2Key: `${tB.tenantId}/2026/11/01JB123456789ABCDEFGHJKMNP.webp`,
+        mime: 'image/webp',
+        sizeBytes: 40_000,
+      }),
+    ).toEqual({ ok: false, code: 'INVALID_ATTACHMENT' });
+
+    // MIME vs extension mismatch -> INVALID_ATTACHMENT
+    expect(
+      await saveAttachment(tA.adminCtx, { db, client }, {
+        entityType: 'journal_entry',
+        entityId: postedA.data.entry.id,
+        r2Key: `${tA.tenantId}/2026/11/01JB123456789ABCDEFGHJKMNP.pdf`,
         mime: 'image/webp',
         sizeBytes: 40_000,
       }),
@@ -297,7 +328,18 @@ describe('createUploadPresign(), saveAttachment() & getSignedAttachmentUrl()', (
     ]);
     expect(audits).toHaveLength(1);
 
-    // Signed GET URL: tenant A succeeds (even when suspended), tenant B gets NOT_FOUND
+    // Replay / duplicate r2Key -> INVALID_ATTACHMENT
+    expect(
+      await saveAttachment(tA.adminCtx, { db, client }, {
+        entityType: 'tenant',
+        entityId: tA.tenantId,
+        r2Key: validKey,
+        mime: 'image/webp',
+        sizeBytes: 42_000,
+      }),
+    ).toEqual({ ok: false, code: 'INVALID_ATTACHMENT' });
+
+    // Signed GET URL: admin succeeds (even when suspended), collector cannot read tenant logo or other staff entry -> FORBIDDEN, tenant B gets NOT_FOUND
     const getA = await getSignedAttachmentUrl(tA.suspendedCtx, { db, client }, R2_ENV, { attachmentId: saved.data.id }, NOW);
     expect(getA.ok).toBe(true);
     if (getA.ok) {
@@ -305,6 +347,23 @@ describe('createUploadPresign(), saveAttachment() & getSignedAttachmentUrl()', (
       expect(u.pathname).toBe(`/arqamiq-uploads/${validKey}`);
       expect(Number(u.searchParams.get('X-Amz-Expires'))).toBeLessThanOrEqual(3600);
     }
+    expect(
+      await getSignedAttachmentUrl(tA.collectorCtx, { db, client }, R2_ENV, { attachmentId: saved.data.id }, NOW),
+    ).toEqual({ ok: false, code: 'FORBIDDEN' });
+
+    // Collector CAN read signed URL for their own entry's attachment
+    const collSaved = await saveAttachment(tA.collectorCtx, { db, client }, {
+      entityType: 'journal_entry',
+      entityId: postedA.data.entry.id,
+      r2Key: `${tA.tenantId}/2026/11/01JB123456789ABCDEFGHJKMNQ.webp`,
+      mime: 'image/webp',
+      sizeBytes: 18_000,
+    });
+    if (!collSaved.ok) throw new Error('collector save failed');
+    expect(
+      (await getSignedAttachmentUrl(tA.collectorCtx, { db, client }, R2_ENV, { attachmentId: collSaved.data.id }, NOW)).ok,
+    ).toBe(true);
+
     const getB = await getSignedAttachmentUrl(tB.adminCtx, { db, client }, R2_ENV, { attachmentId: saved.data.id }, NOW);
     expect(getB).toEqual({ ok: false, code: 'NOT_FOUND' });
   });

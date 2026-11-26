@@ -212,7 +212,9 @@ test('compresses a >1 MB phone photo in Chrome Web Worker to <100 KB WebP, PUTs 
 
   const signedUrl = new URL(put.url);
   expect(signedUrl.searchParams.get('X-Amz-Expires')).toBe('300');
+  expect(signedUrl.searchParams.get('X-Amz-SignedHeaders')).toBe('content-length;content-type;host');
   expect(signedUrl.pathname).toMatch(new RegExp(`^/arqamiq-e2e/${tenantId}/\\d{4}/\\d{2}/.+\\.webp$`));
+  await expect(page.getByTestId('upload-camera-input')).toHaveAttribute('capture', 'environment');
 
   // Preview <img> rendered from blob: URL with naturalWidth > 0
   const previewImg = page.locator('[data-testid="upload-preview-list"] img').first();

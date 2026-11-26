@@ -12,7 +12,7 @@ export interface BarInstitution {
   role: 'inst_admin' | 'cashier' | 'collector';
 }
 
-const item = 'flex min-h-12 w-full items-center gap-3 px-4 text-left text-base active:bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-slate-900';
+const item = 'flex min-h-12 w-full items-center gap-3 px-4 text-left text-base active:bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
 
 export function AppBar({ institutions, userName }: { institutions: BarInstitution[]; userName: string }) {
   const t = useTranslations();
@@ -50,7 +50,7 @@ export function AppBar({ institutions, userName }: { institutions: BarInstitutio
           aria-controls="shell-menu"
           aria-label={t('shell.menu')}
           onClick={() => setOpen((o) => !o)}
-          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg text-left font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg text-left font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         >
           <span data-testid="shell-title" className="truncate">{current ? current.label : t('common.appName')}</span>
           <ChevronDown aria-hidden className={`size-5 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -61,7 +61,7 @@ export function AppBar({ institutions, userName }: { institutions: BarInstitutio
           lang={other}
           hrefLang={other}
           data-testid="shell-language"
-          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-slate-700 active:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-slate-700 active:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         >
           <Globe aria-hidden className="size-4" />
           {t(`common.language.${other}`)}
@@ -79,7 +79,7 @@ export function AppBar({ institutions, userName }: { institutions: BarInstitutio
                       <span className="truncate font-medium">{i.label}</span>
                       <span className="text-sm text-slate-500">{t(`tenant.roles.${i.role}`)}</span>
                     </span>
-                    {i.slug === slug && <Check aria-hidden className="size-5 shrink-0" />}
+                    {i.slug === slug && <Check aria-hidden className="size-5 shrink-0 text-brand" />}
                   </Link>
                 </li>
               ))}

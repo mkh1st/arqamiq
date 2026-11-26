@@ -1,0 +1,154 @@
+'use client';
+
+import { BarChart3, Building2, Ellipsis, Home, ListOrdered, Paperclip, Plus, User } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import { useState } from 'react';
+import { Link, usePathname } from '@/i18n/navigation';
+import { cn } from '@/lib/utils';
+import { BottomSheet } from './bottom-sheet';
+
+const NAV_ITEMS = [
+  { key: 'home', path: '', Icon: Home },
+  { key: 'transactions', path: '/transactions', Icon: ListOrdered },
+  { key: 'entry', path: '/entry', Icon: Plus, primary: true },
+  { key: 'reports', path: '/reports', Icon: BarChart3 },
+] as const;
+
+export function BottomNav({ slug }: { slug: string }) {
+  const t = useTranslations();
+  const pathname = usePathname();
+  const [morePath, setMorePath] = useState<string | null>(null);
+  const moreOpen = morePath === pathname;
+
+  const base = `/t/${slug}`;
+  const isActive = (suffix: string) => (suffix === '' ? pathname === base : pathname === `${base}${suffix}` || pathname.startsWith(`${base}${suffix}/`));
+
+  const sheetLink =
+    'flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-base font-medium text-slate-800 hover:bg-slate-50 active:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
+
+  return (
+    <>
+      {/* Mobile thumb-zone bottom bar (< 1024 px) */}
+      <nav
+        aria-label={t('shell.workspaceNav')}
+        data-testid="bottom-nav"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur pb-[env(safe-area-inset-bottom)] lg:hidden"
+      >
+        <ul className="mx-auto grid max-w-md grid-cols-5 items-stretch">
+          {NAV_ITEMS.map(({ key, path, Icon, ...rest }) => {
+            const active = isActive(path);
+            const isPrimary = 'primary' in rest && rest.primary;
+            return (
+              <li key={key} className="flex">
+                <Link
+                  href={`${base}${path}`}
+                  aria-current={active ? 'page' : undefined}
+                  data-testid={`nav-${key}`}
+                  className={cn(
+                    'flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-medium transition-colors active:scale-[0.97] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+                    active ? 'font-semibold text-brand' : 'text-slate-600 hover:text-slate-900',
+                  )}
+                >
+                  {isPrimary ? (
+                    <span className="flex size-8 items-center justify-center rounded-full bg-brand text-white shadow-xs">
+                      <Icon aria-hidden="true" className="size-4" />
+                    </span>
+                  ) : (
+                    <Icon aria-hidden="true" className={cn('size-5', active && 'stroke-[2.4]')} />
+                  )}
+                  <span className="max-w-full truncate">{t(`shell.nav.${key}`)}</span>
+                </Link>
+              </li>
+            );
+          })}
+          <li className="flex">
+            <button
+              type="button"
+              aria-expanded={moreOpen}
+              aria-haspopup="dialog"
+              data-testid="nav-more"
+              onClick={() => setMorePath(moreOpen ? null : pathname)}
+              className={cn(
+                'flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-medium transition-colors active:scale-[0.97] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+                pathname.startsWith(`${base}/uploads`) || moreOpen ? 'font-semibold text-brand' : 'text-slate-600 hover:text-slate-900',
+              )}
+            >
+              <Ellipsis aria-hidden="true" className="size-5" />
+              <span className="max-w-full truncate">{t('shell.nav.more')}</span>
+            </button>
+          </li>
+        </ul>
+      </nav>
+
+      {/* Desktop progressive sidebar (>= 1024 px) */}
+      <aside
+        aria-label={t('shell.workspaceNav')}
+        data-testid="desktop-sidebar"
+        className="hidden lg:flex lg:w-60 lg:shrink-0 lg:flex-col lg:gap-1 lg:border-r lg:border-slate-200 lg:bg-slate-50/70 lg:p-4"
+      >
+        {NAV_ITEMS.map(({ key, path, Icon }) => {
+          const active = isActive(path);
+          return (
+            <Link
+              key={key}
+              href={`${base}${path}`}
+              aria-current={active ? 'page' : undefined}
+              data-testid={`side-${key}`}
+              className={cn(
+                'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+                active
+                  ? 'border border-brand/20 bg-brand-soft font-semibold text-brand'
+                  : 'text-slate-700 hover:bg-slate-100',
+              )}
+            >
+              <Icon aria-hidden="true" className="size-5 shrink-0" />
+              <span>{t(`shell.nav.${key}`)}</span>
+            </Link>
+          );
+        })}
+        <Link
+          href={`${base}/uploads`}
+          aria-current={isActive('/uploads') ? 'page' : undefined}
+          data-testid="side-uploads"
+          className={cn(
+            'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+            isActive('/uploads')
+              ? 'border border-brand/20 bg-brand-soft font-semibold text-brand'
+              : 'text-slate-700 hover:bg-slate-100',
+          )}
+        >
+          <Paperclip aria-hidden="true" className="size-5 shrink-0" />
+          <span>{t('shell.uploads')}</span>
+        </Link>
+      </aside>
+
+      <BottomSheet
+        open={moreOpen}
+        onClose={() => setMorePath(null)}
+        title={t('shell.moreTitle')}
+        closeLabel={t('shell.close')}
+      >
+        <ul className="flex flex-col gap-1 pb-2">
+          <li>
+            <Link href={`${base}/uploads`} onClick={() => setMorePath(null)} data-testid="more-uploads" className={sheetLink}>
+              <Paperclip aria-hidden="true" className="size-5 text-brand" />
+              <span>{t('shell.uploads')}</span>
+            </Link>
+          </li>
+          <li>
+            <Link href="/me" onClick={() => setMorePath(null)} data-testid="more-profile" className={sheetLink}>
+              <User aria-hidden="true" className="size-5 text-slate-600" />
+              <span>{t('shell.profile')}</span>
+            </Link>
+          </li>
+          <li>
+            <Link href="/institution/new" onClick={() => setMorePath(null)} data-testid="more-create" className={sheetLink}>
+              <Building2 aria-hidden="true" className="size-5 text-slate-600" />
+              <span>{t('me.createInstitution')}</span>
+            </Link>
+          </li>
+        </ul>
+      </BottomSheet>
+    </>
+  );
+}

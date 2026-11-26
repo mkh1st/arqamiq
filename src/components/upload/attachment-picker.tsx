@@ -1,6 +1,6 @@
 'use client';
 
-import { FileText, ImagePlus, Loader2, Trash2 } from 'lucide-react';
+import { Camera, FileText, ImagePlus, Loader2, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useId, useRef, useState } from 'react';
 import { CompressionError, prepareUploadFiles, type AllowedUploadMime } from '@/lib/compress';
@@ -25,10 +25,14 @@ interface AttachmentPickerProps {
   onUploaded?: (items: UploadedAttachment[]) => Promise<void> | void;
 }
 
+const KNOWN_UPLOAD_ERRORS = new Set(['FORBIDDEN', 'TENANT_SUSPENDED', 'READ_ONLY', 'INVALID_INPUT', 'SERVER_ERROR']);
+
 export function AttachmentPicker({ slug, disabled = false, maxFiles = 5, onUploaded }: AttachmentPickerProps) {
   const t = useTranslations('uploads');
   const inputId = useId();
+  const cameraId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
   const [stage, setStage] = useState<'idle' | 'compressing' | 'uploading'>('idle');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [items, setItems] = useState<PreviewItem[]>([]);
@@ -58,7 +62,7 @@ export function AttachmentPicker({ slug, disabled = false, maxFiles = 5, onUploa
     try {
       const prepared = await prepareUploadFiles(file);
       if (items.length + prepared.length > maxFiles) {
-        setErrorMsg(t('errors.PDF_TOO_MANY_PAGES'));
+        setErrorMsg(t('errors.TOO_MANY_FILES', { max: maxFiles }));
         return;
       }
 
@@ -76,7 +80,8 @@ export function AttachmentPicker({ slug, disabled = false, maxFiles = 5, onUploa
           | null;
 
         if (!presignRes.ok || !presignJson?.ok) {
-          setErrorMsg(t('errors.PRESIGN_FAILED'));
+          const code = presignJson && !presignJson.ok && KNOWN_UPLOAD_ERRORS.has(presignJson.code) ? presignJson.code : 'PRESIGN_FAILED';
+          setErrorMsg(t(`errors.${code}`));
           return;
         }
 
@@ -142,16 +147,39 @@ export function AttachmentPicker({ slug, disabled = false, maxFiles = 5, onUploa
         onChange={handleFileChange}
         className="sr-only"
       />
-      <button
-        type="button"
-        data-testid="upload-pick-btn"
+      <input
+        ref={cameraRef}
+        id={cameraId}
+        data-testid="upload-camera-input"
+        type="file"
+        accept="image/*"
+        capture="environment"
         disabled={disabled || busy}
-        onClick={() => inputRef.current?.click()}
-        className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-base font-medium text-slate-800 active:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-      >
-        {busy ? <Loader2 aria-hidden className="size-5 animate-spin" /> : <ImagePlus aria-hidden className="size-5" />}
-        <span>{stage === 'compressing' ? t('compressing') : stage === 'uploading' ? t('uploading') : t('pickLabel')}</span>
-      </button>
+        onChange={handleFileChange}
+        className="sr-only"
+      />
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <button
+          type="button"
+          data-testid="upload-pick-btn"
+          disabled={disabled || busy}
+          onClick={() => inputRef.current?.click()}
+          className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-base font-medium text-slate-800 active:scale-[0.98] active:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+        >
+          {busy ? <Loader2 aria-hidden className="size-5 animate-spin" /> : <ImagePlus aria-hidden className="size-5" />}
+          <span>{stage === 'compressing' ? t('compressing') : stage === 'uploading' ? t('uploading') : t('pickLabel')}</span>
+        </button>
+        <button
+          type="button"
+          data-testid="upload-camera-btn"
+          disabled={disabled || busy}
+          onClick={() => cameraRef.current?.click()}
+          className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 text-base font-medium text-slate-800 active:scale-[0.98] active:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+        >
+          <Camera aria-hidden className="size-5" />
+          <span>{t('takePhoto')}</span>
+        </button>
+      </div>
       <p className="text-sm text-slate-600">{t('cameraHint')}</p>
 
       <div aria-live="polite">

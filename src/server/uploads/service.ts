@@ -1,4 +1,4 @@
-import type { InferSelectModel } from 'drizzle-orm';
+import { eq, type InferSelectModel } from 'drizzle-orm';
 import { z } from 'zod';
 import { tables, type Ctx, type TenantDbDeps } from '@/db/repo';
 import { createTenantDb } from '@/db/repo';
@@ -7,7 +7,7 @@ import { audit } from '@/server/audit';
 import { assertWritable, requireRole } from '@/server/auth/rbac';
 import { LedgerError, mapLedgerError, type ActionResult } from '@/server/ledger/errors';
 import { isValidTenantR2Key } from '@/server/ledger/post';
-import { buildR2ObjectKey, MAX_GET_EXPIRES_SEC, MAX_PUT_EXPIRES_SEC, readR2Env, signR2Url } from './r2';
+import { buildR2ObjectKey, MAX_GET_EXPIRES_SEC, MAX_PUT_EXPIRES_SEC, MIME_EXT, readR2Env, signR2Url } from './r2';
 import { getAttachmentUrlSchema, presignRequestSchema, saveAttachmentSchema } from './schemas';
 
 export type AttachmentRow = InferSelectModel<typeof tables.attachments>;
@@ -53,6 +53,7 @@ export async function createUploadPresign(
       method: 'PUT',
       key: r2Key,
       contentType: parsed.data.mime,
+      contentLength: parsed.data.sizeBytes,
       expiresInSec: MAX_PUT_EXPIRES_SEC,
       now,
     });
@@ -98,7 +99,7 @@ export async function saveAttachment(
   try {
     assertWritable(ctx);
     requireRole(ctx, 'collector');
-    if (!isValidTenantR2Key(ctx.tenant.id, input.r2Key)) {
+    if (!isValidTenantR2Key(ctx.tenant.id, input.r2Key) || !input.r2Key.endsWith(`.${MIME_EXT[input.mime]}`)) {
       throw new LedgerError('INVALID_ATTACHMENT');
     }
 
@@ -110,6 +111,10 @@ export async function saveAttachment(
 
     const tdb = createTenantDb(ctx, deps);
     const row = await tdb.write(async (w) => {
+      const existingKey = await w.select(tables.attachments, eq(tables.attachments.r2Key, input.r2Key));
+      if (existingKey.length > 0) {
+        throw new LedgerError('INVALID_ATTACHMENT');
+      }
       if (input.entityType === 'tenant') {
         if (input.entityId !== ctx.tenant.id) throw new LedgerError('NOT_FOUND');
       } else if (input.entityType === 'journal_entry') {
@@ -192,6 +197,17 @@ export async function getSignedAttachmentUrl(
     const att = await tdb.require(tables.attachments, parsed.data.attachmentId);
     if (!isValidTenantR2Key(ctx.tenant.id, att.r2Key)) {
       throw new LedgerError('INVALID_ATTACHMENT');
+    }
+    if (ctx.role === 'collector') {
+      const ownUpload = att.uploadedBy === ctx.user.id || att.uploadedBy === ctx.actor.id;
+      if (att.entityType === 'journal_entry') {
+        const je = await tdb.require(tables.journalEntries, att.entityId);
+        if (!ownUpload && je.createdBy !== ctx.user.id) {
+          throw new LedgerError('FORBIDDEN');
+        }
+      } else if (att.entityType !== 'inventory_item' || !ownUpload) {
+        throw new LedgerError('FORBIDDEN');
+      }
     }
 
     const cfg = readR2Env(env);

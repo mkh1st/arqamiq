@@ -14,6 +14,8 @@ export interface SavedAttachmentItem {
   height: number | null;
 }
 
+const KNOWN_ERRORS = new Set(['FORBIDDEN', 'TENANT_SUSPENDED', 'READ_ONLY', 'INVALID_INPUT', 'SERVER_ERROR']);
+
 export function TenantUploadsPanel({
   slug,
   tenantId,
@@ -29,6 +31,9 @@ export function TenantUploadsPanel({
   const [saved, setSaved] = useState<SavedAttachmentItem[]>(initialAttachments);
   const [saveErr, setSaveErr] = useState<string | null>(null);
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
+  const [loadingId, setLoadingId] = useState<string | null>(null);
+
+  const mapErr = (code: string) => t(`errors.${KNOWN_ERRORS.has(code) ? code : 'UPLOAD_FAILED'}`);
 
   async function handleUploaded(items: UploadedAttachment[]) {
     setSaveErr(null);
@@ -40,7 +45,7 @@ export function TenantUploadsPanel({
         ...item,
       });
       if (!res.ok) {
-        setSaveErr(t('errors.UPLOAD_FAILED'));
+        setSaveErr(mapErr(res.code));
         return;
       }
       newlySaved.push({
@@ -56,12 +61,18 @@ export function TenantUploadsPanel({
   }
 
   async function handleView(attachmentId: string) {
+    if (loadingId) return;
     setSaveErr(null);
-    const res = await getAttachmentUrlAction(slug, { attachmentId });
-    if (res.ok) {
-      setSignedUrl(res.data.url);
-    } else {
-      setSaveErr(t('errors.UPLOAD_FAILED'));
+    setLoadingId(attachmentId);
+    try {
+      const res = await getAttachmentUrlAction(slug, { attachmentId });
+      if (res.ok) {
+        setSignedUrl(res.data.url);
+      } else {
+        setSaveErr(mapErr(res.code));
+      }
+    } finally {
+      setLoadingId(null);
     }
   }
 
@@ -102,10 +113,11 @@ export function TenantUploadsPanel({
                 </div>
                 <button
                   type="button"
+                  disabled={loadingId === a.id}
                   onClick={() => handleView(a.id)}
-                  className="inline-flex min-h-11 shrink-0 items-center rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-800 active:bg-slate-100"
+                  className="inline-flex min-h-11 shrink-0 items-center rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-800 active:bg-slate-100 disabled:opacity-50"
                 >
-                  {t('view')}
+                  {loadingId === a.id ? t('loadingUrl') : t('view')}
                 </button>
               </li>
             ))}

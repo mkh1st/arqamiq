@@ -3,14 +3,13 @@
   "stack": "Next.js 15 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
   "current_phase": "P4",
   "current_task": {
-    "id": "P4-S01",
-    "title": "Mobile app shell and shared UI primitives",
-    "details": "AppShell, BottomNav, StickyActionBar, BottomSheet, Money and state components, designed at 360px first.",
-    "next_action": "Design pass first (brand colour from concept-logo.jpg); BottomNav, StickyActionBar, BottomSheet, Money, skeleton/empty/error",
+    "id": "P4-S02",
+    "title": "3-step income/expense entry flow",
+    "details": "A repeat donation in ≤ 5 taps and ≤ 10 seconds; expenses with voucher photo above the threshold.",
+    "next_action": "FundPills, ModeToggle, income/expense segmented control; ChipGrid heads -> sub-types; decimal keypad amount; Confirm BottomSheet -> postEntry -> receipt",
     "files": [
-      "src/components/layout/*",
-      "src/components/fund/*",
-      "src/components/ui/money.tsx"
+      "src/app/[locale]/(app)/t/[slug]/entry/*",
+      "src/components/entry/*"
     ],
     "notes": []
   },
@@ -52,7 +51,8 @@
       "2026-11-24: P2-S02 done: request context + tenant-scoped repo + withWrite (D14) + busy-retry client; isolation proven (92 db tests, 60 browser tests x3 clean, 20/20 mutants caught). Commit local only. Next: P2-S03.",
       "2026-11-24: P3-S01 done: postEntry() 9-step posting engine, Zod schemas, 58-code error mapper + bn/en messages, postEntryAction, and ledgerWriter repo helpers; 113 targeted vitest + 104 ledger smoke + 6/6 mutants caught. Next: P3-S02.",
       "2026-11-26: P3-S01 improvement (actions.test.ts) + CR02 reversal_reason CHECK (0001 migration + smoke) + P3-S02 done: reverseEntry() + reverseEntryAction() + receipt voiding; 129 targeted vitest + 105 ledger smoke + 6/6 mutants caught. Next: P3-S03.",
-      "2026-11-26: P3-S03 done + Phase P3 closed (compress.ts dynamic-import, pdfjs-dist PDF->WebP, pure SigV4 R2 presigner + POST /api/upload/presign + saveAttachment/getSignedAttachmentUrl, CSP worker-src blob: + R2 connect-src, upload UI + /t/[slug]/uploads, 5/5 mutants caught). Full verify gate green: typecheck 0, lint 0, vitest 21 files/504 passed, i18n:check ok, test:ledger 105 passed, test:e2e 183 passed (360/375/1280px). Next: P4-S01."
+      "2026-11-26: P3-S03 done + Phase P3 closed (compress.ts dynamic-import, pdfjs-dist PDF->WebP, pure SigV4 R2 presigner + POST /api/upload/presign + saveAttachment/getSignedAttachmentUrl, CSP worker-src blob: + R2 connect-src, upload UI + /t/[slug]/uploads, 5/5 mutants caught). Full verify gate green: typecheck 0, lint 0, vitest 21 files/504 passed, i18n:check ok, test:ledger 105 passed, test:e2e 183 passed (360/375/1280px). Next: P4-S01.",
+      "2026-11-26: P3-S03 improvement review (SigV4 Content-Length binding, MIME-ext/duplicate-key validation, collector GET IDOR check, camera capture & TOO_MANY_FILES UX) + P4-S01 done (brand palette from concept-logo.jpg, AppShell, BottomNav + desktop sidebar, zero-inline-style BottomSheet, StickyActionBar, Money, FundPills/ModeToggle, Skeleton/Empty/Error, wired into /t/[slug]). Targeted verify: typecheck 0, lint 0, i18n ok, 10 vitest + 84 Chrome Playwright tests passed across 360/375/1280px. Next: P4-S02."
     ]
   },
   "agent_protocol": [
@@ -1343,16 +1343,17 @@
       "notes": [
         "2026-11-26 done (Antigravity): src/lib/compress.ts (dynamic import browser-image-compression & pdfjs-dist, PDF <=300 KB passthrough, PDF >300 KB <=3 pages rendered at 1.5x to WebP, rejects >3 pages / password-protected / HEIC), src/lib/csp.ts + src/proxy.ts (worker-src 'self' blob: and validated connectOrigins for R2), src/server/uploads/* (pure node:crypto AWS SigV4 presigner <=300s PUT / <=3600s GET, presign/save/signed-GET with tenant prefix check, entity ownership check, RBAC + assertWritable, atomic audit), src/app/api/upload/presign/route.ts, src/components/upload/* + /t/[slug]/uploads page, e2e/upload.spec.ts, playwright.config.ts (workers:4, E2E R2 env).",
         "Mutation check: 5/5 injected bugs caught by uploads.test.ts (skip isValidTenantR2Key, skip audit, skip assertWritable, skip currentUser 401, 403 oracle instead of 404 on !ctx).",
-        "NOT checked / pending: live Cloudflare R2 bucket CORS + PUT/GET over public network (P13-S02), independent review still required (review_state=pending)."
+        "NOT checked / pending: live Cloudflare R2 bucket CORS + PUT/GET over public network (P13-S02), independent review still required (review_state=pending).",
+        "2026-11-26 improvement review (Antigravity): bound Content-Length in AWS SigV4 PUT presigns (r2.ts + service.ts) so R2 rejects payloads exceeding declared sizeBytes; enforced MIME-extension match & duplicate r2Key rejection in saveAttachment; closed collector lateral IDOR in getSignedAttachmentUrl (restricted to own journal_entry / inventory_item); added dedicated TOO_MANY_FILES error, camera capture=\"environment\" input button, exact action error mapping, and View loading lock."
       ]
     },
     {
       "id": "P4-S01",
       "phase": "P4",
       "title": "Mobile app shell and shared UI primitives",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P1-S03"
       ],
@@ -1384,10 +1385,17 @@
         "CSP (AGENT_SKILLS 4b): no style={{}} on Server Components and no inline styles: shadcn/Radix popper positioning may need style-src-attr; test every overlay in real Chrome for violations"
       ],
       "review_focus": [],
-      "verify": [],
-      "completed_at": null,
+      "verify": [
+        "typecheck 0",
+        "lint 0",
+        "i18n:check ok",
+        "npx vitest run src/components/ui src/server/uploads (10 passed)",
+        "npx playwright test e2e/ui-shell.spec.ts e2e/shell.spec.ts e2e/tenant.spec.ts e2e/upload.spec.ts e2e/csp.spec.ts (84 passed at 360/375/1280px)"
+      ],
+      "completed_at": "2026-11-26",
       "notes": [
-        "2026-11-24 PART DONE: top app bar (title, switcher, language toggle, menu, sign out) as the shell. NOT built yet (no destinations exist): BottomNav, StickyActionBar, BottomSheet, Money, skeleton/empty/error components, brand colours."
+        "2026-11-24 PART DONE: top app bar (title, switcher, language toggle, menu, sign out) as the shell. NOT built yet (no destinations exist): BottomNav, StickyActionBar, BottomSheet, Money, skeleton/empty/error components, brand colours.",
+        "2026-11-26 done (Antigravity): extracted brand palette from concept-logo.jpg (--color-brand #134e35, --color-brand-hover #0f3f2b, --color-brand-soft #ecf4ee, --color-accent #c8a227, prefers-reduced-motion) in globals.css + button.tsx; built Money (sign+icon+colour+tabular-nums), SkeletonList/EmptyState/ErrorState, FundPills (radio keyboard nav + restricted lock badge) + ModeToggle, pure-Tailwind zero-inline-style BottomSheet (CSP safe, Escape/backdrop/focus restore), StickyActionBar, BottomNav (5-item thumb-zone bar + >=1024px desktop sidebar + More sheet), AppShell wired into (app)/layout.tsx + /t/[slug]/page.tsx."
       ]
     },
     {
@@ -1395,7 +1403,7 @@
       "phase": "P4",
       "title": "3-step income/expense entry flow",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P3-S01",
@@ -2811,6 +2819,6 @@
       ]
     }
   ],
-  "last_saved": "2026-11-26T12:43:54Z",
+  "last_saved": "2026-11-26T16:46:19Z",
   "last_full_progress_save": null
 }

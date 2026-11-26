@@ -81,7 +81,7 @@ test('a member sees their own tenant, role and ONLY their own funds', async ({ p
   await page.goto(`/bn/t/${mine}`);
   await expect(page.getByTestId('tenant-name')).toHaveText(`মসজিদ ${tag}`); // Bangla UI prefers name_bn
   await expect(page.getByTestId('tenant-role')).toHaveText('ক্যাশিয়ার');
-  await expect(page.getByTestId('fund-list').locator('li')).toHaveText([`Mine General ${tag}`, `Mine Miskin ${tag}`]);
+  await expect(page.getByTestId('fund-list').locator('li')).toHaveText([`Mine General ${tag}৳০.০০`, `Mine Miskin ${tag}৳০.০০`]);
   expect(await page.content(), "no other tenant's data anywhere in the page").not.toContain('NOT-MINE');
   await expect(page.getByTestId('tenant-suspended')).toHaveCount(0);
 

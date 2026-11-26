@@ -19,7 +19,7 @@ const HTTPS_ORIGIN = /^https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-
 export const MAX_PUT_EXPIRES_SEC = 300; // 5 min (CONTEXT §4.5)
 export const MAX_GET_EXPIRES_SEC = 3600; // 1 h (CONTEXT §4.5)
 
-const MIME_EXT: Record<AllowedUploadMime, string> = {
+export const MIME_EXT: Record<AllowedUploadMime, string> = {
   'image/webp': 'webp',
   'image/jpeg': 'jpg',
   'image/png': 'png',
@@ -72,13 +72,15 @@ export interface SignR2UrlOptions {
   method: 'PUT' | 'GET';
   key: string;
   contentType?: string;
+  /** When provided on PUT, binds Content-Length in SigV4 so R2 rejects payloads exceeding the signed size. */
+  contentLength?: number;
   expiresInSec: number;
   now?: Date;
 }
 
 /**
  * Generates an AWS Signature Version 4 presigned URL for Cloudflare R2 (region `auto`, service `s3`).
- * Enforces strict expiry bounds (PUT <= 5 min, GET <= 1 h) and binds `Content-Type` on PUT.
+ * Enforces strict expiry bounds (PUT <= 5 min, GET <= 1 h) and binds `Content-Type` (and `Content-Length` when provided) on PUT.
  */
 export function signR2Url(cfg: R2Config, opts: SignR2UrlOptions): string {
   const maxExp = opts.method === 'PUT' ? MAX_PUT_EXPIRES_SEC : MAX_GET_EXPIRES_SEC;
@@ -87,6 +89,11 @@ export function signR2Url(cfg: R2Config, opts: SignR2UrlOptions): string {
   }
   if (opts.method === 'PUT' && !opts.contentType) {
     throw new Error('contentType is required for PUT presign');
+  }
+  if (opts.method === 'PUT' && opts.contentLength !== undefined) {
+    if (!Number.isInteger(opts.contentLength) || opts.contentLength < 1) {
+      throw new RangeError('contentLength must be a positive integer');
+    }
   }
 
   const now = opts.now ?? new Date();
@@ -99,12 +106,16 @@ export function signR2Url(cfg: R2Config, opts: SignR2UrlOptions): string {
   const host = baseUrl.host;
   const canonicalUri = `/${encodeURIComponent(cfg.bucket)}/${encodeS3Path(opts.key)}`;
 
-  const signedHeaderList = opts.method === 'PUT' ? ['content-type', 'host'] : ['host'];
-  const signedHeaders = signedHeaderList.join(';');
-  const canonicalHeaders =
-    opts.method === 'PUT'
-      ? `content-type:${opts.contentType!.trim()}\nhost:${host}\n`
-      : `host:${host}\n`;
+  const headerPairs: [string, string][] = [['host', host]];
+  if (opts.method === 'PUT') {
+    headerPairs.push(['content-type', opts.contentType!.trim()]);
+    if (opts.contentLength !== undefined) {
+      headerPairs.push(['content-length', String(opts.contentLength)]);
+    }
+  }
+  headerPairs.sort(([a], [b]) => a.localeCompare(b));
+  const signedHeaders = headerPairs.map(([k]) => k).join(';');
+  const canonicalHeaders = headerPairs.map(([k, v]) => `${k}:${v}\n`).join('');
 
   const queryEntries: [string, string][] = [
     ['X-Amz-Algorithm', 'AWS4-HMAC-SHA256'],

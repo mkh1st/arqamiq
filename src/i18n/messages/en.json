@@ -144,7 +144,36 @@
   "shell": {
     "menu": "Menu",
     "institutions": "Your institutions",
-    "profile": "Profile"
+    "profile": "Profile",
+    "close": "Close",
+    "moreTitle": "More options",
+    "uploads": "Attachments & uploads",
+    "workspaceNav": "Institution navigation",
+    "nav": {
+      "home": "Home",
+      "entry": "Entry",
+      "transactions": "Transactions",
+      "reports": "Reports",
+      "more": "More"
+    }
+  },
+  "ui": {
+    "loading": "Loading...",
+    "retry": "Try again",
+    "restricted": "Restricted",
+    "fundLabel": "Select fund",
+    "modeLabel": "Select mode",
+    "modes": {
+      "money": "Cash ৳",
+      "goods": "Goods"
+    },
+    "moneyKind": {
+      "income": "Income",
+      "expense": "Expense",
+      "transfer": "Transfer",
+      "goods": "Goods",
+      "neutral": "Balance"
+    }
   },
   "errors": {
     "ledger": {
@@ -212,6 +241,7 @@
     "title": "Upload attachments",
     "intro": "Upload voucher photos, bank slips, or goods images. Images are compressed to WebP in your browser.",
     "pickLabel": "Choose photo or PDF",
+    "takePhoto": "Take photo",
     "cameraHint": "JPG, PNG, WebP, or PDF (large PDFs up to 3 pages)",
     "compressing": "Preparing file...",
     "uploading": "Uploading...",
@@ -220,16 +250,23 @@
     "remove": "Remove",
     "retry": "Try again",
     "view": "View",
+    "loadingUrl": "Loading link...",
     "readOnlyNotice": "New uploads are disabled in your current role or mode.",
     "errors": {
       "INVALID_TYPE": "Please select an image (JPG, PNG, WebP) or PDF file.",
       "HEIC_UNSUPPORTED": "Please provide the image as JPG or PNG",
       "PDF_PASSWORD_PROTECTED": "Password-protected PDFs cannot be uploaded.",
       "PDF_TOO_MANY_PAGES": "PDFs over 300 KB cannot exceed 3 pages. Please upload only the relevant page.",
+      "TOO_MANY_FILES": "You can attach at most {max} files.",
       "TOO_LARGE_AFTER_COMPRESSION": "File is still over 500 KB after compression. Please use a smaller image.",
       "DECODE_FAILED": "Could not read this file. Please try another file.",
       "UPLOAD_FAILED": "Upload failed. Check your connection and try again.",
-      "PRESIGN_FAILED": "Could not start the upload."
+      "PRESIGN_FAILED": "Could not start the upload.",
+      "FORBIDDEN": "You do not have permission for this action.",
+      "TENANT_SUSPENDED": "This institution is suspended; uploads are disabled.",
+      "READ_ONLY": "Uploads are disabled in read-only mode.",
+      "INVALID_INPUT": "Invalid file type or size (max 500 KB).",
+      "SERVER_ERROR": "Could not start the upload due to a server error."
     }
   }
 }
