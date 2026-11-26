@@ -332,5 +332,36 @@
       "anotherEntry": "আরেকটি এন্ট্রি",
       "backToHome": "প্রতিষ্ঠান হোমে ফিরুন"
     }
+  },
+  "receipt": {
+    "title": "রসিদ / RECEIPT",
+    "verifiedLabel": "যাচাইকৃত ডিজিটাল রসিদ",
+    "voidWatermark": "বাতিল / VOID",
+    "voidNotice": "এই রসিদটি হিসাব সংশোধনের মাধ্যমে বাতিল করা হয়েছে।",
+    "pdfTitle": "রসিদ / RECEIPT",
+    "labels": {
+      "receiptNo": "রসিদ নম্বর",
+      "date": "তারিখ",
+      "fund": "তহবিল",
+      "head": "খাত",
+      "method": "মাধ্যম",
+      "payer": "দাতা / প্রদানকারী",
+      "donorId": "দাতা আইডি",
+      "amount": "পরিমাণ",
+      "inWords": "কথায়",
+      "collector": "আদায়কারী",
+      "memo": "নোট",
+      "verifyScan": "যাচাই করতে QR স্ক্যান করুন"
+    },
+    "actions": {
+      "shareWhatsapp": "WhatsApp-এ শেয়ার",
+      "downloadPdf": "PDF ডাউনলোড",
+      "downloadingPdf": "PDF তৈরি হচ্ছে...",
+      "print": "প্রিন্ট (80mm)",
+      "viewFull": "পূর্ণ রসিদ দেখুন",
+      "backToWorkspace": "প্রতিষ্ঠানে ফিরুন"
+    },
+    "pdfError": "PDF তৈরি করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।",
+    "whatsappGreeting": "{institution} — রসিদ {receiptNo} ({amount})। যাচাই লিংক: {url}"
   }
 }

@@ -41,7 +41,7 @@ export function AppBar({ institutions, userName }: { institutions: BarInstitutio
   }, [open]);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
+    <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white">
       <div ref={root} className="relative mx-auto flex h-14 max-w-3xl items-center gap-2 px-4">
         <button
           type="button"

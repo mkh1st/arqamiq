@@ -30,3 +30,26 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* 80mm thermal receipt print styles (CONTEXT §9) */
+@media print {
+  @page {
+    size: 80mm auto;
+    margin: 4mm;
+  }
+  body {
+    min-height: auto;
+    background: #fff !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-receipt {
+    width: 72mm !important;
+    max-width: none !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+}

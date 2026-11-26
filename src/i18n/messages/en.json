@@ -332,5 +332,36 @@
       "anotherEntry": "Another entry",
       "backToHome": "Back to institution"
     }
+  },
+  "receipt": {
+    "title": "Receipt",
+    "verifiedLabel": "Verified digital receipt",
+    "voidWatermark": "বাতিল / VOID",
+    "voidNotice": "This receipt has been voided due to an entry reversal.",
+    "pdfTitle": "Receipt",
+    "labels": {
+      "receiptNo": "Receipt no.",
+      "date": "Date",
+      "fund": "Fund",
+      "head": "Head",
+      "method": "Payment method",
+      "payer": "Donor / Payer",
+      "donorId": "Donor ID",
+      "amount": "Amount",
+      "inWords": "In words",
+      "collector": "Collector",
+      "memo": "Note",
+      "verifyScan": "Scan QR to verify"
+    },
+    "actions": {
+      "shareWhatsapp": "Share on WhatsApp",
+      "downloadPdf": "Download PDF",
+      "downloadingPdf": "Preparing PDF...",
+      "print": "Print (80mm)",
+      "viewFull": "View full receipt",
+      "backToWorkspace": "Back to institution"
+    },
+    "pdfError": "Could not create PDF. Please try again.",
+    "whatsappGreeting": "{institution} — Receipt {receiptNo} ({amount}). Verify: {url}"
   }
 }

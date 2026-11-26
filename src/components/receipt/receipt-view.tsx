@@ -1,0 +1,153 @@
+import { AlertTriangle, ShieldCheck } from 'lucide-react';
+import { getTranslations } from 'next-intl/server';
+import { Money } from '@/components/ui/money';
+import { amountInWords } from '@/lib/bn-words';
+import { displayName } from '@/lib/display-name';
+import { buildQrSvgPath } from '@/lib/qr';
+import type { PublicReceiptDto } from '@/server/ledger/receipts';
+import { ReceiptActions } from './receipt-actions';
+
+export interface ReceiptViewProps {
+  receipt: PublicReceiptDto;
+  locale: 'bn' | 'en';
+  shareUrl: string;
+  /** Shown only on authenticated staff views, never on `/receipt/[token]`. */
+  staffMemo?: string | null;
+}
+
+/**
+ * Shared 80mm-print-friendly & mobile-first receipt presentation.
+ * Used identically on `/[locale]/receipt/[token]` (public verification) and `/t/[slug]/receipts/[id]` (staff).
+ */
+export async function ReceiptView({ receipt, locale, shareUrl, staffMemo }: ReceiptViewProps) {
+  const t = await getTranslations('receipt');
+  const tUi = await getTranslations('ui');
+
+  const inst = displayName({ name: receipt.institutionName, nameBn: receipt.institutionNameBn }, locale);
+  const fund = displayName({ name: receipt.fundName, nameBn: receipt.fundNameBn }, locale);
+  const head = displayName({ name: receipt.headName, nameBn: receipt.headNameBn }, locale);
+  const subtype = receipt.subtypeName ? displayName({ name: receipt.subtypeName, nameBn: receipt.subtypeNameBn }, locale) : null;
+  const words = amountInWords(receipt.amount, locale);
+  const donorDisplay = receipt.donorName ?? receipt.payerName;
+  const qr = buildQrSvgPath(shareUrl);
+
+  return (
+    <div className="flex flex-col gap-5">
+      {receipt.isVoided && (
+        <div
+          role="status"
+          data-testid="receipt-void-notice"
+          className="no-print flex items-start gap-2.5 rounded-xl border border-rose-300 bg-rose-50 p-3.5 text-sm font-medium text-rose-900"
+        >
+          <AlertTriangle aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-expense" />
+          <span>{t('voidNotice')}</span>
+        </div>
+      )}
+
+      <article
+        data-testid="receipt-card"
+        className="print-receipt relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+      >
+        {receipt.isVoided && (
+          <div
+            data-testid="receipt-void-watermark"
+            className="pointer-events-none mb-3 flex items-center justify-center rounded-lg border-2 border-dashed border-rose-400 bg-rose-50/80 py-2 text-center text-lg font-bold tracking-wide text-rose-700 -rotate-2"
+          >
+            {t('voidWatermark')}
+          </div>
+        )}
+
+        <header className="flex flex-col items-center gap-1 border-b border-dashed border-slate-200 pb-4 text-center">
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand">
+            <ShieldCheck aria-hidden="true" className="size-3.5" />
+            <span>{t('verifiedLabel')}</span>
+          </div>
+          <h1 data-testid="receipt-institution" className="mt-1 text-xl font-bold text-slate-900">
+            {inst}
+          </h1>
+          <p className="text-sm text-slate-600">{receipt.institutionAddress}</p>
+          <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-500">{t('title')}</p>
+        </header>
+
+        <div className="my-4 flex flex-col items-center gap-1 rounded-xl bg-slate-50/80 px-4 py-3 text-center">
+          <Money
+            value={receipt.amount}
+            locale={locale}
+            kind="income"
+            kindLabel={tUi('moneyKind.income')}
+            showSign={false}
+            className="text-2xl text-brand"
+          />
+          <p data-testid="receipt-words" className="text-sm text-slate-700">
+            {t('labels.inWords')}: {words}
+          </p>
+        </div>
+
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-2.5 text-sm">
+          <dt className="text-slate-500">{t('labels.receiptNo')}</dt>
+          <dd data-testid="receipt-no" className="text-right font-semibold tabular-nums text-slate-900">
+            {receipt.receiptNo}
+          </dd>
+
+          <dt className="text-slate-500">{t('labels.date')}</dt>
+          <dd className="text-right font-medium tabular-nums text-slate-900">{receipt.entryDate}</dd>
+
+          <dt className="text-slate-500">{t('labels.fund')}</dt>
+          <dd className="text-right font-medium text-slate-900">{fund}</dd>
+
+          <dt className="text-slate-500">{t('labels.head')}</dt>
+          <dd className="text-right font-medium text-slate-900">
+            {head}
+            {subtype ? ` · ${subtype}` : ''}
+          </dd>
+
+          {receipt.paymentMethodLabel && (
+            <>
+              <dt className="text-slate-500">{t('labels.method')}</dt>
+              <dd className="text-right font-medium text-slate-900">{receipt.paymentMethodLabel}</dd>
+            </>
+          )}
+
+          {donorDisplay && (
+            <>
+              <dt className="text-slate-500">{t('labels.payer')}</dt>
+              <dd className="text-right font-medium text-slate-900">{donorDisplay}</dd>
+            </>
+          )}
+
+          {receipt.donorCode && (
+            <>
+              <dt className="text-slate-500">{t('labels.donorId')}</dt>
+              <dd className="text-right font-medium tabular-nums text-slate-900">{receipt.donorCode}</dd>
+            </>
+          )}
+
+          <dt className="text-slate-500">{t('labels.collector')}</dt>
+          <dd className="text-right font-medium text-slate-900">{receipt.collectorName || '—'}</dd>
+
+          {staffMemo && (
+            <>
+              <dt className="text-slate-500">{t('labels.memo')}</dt>
+              <dd className="text-right font-medium text-slate-900">{staffMemo}</dd>
+            </>
+          )}
+        </dl>
+
+        <footer className="mt-5 flex items-center gap-4 border-t border-dashed border-slate-200 pt-4">
+          <svg
+            role="img"
+            aria-label={t('labels.verifyScan')}
+            data-testid="receipt-qr"
+            viewBox={`0 0 ${qr.size} ${qr.size}`}
+            className="size-20 shrink-0 rounded border border-slate-200 bg-white p-1 text-slate-900"
+          >
+            <path d={qr.path} fill="currentColor" />
+          </svg>
+          <p className="text-xs leading-relaxed text-slate-600">{t('labels.verifyScan')}</p>
+        </footer>
+      </article>
+
+      <ReceiptActions receipt={receipt} locale={locale} shareUrl={shareUrl} />
+    </div>
+  );
+}

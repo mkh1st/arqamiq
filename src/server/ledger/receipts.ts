@@ -1,0 +1,177 @@
+import { and, eq } from 'drizzle-orm';
+import { createTenantDb, tables, type Ctx, type Db, type TenantDbDeps } from '@/db/repo';
+import * as schema from '@/db/schema';
+import { can } from '@/server/auth/rbac';
+import { LedgerError } from './errors';
+
+const SHARE_TOKEN_RE = /^[A-Za-z0-9_-]{16,128}$/;
+
+/**
+ * Minimal, read-only public DTO for `/[locale]/receipt/[token]`.
+ * Deliberately excludes internal ULIDs (`id`, `tenantId`, `entryId`, `donorId`, `voidedByEntryId`),
+ * donor mobile/address, staff `memo`, and collector contact details.
+ */
+export interface PublicReceiptDto {
+  shareToken: string;
+  receiptNo: string;
+  entryDate: string;
+  issuedAtIso: string;
+  type: 'income' | 'goods_receipt' | 'reversal' | string;
+  amount: number;
+  isInKind: boolean;
+  isVoided: boolean;
+  institutionName: string;
+  institutionNameBn: string | null;
+  institutionAddress: string;
+  fundName: string;
+  fundNameBn: string | null;
+  headName: string;
+  headNameBn: string | null;
+  subtypeName: string | null;
+  subtypeNameBn: string | null;
+  paymentMethodLabel: string | null;
+  payerName: string | null;
+  donorName: string | null;
+  donorCode: string | null;
+  collectorName: string;
+}
+
+/** Authenticated staff DTO adds internal receipt/entry IDs and staff memo for `/t/[slug]/receipts/[id]`. */
+export interface TenantReceiptDto extends PublicReceiptDto {
+  receiptId: string;
+  entryId: string;
+  memo: string | null;
+  canReverse: boolean;
+}
+
+async function hydrateReceiptRow(
+  db: Db,
+  receipt: typeof schema.receipts.$inferSelect,
+): Promise<{ dto: PublicReceiptDto; entryId: string; createdBy: string; postedAt: Date | null; memo: string | null } | null> {
+  const [entry] = await db
+    .select()
+    .from(schema.journalEntries)
+    .where(and(eq(schema.journalEntries.id, receipt.entryId), eq(schema.journalEntries.tenantId, receipt.tenantId)))
+    .limit(1);
+  if (!entry) return null;
+
+  const [[tenant], fundRows, headRows, subtypeRows, pmRows, donorRows, [collector]] = await Promise.all([
+    db
+      .select({ name: schema.tenants.name, nameBn: schema.tenants.nameBn, address: schema.tenants.address })
+      .from(schema.tenants)
+      .where(eq(schema.tenants.id, receipt.tenantId))
+      .limit(1),
+    entry.fundId
+      ? db
+          .select({ name: schema.funds.name, nameBn: schema.funds.nameBn })
+          .from(schema.funds)
+          .where(and(eq(schema.funds.id, entry.fundId), eq(schema.funds.tenantId, receipt.tenantId)))
+          .limit(1)
+      : Promise.resolve([]),
+    entry.headId
+      ? db
+          .select({ name: schema.heads.name, nameBn: schema.heads.nameBn })
+          .from(schema.heads)
+          .where(and(eq(schema.heads.id, entry.headId), eq(schema.heads.tenantId, receipt.tenantId)))
+          .limit(1)
+      : Promise.resolve([]),
+    entry.subtypeId
+      ? db
+          .select({ name: schema.headSubtypes.name, nameBn: schema.headSubtypes.nameBn })
+          .from(schema.headSubtypes)
+          .where(and(eq(schema.headSubtypes.id, entry.subtypeId), eq(schema.headSubtypes.tenantId, receipt.tenantId)))
+          .limit(1)
+      : Promise.resolve([]),
+    entry.paymentMethodId
+      ? db
+          .select({ label: schema.paymentMethods.label })
+          .from(schema.paymentMethods)
+          .where(and(eq(schema.paymentMethods.id, entry.paymentMethodId), eq(schema.paymentMethods.tenantId, receipt.tenantId)))
+          .limit(1)
+      : Promise.resolve([]),
+    receipt.donorId
+      ? db
+          .select({ name: schema.donors.name, donorCode: schema.donors.donorCode })
+          .from(schema.donors)
+          .where(and(eq(schema.donors.id, receipt.donorId), eq(schema.donors.tenantId, receipt.tenantId)))
+          .limit(1)
+      : Promise.resolve([]),
+    db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, entry.createdBy)).limit(1),
+  ]);
+
+  if (!tenant) return null;
+  const fund = fundRows[0];
+  const head = headRows[0];
+  const subtype = subtypeRows[0];
+  const pm = pmRows[0];
+  const donor = donorRows[0];
+
+  const dto: PublicReceiptDto = {
+    shareToken: receipt.shareToken,
+    receiptNo: receipt.receiptNo,
+    entryDate: entry.entryDate,
+    issuedAtIso: receipt.issuedAt.toISOString(),
+    type: entry.type,
+    amount: entry.amount,
+    isInKind: entry.isInKind,
+    isVoided: receipt.voidedByEntryId !== null,
+    institutionName: tenant.name,
+    institutionNameBn: tenant.nameBn,
+    institutionAddress: tenant.address,
+    fundName: fund?.name ?? '',
+    fundNameBn: fund?.nameBn ?? null,
+    headName: head?.name ?? '',
+    headNameBn: head?.nameBn ?? null,
+    subtypeName: subtype?.name ?? null,
+    subtypeNameBn: subtype?.nameBn ?? null,
+    paymentMethodLabel: pm?.label ?? null,
+    payerName: entry.payerName,
+    donorName: donor?.name ?? null,
+    donorCode: donor?.donorCode ?? null,
+    collectorName: collector?.name ?? '',
+  };
+
+  return { dto, entryId: entry.id, createdBy: entry.createdBy, postedAt: entry.postedAt, memo: entry.memo };
+}
+
+/** Public verification lookup by unguessable `share_token`. Returns `null` for malformed or unknown tokens. */
+export async function getPublicReceiptByToken(db: Db, shareToken: string): Promise<PublicReceiptDto | null> {
+  if (!SHARE_TOKEN_RE.test(shareToken)) return null;
+  const [receipt] = await db
+    .select()
+    .from(schema.receipts)
+    .where(eq(schema.receipts.shareToken, shareToken))
+    .limit(1);
+  if (!receipt) return null;
+  const res = await hydrateReceiptRow(db, receipt);
+  return res?.dto ?? null;
+}
+
+/**
+ * Authenticated tenant lookup for `/t/[slug]/receipts/[id]`.
+ * Enforces tenant isolation (`tenantDb`) AND `receipt.share` RBAC (collector sees only own receipts).
+ */
+export async function getTenantReceiptById(
+  ctx: Ctx,
+  deps: TenantDbDeps,
+  receiptId: string,
+  now: Date = new Date(),
+): Promise<TenantReceiptDto | null> {
+  const tdb = createTenantDb(ctx, deps);
+  const receipt = await tdb.get(tables.receipts, receiptId);
+  if (!receipt) return null;
+  const res = await hydrateReceiptRow(deps.db, receipt);
+  if (!res) return null;
+
+  if (!can(ctx, 'receipt.share', { createdBy: res.createdBy }, now)) {
+    throw new LedgerError('FORBIDDEN');
+  }
+
+  return {
+    ...res.dto,
+    receiptId: receipt.id,
+    entryId: res.entryId,
+    memo: res.memo,
+    canReverse: !res.dto.isVoided && can(ctx, 'entry.reverse', { createdBy: res.createdBy, postedAt: res.postedAt ?? undefined }, now),
+  };
+}

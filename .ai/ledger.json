@@ -3,15 +3,12 @@
   "stack": "Next.js 15 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
   "current_phase": "P4",
   "current_task": {
-    "id": "P4-S03",
-    "title": "Receipts: screen, public share page, WhatsApp, PDF, thermal print",
-    "details": "Every income/goods receipt can be shared, downloaded and printed, and verified by QR.",
-    "next_action": "Receipt view with amount in Bangla words; /receipt/[shareToken] public page; wa.me share link; pdfmake lazy-loaded (<60 KB PDF); 80mm thermal CSS; VOID watermark",
+    "id": "P4-S04",
+    "title": "Transactions list with filters and reverse action",
+    "details": "Staff can find any entry, open its receipt and reverse it with a reason when allowed.",
+    "next_action": "Transactions list query (collector own-only filter + pagination); mobile cards + desktop table; fund/head/date/type filters; infinite scroll/'আরো দেখুন'; reverse BottomSheet -> reverseEntryAction",
     "files": [
-      "src/components/receipt/*",
-      "src/app/[locale]/(public)/receipt/[token]/*",
-      "src/lib/pdf/*",
-      "public/fonts/*"
+      "src/app/[locale]/(app)/t/[slug]/transactions/*"
     ],
     "notes": []
   },
@@ -55,7 +52,8 @@
       "2026-11-26: P3-S01 improvement (actions.test.ts) + CR02 reversal_reason CHECK (0001 migration + smoke) + P3-S02 done: reverseEntry() + reverseEntryAction() + receipt voiding; 129 targeted vitest + 105 ledger smoke + 6/6 mutants caught. Next: P3-S03.",
       "2026-11-26: P3-S03 done + Phase P3 closed (compress.ts dynamic-import, pdfjs-dist PDF->WebP, pure SigV4 R2 presigner + POST /api/upload/presign + saveAttachment/getSignedAttachmentUrl, CSP worker-src blob: + R2 connect-src, upload UI + /t/[slug]/uploads, 5/5 mutants caught). Full verify gate green: typecheck 0, lint 0, vitest 21 files/504 passed, i18n:check ok, test:ledger 105 passed, test:e2e 183 passed (360/375/1280px). Next: P4-S01.",
       "2026-11-26: P3-S03 improvement review (SigV4 Content-Length binding, MIME-ext/duplicate-key validation, collector GET IDOR check, camera capture & TOO_MANY_FILES UX) + P4-S01 done (brand palette from concept-logo.jpg, AppShell, BottomNav + desktop sidebar, zero-inline-style BottomSheet, StickyActionBar, Money, FundPills/ModeToggle, Skeleton/Empty/Error, wired into /t/[slug]). Targeted verify: typecheck 0, lint 0, i18n ok, 10 vitest + 84 Chrome Playwright tests passed across 360/375/1280px. Next: P4-S02.",
-      "2026-11-27: P4-S02 done (3-step entry flow at /t/[slug]/entry, recent-first collector-scoped loader + TenantReader.tenantMeta(), ChipGrid, client-safe error-codes.ts, exact poisha parsing, Confirm BottomSheet + idempotent postEntryAction + Receipt view preserving fund/head on Another entry). Targeted checks: typecheck 0, lint 0, i18n ok, vitest 5 files/98 passed, e2e/entry.spec.ts 9/9 passed across 360/375/1280px. Next: P4-S03."
+      "2026-11-27: P4-S02 done (3-step entry flow at /t/[slug]/entry, recent-first collector-scoped loader + TenantReader.tenantMeta(), ChipGrid, client-safe error-codes.ts, exact poisha parsing, Confirm BottomSheet + idempotent postEntryAction + Receipt view preserving fund/head on Another entry). Targeted checks: typecheck 0, lint 0, i18n ok, vitest 5 files/98 passed, e2e/entry.spec.ts 9/9 passed across 360/375/1280px. Next: P4-S03.",
+      "2026-11-27: P4-S03 done (getPublicReceiptByToken zero-ID/PII DTO, getTenantReceiptById RBAC, pure SVG QR path, lazy pdfmake + NotoSansBengali-Regular.ttf <60 KB PDF, 80mm print CSS, public /receipt/[token] & staff /t/[slug]/receipts/[id], wa.me share, VOID watermark). Verified: typecheck 0, lint 0, i18n ok, vitest 8 files/127 passed, e2e/receipt.spec.ts 3/3 passed (360/375/1280px). Next: P4-S04."
     ]
   },
   "agent_protocol": [
@@ -1464,9 +1462,9 @@
       "id": "P4-S03",
       "phase": "P4",
       "title": "Receipts: screen, public share page, WhatsApp, PDF, thermal print",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P4-S02"
       ],
@@ -1505,16 +1503,26 @@
       "review_focus": [
         "PII on the public page"
       ],
-      "verify": [],
-      "completed_at": null,
-      "notes": []
+      "verify": [
+        "typecheck 0",
+        "lint 0",
+        "i18n:check ok",
+        "npx vitest run src/server/ledger src/db/repo src/components/ui (8 files / 127 passed)",
+        "npx playwright test e2e/receipt.spec.ts (3 passed across 360/375/1280px)"
+      ],
+      "completed_at": "2026-11-27",
+      "review_state": "pending",
+      "notes": [
+        "2026-11-27 done (Antigravity): src/server/ledger/receipts.ts (getPublicReceiptByToken minimal zero-ID/zero-PII DTO; getTenantReceiptById enforcing tenantDb + receipt.share RBAC), src/lib/qr.ts (CSP-clean pure SVG QR), src/lib/pdf/receipt-pdf.ts (lazy-loaded pdfmake 0.3.15 + NotoSansBengali-Regular.ttf subsetting <60 KB PDF), public/fonts/NotoSansBengali-Regular.ttf, src/components/receipt/{receipt-view,receipt-actions}.tsx, src/app/[locale]/(public)/receipt/[token]/page.tsx (noindex, no loading.tsx so invalid token flushes real HTTP 404), src/app/[locale]/(app)/t/[slug]/receipts/[id]/page.tsx, 80mm thermal @media print in globals.css, wired into EntryReceiptCard, e2e/receipt.spec.ts.",
+        "NOT checked / pending: full npm run verify deferred to Phase P4 close (after P4-S04); independent review pending (review_state=pending)."
+      ]
     },
     {
       "id": "P4-S04",
       "phase": "P4",
       "title": "Transactions list with filters and reverse action",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P3-S02",
@@ -2830,6 +2838,6 @@
       ]
     }
   ],
-  "last_saved": "2026-11-26T23:16:59Z",
+  "last_saved": "2026-11-26T23:35:23Z",
   "last_full_progress_save": null
 }

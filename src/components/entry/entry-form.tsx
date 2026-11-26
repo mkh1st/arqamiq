@@ -180,6 +180,7 @@ export function EntryForm({ options }: { options: EntryFormOptions }) {
         type: kind,
         amount: res.data.entry.amount,
         entryId: res.data.entry.id,
+        receiptId: res.data.receipt?.id ?? null,
         receiptNo: res.data.receipt?.receiptNo ?? null,
         entryDate: res.data.entry.entryDate,
         fundLabel: displayName({ name: selectedFund.name, nameBn: selectedFund.nameBn }, options.locale),

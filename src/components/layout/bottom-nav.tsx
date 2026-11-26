@@ -32,7 +32,7 @@ export function BottomNav({ slug }: { slug: string }) {
       <nav
         aria-label={t('shell.workspaceNav')}
         data-testid="bottom-nav"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         <ul className="mx-auto grid max-w-md grid-cols-5 items-stretch">
           {NAV_ITEMS.map(({ key, path, Icon, ...rest }) => {
@@ -84,7 +84,7 @@ export function BottomNav({ slug }: { slug: string }) {
       <aside
         aria-label={t('shell.workspaceNav')}
         data-testid="desktop-sidebar"
-        className="hidden lg:flex lg:w-60 lg:shrink-0 lg:flex-col lg:gap-1 lg:border-r lg:border-slate-200 lg:bg-slate-50/70 lg:p-4"
+        className="no-print hidden lg:flex lg:w-60 lg:shrink-0 lg:flex-col lg:gap-1 lg:border-r lg:border-slate-200 lg:bg-slate-50/70 lg:p-4"
       >
         {NAV_ITEMS.map(({ key, path, Icon }) => {
           const active = isActive(path);

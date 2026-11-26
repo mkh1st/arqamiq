@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCircle2, PlusCircle } from 'lucide-react';
+import { CheckCircle2, FileText, PlusCircle } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Money } from '@/components/ui/money';
@@ -13,6 +13,7 @@ export interface EntryReceiptSummary {
   type: 'income' | 'expense';
   amount: number;
   entryId: string;
+  receiptId: string | null;
   receiptNo: string | null;
   entryDate: string;
   fundLabel: string;
@@ -31,6 +32,7 @@ export function EntryReceiptCard({
   onAnother: () => void;
 }) {
   const t = useTranslations('entry');
+  const tRcpt = useTranslations('receipt');
   const tUi = useTranslations('ui');
   const words = amountInWords(summary.amount, summary.locale);
 
@@ -89,6 +91,14 @@ export function EntryReceiptCard({
       </dl>
 
       <div className="flex flex-col gap-2.5 pt-1">
+        {summary.receiptId && (
+          <Button asChild variant="secondary" size="lg" className="w-full">
+            <Link href={`/t/${summary.slug}/receipts/${summary.receiptId}`} data-testid="entry-view-receipt-link">
+              <FileText aria-hidden="true" className="size-4" />
+              <span>{tRcpt('actions.viewFull')}</span>
+            </Link>
+          </Button>
+        )}
         <Button type="button" size="lg" data-testid="entry-another-btn" onClick={onAnother} className="w-full">
           <PlusCircle aria-hidden="true" className="size-5" />
           <span>{t('receipt.anotherEntry')}</span>
