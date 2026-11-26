@@ -36,6 +36,9 @@ describe('buildCsp (production)', () => {
   it('allows images from self, data: and blob: (receipt previews, compression output)', () => {
     expect(d['img-src']).toEqual(["'self'", 'data:', 'blob:']);
   });
+  it('allows workers from self and blob: for browser-image-compression and pdfjs', () => {
+    expect(d['worker-src']).toEqual(["'self'", 'blob:']);
+  });
   it('upgrades insecure requests in production only', () => {
     expect('upgrade-insecure-requests' in d).toBe(true);
     expect('upgrade-insecure-requests' in directives(buildCsp({ nonce: 'n', dev: true }))).toBe(false);
@@ -66,6 +69,14 @@ describe('extra sources (R2 images etc.)', () => {
   it('rejects anything that is not a plain https origin (no wildcards, paths, http, semicolons)', () => {
     for (const bad of ['*', 'http://x.com', 'https://x.com/path', 'https://*.x.com', "https://x.com; script-src *", 'x.com', '']) {
       expect(() => buildCsp({ nonce: 'n', dev: false, imgOrigins: [bad] }), bad).toThrow(/origin/i);
+    }
+  });
+  it('appends validated https origins to connect-src only and rejects bad connect origins', () => {
+    const d = directives(buildCsp({ nonce: 'n', dev: false, connectOrigins: ['https://acc.r2.cloudflarestorage.com'] }));
+    expect(d['connect-src']).toEqual(["'self'", 'https://acc.r2.cloudflarestorage.com']);
+    expect(d['script-src']).not.toContain('https://acc.r2.cloudflarestorage.com');
+    for (const bad of ['*', 'http://r2.local', 'https://r2.com/bucket', 'https://*.r2.cloudflarestorage.com']) {
+      expect(() => buildCsp({ nonce: 'n', dev: false, connectOrigins: [bad] }), bad).toThrow(/origin/i);
     }
   });
   it('rejects a nonce that could break out of the header', () => {

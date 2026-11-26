@@ -1,23 +1,23 @@
 {
   "project": "ArqamiQ — Intelligent Ledger for Modern Institutions",
   "stack": "Next.js 15 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
-  "current_phase": "P3",
+  "current_phase": "P4",
   "current_task": {
-    "id": "P3-S03",
-    "title": "Uploads: browser compression, presign, R2, attachments",
-    "details": "Voucher photos, slips and logos are compressed client-side and stored in R2 under the tenant prefix.",
-    "next_action": "src/lib/compress.ts (dynamic import of browser-image-compression, strip EXIF)",
+    "id": "P4-S01",
+    "title": "Mobile app shell and shared UI primitives",
+    "details": "AppShell, BottomNav, StickyActionBar, BottomSheet, Money and state components, designed at 360px first.",
+    "next_action": "Design pass first (brand colour from concept-logo.jpg); BottomNav, StickyActionBar, BottomSheet, Money, skeleton/empty/error",
     "files": [
-      "src/lib/compress.ts",
-      "src/app/api/upload/presign/route.ts",
-      "src/server/uploads/*"
+      "src/components/layout/*",
+      "src/components/fund/*",
+      "src/components/ui/money.tsx"
     ],
     "notes": []
   },
   "meta": {
     "schema_version": "2.0",
     "created": "2026-11-24",
-    "updated": "2026-11-24",
+    "updated": "2026-11-26",
     "bootstrapped_by": "Claude Code (Opus 5.5) following .ai/protocols/bootstrap.md",
     "phase_sources": [
       ".ai/CONTEXT.md",
@@ -51,7 +51,8 @@
       "2026-11-24: user rules recorded: step gate = targeted tests + browser proof; phase gate = npm run verify; commit per step; push only on request (Vercel build limits). P2-S01 committed locally after a full green verify (209 unit/integration, 104 ledger, 102 browser).",
       "2026-11-24: P2-S02 done: request context + tenant-scoped repo + withWrite (D14) + busy-retry client; isolation proven (92 db tests, 60 browser tests x3 clean, 20/20 mutants caught). Commit local only. Next: P2-S03.",
       "2026-11-24: P3-S01 done: postEntry() 9-step posting engine, Zod schemas, 58-code error mapper + bn/en messages, postEntryAction, and ledgerWriter repo helpers; 113 targeted vitest + 104 ledger smoke + 6/6 mutants caught. Next: P3-S02.",
-      "2026-11-26: P3-S01 improvement (actions.test.ts) + CR02 reversal_reason CHECK (0001 migration + smoke) + P3-S02 done: reverseEntry() + reverseEntryAction() + receipt voiding; 129 targeted vitest + 105 ledger smoke + 6/6 mutants caught. Next: P3-S03."
+      "2026-11-26: P3-S01 improvement (actions.test.ts) + CR02 reversal_reason CHECK (0001 migration + smoke) + P3-S02 done: reverseEntry() + reverseEntryAction() + receipt voiding; 129 targeted vitest + 105 ledger smoke + 6/6 mutants caught. Next: P3-S03.",
+      "2026-11-26: P3-S03 done + Phase P3 closed (compress.ts dynamic-import, pdfjs-dist PDF->WebP, pure SigV4 R2 presigner + POST /api/upload/presign + saveAttachment/getSignedAttachmentUrl, CSP worker-src blob: + R2 connect-src, upload UI + /t/[slug]/uploads, 5/5 mutants caught). Full verify gate green: typecheck 0, lint 0, vitest 21 files/504 passed, i18n:check ok, test:ledger 105 passed, test:e2e 183 passed (360/375/1280px). Next: P4-S01."
     ]
   },
   "agent_protocol": [
@@ -284,6 +285,14 @@
       "detail": "See P5-S02 note: invite existing accounts (accept/decline), temporary password + forced change for new ones, no claimable password-less accounts. Needs the user decision on temporary passwords vs another way to verify a phone (WhatsApp OTP later, CR05).",
       "raised_by_step": "P4-S05",
       "decision": "2026-11-24 user chose: temporary password. Admin creates the account for a mobile with no account, sees the temporary password once and tells the person; the person must change it at first login. Existing accounts get an invitation to accept or decline."
+    },
+    {
+      "id": "CR07",
+      "date": "2026-11-26",
+      "status": "accepted",
+      "title": "Full income-expense app: loans both ways, bank deposit/withdraw, profit-loss, institution-type presets",
+      "detail": "User request 2026-11-26: funds can borrow or lend (debt records per party, part repayments), cash<->bank/mobile moves inside a fund, profit-loss report, and the app must suit shops, small businesses, committees, clubs, schools and madrasas by choosing an institution type first.",
+      "decision": "2026-11-26 user chose: loans both ways (payable + receivable); no interest field (principal only, any extra is a normal head); institution-type presets at signup (madrasah, mosque, school, orphanage/trust, shop/business, club, committee, personal) that seed funds, heads and modules, admin can toggle modules later; cash<->bank moves with optional slip photo. Steps P0-S06, P2-S05, P5-S05, P8-S02, P8-S03, P9-S05."
     }
   ],
   "open_questions_ref": "No open-questions file yet. Ask the human; record each answer as a new decisions[] entry.",
@@ -591,6 +600,54 @@
         "Evidence before fix: REPLACE over an audit row, a ledger account without lines and a posted 0-line memo entry all succeeded; the replaced posted transfer left balance drift and trial balance -110000.",
         "Receipts, pledge allocations and impersonation sessions rely on their existing BEFORE DELETE triggers firing under recursive_triggers (same mechanism); only audit, accounts, entries and transfers have explicit REPLACE tests.",
         "2026-11-24 CR03 implemented here at the user's decision (D13): fund_restriction_frozen now blocks any change of is_restricted once a journal line touches the fund (pending-transfer check kept as second guard). Tests first: 5 new cases failed, then test:ledger 104 passed / 0 failed. Cases: blocked both directions with entries, same-value re-save ok, empty fund flips freely, flip+first-entry in one tx blocked, reversed entry keeps fund frozen."
+      ]
+    },
+    {
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "refs": [
+        "CR07"
+      ],
+      "security": [],
+      "pitfalls": [
+        "Loan money received is NOT income and repayment is NOT expense: never post them to income/expense heads",
+        "Do not weaken existing triggers"
+      ],
+      "review_focus": [
+        "Sign conventions and balance guards",
+        "Tenant isolation of parties"
+      ],
+      "verify": [],
+      "completed_at": null,
+      "notes": [],
+      "id": "P0-S06",
+      "phase": "P0",
+      "title": "Ledger accounts for loans and intra-fund cash/bank moves",
+      "depends_on": [
+        "P0-S05"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "goal": "The DB can hold debts owed by a fund (liability_loan) and money owed to it (asset_receivable) per party, and a fund can move money between its own cash, bank and mobile accounts.",
+      "actions": [
+        "Add account types liability_loan (normal credit) and asset_receivable (normal debit), one per (fund, party)",
+        "Add parties table (person/bank/org, tenant-scoped, name + mobile) and loans table (direction borrow|lend, party, fund, principal, opened_on, due_on, status, note)",
+        "Entry types loan_receive, loan_repay, loan_give, loan_collect, cash_move; recipes in LEDGER_RULES §5.9/§5.10",
+        "Triggers: liability_loan and asset_receivable never below 0 (cannot repay or collect more than outstanding); cash_move lines stay in one fund",
+        "Update LEDGER_RULES invariants and the ledger smoke test"
+      ],
+      "files": [
+        "src/db/schema.ts",
+        "src/db/triggers.sql",
+        ".ai/LEDGER_RULES.md",
+        "drizzle/*",
+        "scripts/ledger-smoke*"
+      ],
+      "acceptance": [
+        "Over-repayment and over-collection fail in the DB",
+        "Fund balance report: liquid - payable + receivable is correct",
+        "Smoke test covers all five recipes and reversals"
       ]
     },
     {
@@ -1076,6 +1133,48 @@
       "review_state": "pending"
     },
     {
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "refs": [
+        "CR07"
+      ],
+      "security": [],
+      "pitfalls": [
+        "Presets only seed data; never change accounting rules per type"
+      ],
+      "review_focus": [
+        "Seed runs in the signup transaction with audit rows"
+      ],
+      "verify": [],
+      "completed_at": null,
+      "notes": [],
+      "id": "P2-S05",
+      "phase": "P2",
+      "title": "Institution type presets at signup",
+      "depends_on": [
+        "P2-S04"
+      ],
+      "risk": "sensitive",
+      "review": "recommended",
+      "goal": "Signup asks for the type (madrasah, mosque, school, orphanage/trust, shop/business, club, committee, personal) and seeds matching funds, heads and enabled modules.",
+      "actions": [
+        "institutions.type + settings.modules (donors, pledges, goods, loans, transfers, online_pay)",
+        "Preset table in code: per type default funds (shop: one Business fund, no Miskin/Fatiha), income/expense heads, modules",
+        "Existing tenants default to madrasah preset",
+        "bn + en labels"
+      ],
+      "files": [
+        "src/server/tenant/presets.ts",
+        "src/db/schema.ts",
+        "src/app/[locale]/(auth)/signup/*"
+      ],
+      "acceptance": [
+        "Each type seeds the expected funds/heads",
+        "Menu hides disabled modules"
+      ]
+    },
+    {
       "id": "P3-S01",
       "phase": "P3",
       "title": "postEntry(): the only writer of journal entries",
@@ -1191,9 +1290,9 @@
       "id": "P3-S03",
       "phase": "P3",
       "title": "Uploads: browser compression, presign, R2, attachments",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P2-S03"
       ],
@@ -1231,16 +1330,28 @@
       "review_focus": [
         "Tenant prefix enforcement on save and on GET signing"
       ],
-      "verify": [],
-      "completed_at": null,
-      "notes": []
+      "verify": [
+        "typecheck 0",
+        "lint 0",
+        "vitest 21 files / 504 passed (compress 8, uploads 6, csp 14)",
+        "i18n:check ok",
+        "test:ledger 105 passed, 0 failed",
+        "playwright test:e2e 183 passed (incl. upload.spec.ts 12/12, csp.spec.ts 18/18 at 360/375/1280px)"
+      ],
+      "completed_at": "2026-11-26",
+      "review_state": "pending",
+      "notes": [
+        "2026-11-26 done (Antigravity): src/lib/compress.ts (dynamic import browser-image-compression & pdfjs-dist, PDF <=300 KB passthrough, PDF >300 KB <=3 pages rendered at 1.5x to WebP, rejects >3 pages / password-protected / HEIC), src/lib/csp.ts + src/proxy.ts (worker-src 'self' blob: and validated connectOrigins for R2), src/server/uploads/* (pure node:crypto AWS SigV4 presigner <=300s PUT / <=3600s GET, presign/save/signed-GET with tenant prefix check, entity ownership check, RBAC + assertWritable, atomic audit), src/app/api/upload/presign/route.ts, src/components/upload/* + /t/[slug]/uploads page, e2e/upload.spec.ts, playwright.config.ts (workers:4, E2E R2 env).",
+        "Mutation check: 5/5 injected bugs caught by uploads.test.ts (skip isValidTenantR2Key, skip audit, skip assertWritable, skip currentUser 401, 403 oracle instead of 404 on !ctx).",
+        "NOT checked / pending: live Cloudflare R2 bucket CORS + PUT/GET over public network (P13-S02), independent review still required (review_state=pending)."
+      ]
     },
     {
       "id": "P4-S01",
       "phase": "P4",
       "title": "Mobile app shell and shared UI primitives",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P1-S03"
@@ -1712,6 +1823,40 @@
       ]
     },
     {
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "refs": [
+        "CR07"
+      ],
+      "security": [],
+      "pitfalls": [],
+      "review_focus": [],
+      "verify": [],
+      "completed_at": null,
+      "notes": [],
+      "id": "P5-S05",
+      "phase": "P5",
+      "title": "Module toggles and parties management",
+      "depends_on": [
+        "P2-S05",
+        "P5-S01"
+      ],
+      "risk": "routine",
+      "review": "none",
+      "goal": "Admin can turn modules on or off after signup and manage loan parties.",
+      "actions": [
+        "Settings screen for modules (audited)",
+        "Parties list/add/edit (no hard delete)"
+      ],
+      "files": [
+        "src/app/[locale]/(app)/t/[slug]/settings/*"
+      ],
+      "acceptance": [
+        "Turning a module off hides its menu but keeps its data and reports"
+      ]
+    },
+    {
       "id": "P6-S01",
       "phase": "P6",
       "title": "Donors, quick-add and Donor ID + PIN",
@@ -1985,6 +2130,94 @@
       "notes": []
     },
     {
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "refs": [
+        "CR07"
+      ],
+      "security": [],
+      "pitfalls": [
+        "Giving a loan must pass the I6 liquid guard"
+      ],
+      "review_focus": [
+        "Idempotency of repay",
+        "Overpayment race"
+      ],
+      "verify": [],
+      "completed_at": null,
+      "notes": [],
+      "id": "P8-S02",
+      "phase": "P8",
+      "title": "Loans: borrow, lend, part repayments, outstanding per party",
+      "depends_on": [
+        "P0-S06",
+        "P3-S01",
+        "P5-S05"
+      ],
+      "risk": "critical",
+      "review": "required",
+      "goal": "A fund records debt taken or given, repays or collects in parts, and sees the outstanding balance and history per party and per loan.",
+      "actions": [
+        "loan service on postEntry(): receive/repay/give/collect",
+        "Screens: loans list (owed by us / owed to us), loan detail with repayment timeline, quick repay",
+        "Due-date list on the dashboard",
+        "Receipt for loan received/collected"
+      ],
+      "files": [
+        "src/server/ledger/loan.ts",
+        "src/app/[locale]/(app)/t/[slug]/loans/*",
+        "e2e/loans.spec.ts"
+      ],
+      "acceptance": [
+        "Repay more than outstanding is refused with a friendly bn/en message",
+        "Reversal restores outstanding",
+        "Loans never appear in income/expense totals"
+      ]
+    },
+    {
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "refs": [
+        "CR07"
+      ],
+      "security": [],
+      "pitfalls": [
+        "Recording a deposit as income or a withdrawal as expense double-counts money"
+      ],
+      "review_focus": [
+        "Same-fund check enforced in DB, not just app"
+      ],
+      "verify": [],
+      "completed_at": null,
+      "notes": [],
+      "id": "P8-S03",
+      "phase": "P8",
+      "title": "Bank deposit and withdraw inside a fund",
+      "depends_on": [
+        "P0-S06",
+        "P3-S03"
+      ],
+      "risk": "sensitive",
+      "review": "recommended",
+      "goal": "Move money between a fund's cash box and its bank/bKash accounts with an optional slip photo.",
+      "actions": [
+        "cash_move service (2 lines, same fund)",
+        "Deposit / Withdraw quick actions",
+        "Optional slip attachment"
+      ],
+      "files": [
+        "src/server/ledger/cashMove.ts",
+        "src/app/[locale]/(app)/t/[slug]/bank/*",
+        "e2e/bank-move.spec.ts"
+      ],
+      "acceptance": [
+        "Fund total unchanged after a move",
+        "Cannot withdraw more than bank balance"
+      ]
+    },
+    {
       "id": "P9-S01",
       "phase": "P9",
       "title": "Dashboard: fund balances, month income vs expense, alerts",
@@ -2148,6 +2381,47 @@
       "verify": [],
       "completed_at": null,
       "notes": []
+    },
+    {
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "refs": [
+        "CR07"
+      ],
+      "security": [],
+      "pitfalls": [
+        "Counting loan received as income inflates profit"
+      ],
+      "review_focus": [
+        "Reversed entries excluded correctly"
+      ],
+      "verify": [],
+      "completed_at": null,
+      "notes": [],
+      "id": "P9-S05",
+      "phase": "P9",
+      "title": "Profit-loss and balance summary reports",
+      "depends_on": [
+        "P9-S02",
+        "P8-S02"
+      ],
+      "risk": "sensitive",
+      "review": "recommended",
+      "goal": "Income vs expense = surplus/deficit (profit/loss for shops) per period and fund, plus a position summary: cash, bank, receivables, payables, net worth.",
+      "actions": [
+        "P&L query from income/expense accounts only",
+        "Position query including loans",
+        "Excel/PDF via P9-S03"
+      ],
+      "files": [
+        "src/server/reports/pnl.ts",
+        "src/app/[locale]/(app)/t/[slug]/reports/*"
+      ],
+      "acceptance": [
+        "Loans and cash moves do not change P&L",
+        "Totals match the trial balance"
+      ]
     },
     {
       "id": "P10-S01",
@@ -2537,6 +2811,6 @@
       ]
     }
   ],
-  "last_saved": "2026-11-26T12:01:38Z",
+  "last_saved": "2026-11-26T12:43:54Z",
   "last_full_progress_save": null
 }

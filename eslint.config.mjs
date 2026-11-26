@@ -53,8 +53,8 @@ const config = [
   { files: ['src/db/**', 'src/server/ledger/**', 'src/server/auth/**', 'src/server/tenants/**'], rules: { 'no-restricted-imports': 'off', 'no-restricted-syntax': ['error', ...replaceSelectors, ...txBan] } },
   // The two wrapper files are the only places allowed to open a transaction; tests may spy on one.
   { files: ['src/db/pragmas.ts', 'src/db/write.ts'], rules: { 'no-restricted-syntax': ['error', ...replaceSelectors] } },
-  // Tests attack on purpose (INSERT OR REPLACE) and spy on transactions. The guard rules are tested separately on virtual files.
-  { files: ['src/**/*.test.ts'], rules: { 'no-restricted-syntax': 'off' } },
+  // Tests spin up throw-away SQLite files (migrateDb/seed), attack with INSERT OR REPLACE and spy on transactions. Guard rules are tested separately on non-*.test.ts virtual files.
+  { files: ['src/**/*.test.ts'], rules: { 'no-restricted-syntax': 'off', 'no-restricted-imports': 'off' } },
 ];
 
 export default config;

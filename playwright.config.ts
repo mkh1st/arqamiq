@@ -6,10 +6,11 @@ const PORT = 3101;
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
-  // Password hashing (scrypt) is deliberately slow and six workers share one CPU, so a journey with several sign-ups/logins
-  // can take longer than the 30 s default. No retries: a real flake must stay visible.
-  timeout: 60_000,
-  expect: { timeout: 10_000 },
+  // Password hashing (scrypt), Web Worker image compression, and one local SQLite file contend under 6+ workers on
+  // one CPU; capping workers to 4 keeps contention bounded without retries (no retries: a real flake must stay visible).
+  workers: 4,
+  timeout: 90_000,
+  expect: { timeout: 15_000 },
   forbidOnly: !!process.env.CI,
   reporter: [['list']],
   use: { baseURL: `http://localhost:${PORT}`, channel: 'chrome', trace: 'retain-on-failure' },
@@ -28,6 +29,10 @@ export default defineConfig({
       TURSO_DATABASE_URL: 'file:./e2e-auth.db',
       BETTER_AUTH_SECRET: 'e2e-only-secret-e2e-only-secret-0123456789',
       BETTER_AUTH_URL: `http://localhost:${PORT}`,
+      R2_ACCOUNT_ID: 'e2e-only-account',
+      R2_ACCESS_KEY_ID: 'e2e-only-access-key',
+      R2_SECRET_ACCESS_KEY: 'e2e-only-secret-key-0123456789',
+      R2_BUCKET: 'arqamiq-e2e',
     },
   },
 });

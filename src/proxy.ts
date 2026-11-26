@@ -7,11 +7,16 @@ const intl = createMiddleware(routing);
 const dev = process.env.NODE_ENV === 'development';
 const reportOnly = process.env.CSP_REPORT_ONLY === '1';
 const imgOrigins = (process.env.CSP_IMG_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+const r2Account = process.env.R2_ACCOUNT_ID?.trim();
+const connectOrigins = [
+  ...(r2Account && /^[a-z0-9-]+$/i.test(r2Account) ? [`https://${r2Account}.r2.cloudflarestorage.com`] : []),
+  ...(process.env.CSP_CONNECT_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+];
 
 // Next 16 renamed middleware.ts to proxy.ts. Order: locale routing (next-intl), with a fresh CSP nonce per request.
 export default function proxy(request: NextRequest) {
   const nonce = newNonce();
-  const csp = buildCsp({ nonce, dev, imgOrigins });
+  const csp = buildCsp({ nonce, dev, imgOrigins, connectOrigins });
   const header = cspHeaderName(reportOnly);
   // Next reads the nonce from the REQUEST header while rendering and stamps it on its own inline scripts.
   request.headers.set(header, csp);

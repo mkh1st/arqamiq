@@ -18,11 +18,14 @@ export interface CspOptions {
   dev: boolean;
   /** Extra image hosts, e.g. the R2 public URL (CSP_IMG_ORIGINS). */
   imgOrigins?: string[];
+  /** Extra fetch/XHR origins, e.g. the R2 S3 presigned PUT host. */
+  connectOrigins?: string[];
 }
 
-export function buildCsp({ nonce, dev, imgOrigins = [] }: CspOptions): string {
+export function buildCsp({ nonce, dev, imgOrigins = [], connectOrigins = [] }: CspOptions): string {
   if (!NONCE.test(nonce)) throw new Error('invalid CSP nonce');
   for (const o of imgOrigins) if (!ORIGIN.test(o)) throw new Error(`invalid CSP image origin: ${JSON.stringify(o)} (need a plain https origin)`);
+  for (const o of connectOrigins) if (!ORIGIN.test(o)) throw new Error(`invalid CSP connect origin: ${JSON.stringify(o)} (need a plain https origin)`);
 
   const d: string[] = [
     `default-src 'self'`,
@@ -30,7 +33,8 @@ export function buildCsp({ nonce, dev, imgOrigins = [] }: CspOptions): string {
     `style-src 'self' 'nonce-${nonce}'${dev ? " 'unsafe-inline'" : ''}`,
     `img-src ${["'self'", 'data:', 'blob:', ...imgOrigins].join(' ')}`,
     `font-src 'self'`,
-    `connect-src 'self'`,
+    `worker-src 'self' blob:`,
+    `connect-src ${["'self'", ...connectOrigins].join(' ')}`,
     `object-src 'none'`,
     `base-uri 'self'`,
     `form-action 'self'`,

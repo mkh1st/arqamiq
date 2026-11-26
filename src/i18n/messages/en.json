@@ -207,5 +207,29 @@
       "ALREADY_REVERSED": "This entry has already been reversed.",
       "SERVER_ERROR": "Could not save the entry. Please try again in a moment."
     }
+  },
+  "uploads": {
+    "title": "Upload attachments",
+    "intro": "Upload voucher photos, bank slips, or goods images. Images are compressed to WebP in your browser.",
+    "pickLabel": "Choose photo or PDF",
+    "cameraHint": "JPG, PNG, WebP, or PDF (large PDFs up to 3 pages)",
+    "compressing": "Preparing file...",
+    "uploading": "Uploading...",
+    "empty": "No attachments uploaded yet.",
+    "savedList": "Saved attachments",
+    "remove": "Remove",
+    "retry": "Try again",
+    "view": "View",
+    "readOnlyNotice": "New uploads are disabled in your current role or mode.",
+    "errors": {
+      "INVALID_TYPE": "Please select an image (JPG, PNG, WebP) or PDF file.",
+      "HEIC_UNSUPPORTED": "Please provide the image as JPG or PNG",
+      "PDF_PASSWORD_PROTECTED": "Password-protected PDFs cannot be uploaded.",
+      "PDF_TOO_MANY_PAGES": "PDFs over 300 KB cannot exceed 3 pages. Please upload only the relevant page.",
+      "TOO_LARGE_AFTER_COMPRESSION": "File is still over 500 KB after compression. Please use a smaller image.",
+      "DECODE_FAILED": "Could not read this file. Please try another file.",
+      "UPLOAD_FAILED": "Upload failed. Check your connection and try again.",
+      "PRESIGN_FAILED": "Could not start the upload."
+    }
   }
 }

@@ -1,0 +1,217 @@
+import type { InferSelectModel } from 'drizzle-orm';
+import { z } from 'zod';
+import { tables, type Ctx, type TenantDbDeps } from '@/db/repo';
+import { createTenantDb } from '@/db/repo';
+import { ulid } from '@/lib/ulid';
+import { audit } from '@/server/audit';
+import { assertWritable, requireRole } from '@/server/auth/rbac';
+import { LedgerError, mapLedgerError, type ActionResult } from '@/server/ledger/errors';
+import { isValidTenantR2Key } from '@/server/ledger/post';
+import { buildR2ObjectKey, MAX_GET_EXPIRES_SEC, MAX_PUT_EXPIRES_SEC, readR2Env, signR2Url } from './r2';
+import { getAttachmentUrlSchema, presignRequestSchema, saveAttachmentSchema } from './schemas';
+
+export type AttachmentRow = InferSelectModel<typeof tables.attachments>;
+
+export interface PresignResultData {
+  url: string;
+  r2Key: string;
+  method: 'PUT';
+  headers: { 'Content-Type': string };
+  expiresInSec: number;
+}
+
+export interface SignedGetData {
+  url: string;
+  expiresInSec: number;
+}
+
+export interface UploadOpts {
+  now?: Date;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+}
+
+/** Issues a 5-minute presigned R2 PUT URL scoped to `${ctx.tenant.id}/...`. */
+export async function createUploadPresign(
+  ctx: Ctx,
+  env: Record<string, string | undefined>,
+  rawInput: unknown,
+  now: Date = new Date(),
+): Promise<ActionResult<PresignResultData>> {
+  const parsed = presignRequestSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    const fieldErrors = { ...z.flattenError(parsed.error).fieldErrors } as Record<string, string[]>;
+    return { ok: false, code: 'INVALID_INPUT', fieldErrors };
+  }
+
+  try {
+    assertWritable(ctx);
+    requireRole(ctx, 'collector');
+    const cfg = readR2Env(env);
+    const r2Key = buildR2ObjectKey(ctx.tenant.id, parsed.data.mime, now);
+    const url = signR2Url(cfg, {
+      method: 'PUT',
+      key: r2Key,
+      contentType: parsed.data.mime,
+      expiresInSec: MAX_PUT_EXPIRES_SEC,
+      now,
+    });
+    return {
+      ok: true,
+      data: {
+        url,
+        r2Key,
+        method: 'PUT',
+        headers: { 'Content-Type': parsed.data.mime },
+        expiresInSec: MAX_PUT_EXPIRES_SEC,
+      },
+    };
+  } catch (err) {
+    const mapped = mapLedgerError(err);
+    if (mapped.code === 'SERVER_ERROR') {
+      console.error({
+        action: 'upload.presign',
+        tenantId: ctx.tenant.id,
+        userId: ctx.user.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    return mapped;
+  }
+}
+
+/** Saves an attachment row after verifying tenant key prefix, referenced entity ownership, role, and audit. */
+export async function saveAttachment(
+  ctx: Ctx,
+  deps: TenantDbDeps,
+  rawInput: unknown,
+  opts: UploadOpts = {},
+): Promise<ActionResult<AttachmentRow>> {
+  const parsed = saveAttachmentSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    const fieldErrors = { ...z.flattenError(parsed.error).fieldErrors } as Record<string, string[]>;
+    return { ok: false, code: 'INVALID_INPUT', fieldErrors };
+  }
+  const input = parsed.data;
+  const now = opts.now ?? new Date();
+
+  try {
+    assertWritable(ctx);
+    requireRole(ctx, 'collector');
+    if (!isValidTenantR2Key(ctx.tenant.id, input.r2Key)) {
+      throw new LedgerError('INVALID_ATTACHMENT');
+    }
+
+    if (input.entityType === 'tenant' || input.entityType === 'interfund_transfer') {
+      requireRole(ctx, 'inst_admin');
+    } else if (input.entityType === 'feedback') {
+      requireRole(ctx, 'cashier');
+    }
+
+    const tdb = createTenantDb(ctx, deps);
+    const row = await tdb.write(async (w) => {
+      if (input.entityType === 'tenant') {
+        if (input.entityId !== ctx.tenant.id) throw new LedgerError('NOT_FOUND');
+      } else if (input.entityType === 'journal_entry') {
+        const je = await w.require(tables.journalEntries, input.entityId);
+        if (ctx.role === 'collector' && je.createdBy !== ctx.user.id) {
+          throw new LedgerError('FORBIDDEN');
+        }
+      } else if (input.entityType === 'inventory_item') {
+        await w.require(tables.inventoryItems, input.entityId);
+      } else if (input.entityType === 'interfund_transfer') {
+        await w.require(tables.interfundTransfers, input.entityId);
+      } else if (input.entityType === 'feedback') {
+        await w.require(tables.feedback, input.entityId);
+      }
+
+      const inserted = await w.insert(tables.attachments, {
+        id: ulid(),
+        entityType: input.entityType,
+        entityId: input.entityId,
+        r2Key: input.r2Key,
+        mime: input.mime,
+        sizeBytes: input.sizeBytes,
+        width: input.width,
+        height: input.height,
+        uploadedBy: ctx.actor.id,
+        createdAt: now,
+      });
+
+      await audit(w, ctx, {
+        action: 'attachment.create',
+        entityType: 'attachment',
+        entityId: inserted.id,
+        before: null,
+        after: {
+          targetType: input.entityType,
+          targetId: input.entityId,
+          r2Key: inserted.r2Key,
+          mime: inserted.mime,
+          sizeBytes: inserted.sizeBytes,
+        },
+        ipAddress: opts.ipAddress ?? null,
+        userAgent: opts.userAgent ?? null,
+      });
+
+      return inserted;
+    });
+
+    return { ok: true, data: row };
+  } catch (err) {
+    const mapped = mapLedgerError(err);
+    if (mapped.code === 'SERVER_ERROR') {
+      console.error({
+        action: 'attachment.save',
+        tenantId: ctx.tenant.id,
+        userId: ctx.user.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    return mapped;
+  }
+}
+
+/** Signs a 1-hour GET URL for an attachment belonging to `ctx.tenant.id`. */
+export async function getSignedAttachmentUrl(
+  ctx: Ctx,
+  deps: TenantDbDeps,
+  env: Record<string, string | undefined>,
+  rawInput: unknown,
+  now: Date = new Date(),
+): Promise<ActionResult<SignedGetData>> {
+  const parsed = getAttachmentUrlSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    const fieldErrors = { ...z.flattenError(parsed.error).fieldErrors } as Record<string, string[]>;
+    return { ok: false, code: 'INVALID_INPUT', fieldErrors };
+  }
+
+  try {
+    requireRole(ctx, 'collector');
+    const tdb = createTenantDb(ctx, deps);
+    const att = await tdb.require(tables.attachments, parsed.data.attachmentId);
+    if (!isValidTenantR2Key(ctx.tenant.id, att.r2Key)) {
+      throw new LedgerError('INVALID_ATTACHMENT');
+    }
+
+    const cfg = readR2Env(env);
+    const url = signR2Url(cfg, {
+      method: 'GET',
+      key: att.r2Key,
+      expiresInSec: MAX_GET_EXPIRES_SEC,
+      now,
+    });
+    return { ok: true, data: { url, expiresInSec: MAX_GET_EXPIRES_SEC } };
+  } catch (err) {
+    const mapped = mapLedgerError(err);
+    if (mapped.code === 'SERVER_ERROR') {
+      console.error({
+        action: 'attachment.signGet',
+        tenantId: ctx.tenant.id,
+        userId: ctx.user.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    return mapped;
+  }
+}
