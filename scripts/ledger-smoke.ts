@@ -150,6 +150,9 @@ await expectOk('deposit into overdrawn account still allowed', entry({ amount: 5
 
 await expectErr('I10 reversal amount mismatch', 'LEDGER:BAD_REVERSAL', entry({ type: 'reversal', amount: 1, reverses: 'je_inc' }, [
   ['a_gf_don', 'GF', 'h_don', 1, 0], ['a_gf_cash', 'GF', null, 0, 1]]));
+await expectErr('CR02 reversal reason of Unicode whitespace only', 'CHECK constraint failed', [
+  `INSERT INTO journal_entries (id,tenant_id,type,status,entry_date,fiscal_year,amount,reverses_entry_id,reversal_reason,idempotency_key,created_by,actor_user_id,created_at)
+   VALUES ('je_ws_rev','t1','reversal','draft','2026-11-20',2026,100000,'je_inc','\u00A0\u200B\n\t','k_ws_rev','u_cash','u_cash',${now})`]);
 await expectOk('I10 full reversal of MF donation', [
   ...entry({ id: 'je_mf', amount: 30000 }, [['a_mf_cash', 'MF', null, 30000, 0], ['a_mf_don', 'MF', 'h_don', 0, 30000]]),
   ...entry({ type: 'reversal', amount: 30000, reverses: 'je_mf' }, [

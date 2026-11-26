@@ -425,7 +425,7 @@ export const journalEntries = sqliteTable(
     check('je_fy_ck', sql`${t.fiscalYear} = CAST(substr(${t.entryDate},1,4) AS INTEGER)`),
     check(
       'je_reversal_ck',
-      sql`(${t.type} = 'reversal') = (${t.reversesEntryId} IS NOT NULL) AND (${t.type} <> 'reversal' OR length(trim(coalesce(${t.reversalReason},''))) > 0)`,
+      sql`(${t.type} = 'reversal') = (${t.reversesEntryId} IS NOT NULL) AND (${t.type} <> 'reversal' OR length(trim(coalesce(${t.reversalReason},''), ${sql.raw(WS_SQL)})) > 0)`,
     ),
   ],
 );

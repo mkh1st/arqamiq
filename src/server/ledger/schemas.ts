@@ -112,3 +112,15 @@ export const postEntrySchema = z.discriminatedUnion('type', [postIncomeSchema, p
 export type PostIncomeInput = z.infer<typeof postIncomeSchema>;
 export type PostExpenseInput = z.infer<typeof postExpenseSchema>;
 export type PostEntryInput = z.infer<typeof postEntrySchema>;
+
+export const reverseEntrySchema = z.object({
+  entryId: requiredId,
+  reason: z
+    .string()
+    .transform(trimText)
+    .refine((v) => v.length >= 1, 'required')
+    .refine((v) => v.length <= 500, 'tooLong'),
+  idempotencyKey: idempotencyKeySchema,
+});
+
+export type ReverseEntryInput = z.infer<typeof reverseEntrySchema>;

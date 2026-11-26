@@ -3,13 +3,14 @@
   "stack": "Next.js 15 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
   "current_phase": "P3",
   "current_task": {
-    "id": "P3-S02",
-    "title": "reverseEntry() and receipt voiding",
-    "details": "Corrections are mirrored reversal entries with a reason; receipts are voided, never edited.",
-    "next_action": "Mirror lines, reason required, set receipts.voided_by_entry_id",
+    "id": "P3-S03",
+    "title": "Uploads: browser compression, presign, R2, attachments",
+    "details": "Voucher photos, slips and logos are compressed client-side and stored in R2 under the tenant prefix.",
+    "next_action": "src/lib/compress.ts (dynamic import of browser-image-compression, strip EXIF)",
     "files": [
-      "src/server/ledger/reverse.ts",
-      "src/server/ledger/*.test.ts"
+      "src/lib/compress.ts",
+      "src/app/api/upload/presign/route.ts",
+      "src/server/uploads/*"
     ],
     "notes": []
   },
@@ -49,7 +50,8 @@
       "2026-11-24: P2-S01 done: Better Auth staff auth (mobile or email), own atomic rate limiter, browser journey + 22/22 mutants caught. 209 unit/integration + 102 browser tests. D15, CR05 added. Next: P2-S02.",
       "2026-11-24: user rules recorded: step gate = targeted tests + browser proof; phase gate = npm run verify; commit per step; push only on request (Vercel build limits). P2-S01 committed locally after a full green verify (209 unit/integration, 104 ledger, 102 browser).",
       "2026-11-24: P2-S02 done: request context + tenant-scoped repo + withWrite (D14) + busy-retry client; isolation proven (92 db tests, 60 browser tests x3 clean, 20/20 mutants caught). Commit local only. Next: P2-S03.",
-      "2026-11-24: P3-S01 done: postEntry() 9-step posting engine, Zod schemas, 58-code error mapper + bn/en messages, postEntryAction, and ledgerWriter repo helpers; 113 targeted vitest + 104 ledger smoke + 6/6 mutants caught. Next: P3-S02."
+      "2026-11-24: P3-S01 done: postEntry() 9-step posting engine, Zod schemas, 58-code error mapper + bn/en messages, postEntryAction, and ledgerWriter repo helpers; 113 targeted vitest + 104 ledger smoke + 6/6 mutants caught. Next: P3-S02.",
+      "2026-11-26: P3-S01 improvement (actions.test.ts) + CR02 reversal_reason CHECK (0001 migration + smoke) + P3-S02 done: reverseEntry() + reverseEntryAction() + receipt voiding; 129 targeted vitest + 105 ledger smoke + 6/6 mutants caught. Next: P3-S03."
     ]
   },
   "agent_protocol": [
@@ -247,7 +249,7 @@
       "date": "2026-11-24",
       "status": "open",
       "title": "trim() whitespace weakness in other CHECKs",
-      "detail": "imp_reason_ck, impersonation elevation reason and reversal_reason CHECKs in schema.ts use trim() that strips spaces only. Same fix as P0-S03 H; low risk. Do when those areas are built (P3-S02, P11-S02).",
+      "detail": "imp_reason_ck, impersonation elevation reason and reversal_reason CHECKs in schema.ts use trim() that strips spaces only. Same fix as P0-S03 H; low risk. Do when those areas are built (P3-S02, P11-S02). 2026-11-26: reversal_reason (je_reversal_ck) updated with WS_SQL in P3-S02 (drizzle/0001_nappy_young_avengers.sql + smoke case); imp_reason_ck and elevation reason remain for P11-S02.",
       "raised_by_step": "P0-S03"
     },
     {
@@ -1132,16 +1134,17 @@
         "2026-11-24 done (Antigravity), tests first: src/db/repo/{types,tenant-db,index}.ts (TenantWriter.tenantMeta, ensureLedgerAccount, nextReceiptSeq; Row/NewRow/Patch switched to T['$inferSelect']/'$inferInsert' so optional-with-default columns type-check cleanly), src/server/ledger/{errors,schemas,post,actions}.ts, errors.ledger.<CODE> (58 codes synced to triggers.sql) in bn.json + en.json, tests src/server/ledger/{errors,post}.test.ts + repo.test.ts.",
         "Design: postEntry() runs inside one withWrite() via ledgerWriter:true; authorises before idempotency lookup so unauthorised collectors cannot probe another user's idempotency key; creator-scoped & payload-verified idempotency (including attachments); gapless receipt sequences via ON CONFLICT DO UPDATE; audit row (without shareToken) in same tx; TenantMeta read inside tx catches stale suspended contexts.",
         "Gates green: typecheck 0, lint 0, i18n:check ok, vitest targeted (src/server/ledger, src/db/repo, src/i18n) 5 files / 113 passed, test:ledger 104 passed / 0 failed. Mutation check: 6/6 injected bugs caught (idempotency ownership, collector scope, audit call, system head guard, attachment tenant prefix, error cause-chain walk).",
-        "NOT checked / pending: no UI yet (Playwright browser proof skipped for this backend step; postEntryAction will be browser-exercised in P4-S02), remote Turso pragma/upsert behaviour unverified (P13-S02), independent review still required (review_state=pending)."
+        "NOT checked / pending: no UI yet (Playwright browser proof skipped for this backend step; postEntryAction will be browser-exercised in P4-S02), remote Turso pragma/upsert behaviour unverified (P13-S02), independent review still required (review_state=pending).",
+        "2026-11-26 improvement: added src/server/ledger/actions.test.ts covering postEntryAction (getCtx redirect/notFound propagation, role/writable guards, header extraction, revalidatePath on !replay, error redaction)."
       ]
     },
     {
       "id": "P3-S02",
       "phase": "P3",
       "title": "reverseEntry() and receipt voiding",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P3-S01"
       ],
@@ -1175,15 +1178,21 @@
         "Permission checks and audit trail completeness"
       ],
       "verify": [],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-11-26T12:01:00Z",
+      "review_state": "pending",
+      "notes": [
+        "2026-11-26 done (Antigravity), tests first: src/server/ledger/reverse.ts (reverseEntry() inside one withWrite() via ledgerWriter:true), reverseEntrySchema in schemas.ts (Unicode whitespace trim), reverseEntryAction in actions.ts, CR02 je_reversal_ck Unicode whitespace fix in src/db/schema.ts + drizzle/0001_nappy_young_avengers.sql + scripts/ledger-smoke.ts, tests in reverse.test.ts (8), actions.test.ts (7 total), errors.test.ts (10 total).",
+        "Design: authorises via requireCan('entry.reverse', { createdBy, postedAt }, now) BEFORE idempotency lookup (closed oracle); enforces Dhaka day (not UTC) for cashier ownSameDay rule; blocks draft/reversal/transfer/0-line memo entries with BAD_REVERSAL; blocks second reversal with ALREADY_REVERSED; mirrors lines and voids receipt.voidedByEntryId in same tx; I6 spent-income reversal returns NEGATIVE_BALANCE (bn message contains 'এই টাকা ইতিমধ্যে খরচ হয়েছে'); writes entry.reverse audit with before/after in same tx.",
+        "Gates green: typecheck 0, lint 0, i18n:check ok, vitest targeted (src/server/ledger, src/db/repo, src/i18n) 7 files / 129 passed, test:ledger 105 passed / 0 failed. Mutation check: 6/6 injected bugs caught (skip requireCan, non-mirrored lines, skip receipt void, skip idempotency creator check, skip transfer guard, skip audit).",
+        "NOT checked / pending: no UI yet (Playwright browser proof deferred to P4-S04), remote Turso unverified (P13-S02), independent review still required (review_state=pending)."
+      ]
     },
     {
       "id": "P3-S03",
       "phase": "P3",
       "title": "Uploads: browser compression, presign, R2, attachments",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P2-S03"
@@ -2528,6 +2537,6 @@
       ]
     }
   ],
-  "last_saved": "2026-11-24T16:53:54Z",
+  "last_saved": "2026-11-26T12:01:38Z",
   "last_full_progress_save": null
 }

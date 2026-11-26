@@ -156,7 +156,7 @@ export function mapLedgerError(err: unknown): ActionErr<LedgerErrorCode> {
     if (msg.includes('att_size_ck')) {
       return { ok: false, code: 'INVALID_ATTACHMENT' };
     }
-    if (msg.includes('je_fy_ck') || msg.includes('je_amount_ck')) {
+    if (msg.includes('je_fy_ck') || msg.includes('je_amount_ck') || msg.includes('je_reversal_ck')) {
       return { ok: false, code: 'INVALID_INPUT' };
     }
   }

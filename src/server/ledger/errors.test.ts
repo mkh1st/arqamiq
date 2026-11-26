@@ -14,6 +14,7 @@ import {
   ALLOWED_ATTACHMENT_MIMES,
   parseTakaAmount,
   postEntrySchema,
+  reverseEntrySchema,
   takaAmountSchema,
   trimText,
 } from './schemas';
@@ -196,5 +197,20 @@ describe('Unicode whitespace parity and schemas', () => {
     expect(takaAmountSchema.safeParse('0').success).toBe(false);
     expect(takaAmountSchema.safeParse('12.345').success).toBe(false);
     expect(takaAmountSchema.safeParse('').success).toBe(false);
+  });
+
+  it('validates reverseEntrySchema and trims Unicode whitespace from reason', () => {
+    const ok = reverseEntrySchema.safeParse({
+      entryId: '  01JB123456789ABCDEFGHJKMNP  ',
+      reason: '\u00A0 ভুল এন্ট্রি \u200B',
+      idempotencyKey: '01JB123456789ABCDEFGHJKMNP',
+    });
+    expect(ok.success).toBe(true);
+    if (ok.success) {
+      expect(ok.data.entryId).toBe('01JB123456789ABCDEFGHJKMNP');
+      expect(ok.data.reason).toBe('ভুল এন্ট্রি');
+    }
+    expect(reverseEntrySchema.safeParse({ entryId: 'e1', reason: '\u00A0\u200B\n', idempotencyKey: '01JB123456789ABCDEFGHJKMNP' }).success).toBe(false);
+    expect(reverseEntrySchema.safeParse({ entryId: 'e1', reason: 'x'.repeat(501), idempotencyKey: '01JB123456789ABCDEFGHJKMNP' }).success).toBe(false);
   });
 });
