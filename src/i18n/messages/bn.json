@@ -268,5 +268,69 @@
       "INVALID_INPUT": "ফাইলের ধরন বা আকার সঠিক নয় (সর্বোচ্চ ৫০০ কেবি)।",
       "SERVER_ERROR": "সার্ভারের সমস্যার কারণে আপলোড শুরু করা যায়নি।"
     }
+  },
+  "entry": {
+    "title": "নতুন হিসাব এন্ট্রি",
+    "readOnlyNotice": "এই অবস্থায় নতুন হিসাব সংরক্ষণ করা যাবে না।",
+    "goodsComingSoon": "পণ্য (in-kind) এন্ট্রি পরবর্তী ধাপে (P7) যুক্ত হবে।",
+    "typeLabel": "লেনদেনের ধরন",
+    "types": {
+      "income": "আয়",
+      "expense": "ব্যয়"
+    },
+    "step1Title": "১. তহবিল ও ধরন",
+    "step2Title": "২. খাত ও পরিমাণ",
+    "headLabel": "খাত নির্বাচন করুন",
+    "noHeads": "এই তহবিল ও ধরনের জন্য কোনো সক্রিয় খাত নেই।",
+    "subtypeLabel": "উপখাত (ঐচ্ছিক)",
+    "searchChipPlaceholder": "খাত খুঁজুন...",
+    "amountLabel": "টাকার পরিমাণ (৳)",
+    "amountPlaceholder": "যেমন: ৫০০ বা 500",
+    "amountErrors": {
+      "required": "টাকার পরিমাণ লিখুন",
+      "mustBePositive": "টাকার পরিমাণ শূন্যের চেয়ে বেশি হতে হবে",
+      "tooManyDecimals": "সর্বোচ্চ ২ দশমিক ঘর (পয়সা) লেখা যাবে",
+      "tooLarge": "টাকার পরিমাণ নির্ধারিত সীমার চেয়ে বেশি",
+      "invalid": "সঠিক সংখ্যা লিখুন (যেমন ৫০০ বা 500.50)"
+    },
+    "paymentMethodLabel": "মাধ্যম",
+    "detailsToggle": "তারিখ, দাতা ও নোট",
+    "dateLabel": "তারিখ",
+    "dateLockedToday": "আদায়কারী হিসেবে আজকের তারিখ নির্ধারিত",
+    "payerLabel": "দাতার / প্রদানকারীর নাম (ঐচ্ছিক)",
+    "payerPlaceholder": "যেমন: হাজী আব্দুল করিম",
+    "donorPlaceholderHint": "পূর্ণ দাতা খোঁজা ও তালিকা P6 ধাপে যুক্ত হবে।",
+    "memoLabel": "বিবরণ / নোট (ঐচ্ছিক)",
+    "memoPlaceholder": "সংক্ষিপ্ত মন্তব্য লিখুন",
+    "voucherSection": "ভাউচার ছবি / স্লিপ",
+    "voucherRequiredHint": "{threshold} বা তার বেশি খরচের জন্য ভাউচার সংযুক্ত করা আবশ্যক।",
+    "voucherRequiredError": "ভাউচার ছবি বা নথি আপলোড করুন",
+    "reviewSubmit": "সংরক্ষণ ও রসিদ",
+    "confirmTitle": "হিসাব নিশ্চিত করুন",
+    "confirmDesc": "সংরক্ষণের আগে তথ্যগুলো মিলিয়ে নিন।",
+    "confirmAction": "নিশ্চিত করুন",
+    "saving": "সংরক্ষণ হচ্ছে...",
+    "closeConfirm": "বন্ধ করুন",
+    "confirmFields": {
+      "fund": "তহবিল",
+      "type": "ধরন",
+      "head": "খাত",
+      "subtype": "উপখাত",
+      "amount": "পরিমাণ",
+      "method": "মাধ্যম",
+      "date": "তারিখ",
+      "payer": "প্রদানকারী",
+      "memo": "নোট",
+      "attachments": "সংযুক্তি"
+    },
+    "receipt": {
+      "savedBanner": "হিসাব সফলভাবে সংরক্ষিত হয়েছে",
+      "replayBanner": "এই এন্ট্রিটি আগেই সংরক্ষিত ছিল (ডুপ্লিকেট এড়ানো হয়েছে)",
+      "numberLabel": "রসিদ নম্বর",
+      "expenseRefLabel": "ভাউচার রেফারেন্স",
+      "inWords": "কথায়",
+      "anotherEntry": "আরেকটি এন্ট্রি",
+      "backToHome": "প্রতিষ্ঠান হোমে ফিরুন"
+    }
   }
 }

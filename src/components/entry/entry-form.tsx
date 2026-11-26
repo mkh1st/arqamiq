@@ -1,0 +1,552 @@
+'use client';
+
+import { ArrowDownLeft, ArrowUpRight, Calendar, ChevronDown, Loader2, Lock } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import { useId, useMemo, useState } from 'react';
+import { FundPills, ModeToggle, type EntryMode } from '@/components/fund/fund-pills';
+import { BottomSheet } from '@/components/layout/bottom-sheet';
+import { StickyActionBar } from '@/components/layout/sticky-action-bar';
+import { Button } from '@/components/ui/button';
+import { Money } from '@/components/ui/money';
+import { ErrorState } from '@/components/ui/states';
+import { AttachmentPicker, type UploadedAttachment } from '@/components/upload/attachment-picker';
+import { displayName } from '@/lib/display-name';
+import { formatTaka } from '@/lib/money';
+import { cn } from '@/lib/utils';
+import { postEntryAction } from '@/server/ledger/actions';
+import { LEDGER_ERROR_CODES, type LedgerErrorCode } from '@/server/ledger/error-codes';
+import type { EntryFormOptions } from '@/server/reports/entry-options';
+import { ChipGrid } from './chip-grid';
+import { DonorPlaceholder } from './donor-placeholder';
+import { filterHeadsForFund, filterSubtypesForHead, newIdempotencyKey, parseAmountSafe } from './entry-helpers';
+import { EntryReceiptCard, type EntryReceiptSummary } from './entry-receipt-card';
+
+const KNOWN_LEDGER_ERRORS: ReadonlySet<string> = new Set(LEDGER_ERROR_CODES);
+const QUICK_AMOUNTS = [100, 500, 1000, 5000] as const;
+
+/**
+ * 3-step income/expense entry flow (CONTEXT §8):
+ * 1. FundPills + Cash/Goods ModeToggle + Income/Expense toggle
+ * 2. ChipGrid Heads -> Sub-types + numeric keypad / quick pills + Voucher (expenses >= threshold)
+ * 3. Confirm BottomSheet -> postEntryAction (no optimistic UI) -> Receipt card
+ */
+export function EntryForm({ options }: { options: EntryFormOptions }) {
+  const t = useTranslations('entry');
+  const tLedgerErr = useTranslations('errors.ledger');
+  const tUi = useTranslations('ui');
+
+  const amountInputId = useId();
+  const dateInputId = useId();
+  const memoInputId = useId();
+
+  const [mode, setMode] = useState<EntryMode>('money');
+  const [kind, setKind] = useState<'income' | 'expense'>('income');
+  const [fundId, setFundId] = useState<string>(() => options.funds[0]?.id ?? '');
+
+  const availableHeads = useMemo(() => filterHeadsForFund(options.heads, kind, fundId), [options.heads, kind, fundId]);
+  const [headId, setHeadId] = useState<string>(() => availableHeads[0]?.id ?? '');
+  const resolvedHeadId = useMemo(
+    () => (availableHeads.some((h) => h.id === headId) ? headId : (availableHeads[0]?.id ?? '')),
+    [availableHeads, headId],
+  );
+
+  const availableSubtypes = useMemo(
+    () => filterSubtypesForHead(options.subtypes, resolvedHeadId),
+    [options.subtypes, resolvedHeadId],
+  );
+  const [subtypeId, setSubtypeId] = useState<string | null>(null);
+  const resolvedSubtypeId = useMemo(
+    () => (subtypeId && availableSubtypes.some((s) => s.id === subtypeId) ? subtypeId : null),
+    [availableSubtypes, subtypeId],
+  );
+
+  const [paymentMethodId, setPaymentMethodId] = useState<string>(() => options.paymentMethods[0]?.id ?? '');
+  const [amountRaw, setAmountRaw] = useState('');
+  const [entryDate, setEntryDate] = useState(options.today);
+  const [payerName, setPayerName] = useState('');
+  const [memo, setMemo] = useState('');
+  const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+
+  const [idempotencyKey, setIdempotencyKey] = useState(() => newIdempotencyKey());
+  const [formErr, setFormErr] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [serverErr, setServerErr] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<EntryReceiptSummary | null>(null);
+
+  const parsedAmount = useMemo(() => parseAmountSafe(amountRaw), [amountRaw]);
+  const amountPoisha = parsedAmount.poisha;
+  const needsVoucher =
+    kind === 'expense' && amountPoisha !== null && amountPoisha >= options.voucherRequiredAbove;
+
+  const selectedFund = options.funds.find((f) => f.id === fundId);
+  const selectedHead = availableHeads.find((h) => h.id === resolvedHeadId);
+  const selectedSubtype = availableSubtypes.find((s) => s.id === resolvedSubtypeId);
+  const selectedMethod = options.paymentMethods.find((pm) => pm.id === paymentMethodId);
+
+  function mapServerError(code: LedgerErrorCode): string {
+    return KNOWN_LEDGER_ERRORS.has(code) ? tLedgerErr(code) : tLedgerErr('SERVER_ERROR');
+  }
+
+  function handleSelectKind(next: 'income' | 'expense') {
+    if (next === 'expense' && !options.canExpense) return;
+    setKind(next);
+    setSubtypeId(null);
+    setFormErr(null);
+    setServerErr(null);
+  }
+
+  function handleSelectFund(nextFundId: string) {
+    setFundId(nextFundId);
+    setSubtypeId(null);
+    setFormErr(null);
+  }
+
+  function handleSelectHead(nextHeadId: string) {
+    setHeadId(nextHeadId);
+    setSubtypeId(null);
+    setFormErr(null);
+  }
+
+  function handleReviewClick() {
+    setFormErr(null);
+    setServerErr(null);
+    if (!options.writable || mode === 'goods') return;
+
+    if (!resolvedHeadId) {
+      setFormErr(t('noHeads'));
+      return;
+    }
+    if (parsedAmount.error) {
+      setFormErr(t(`amountErrors.${parsedAmount.error}`));
+      return;
+    }
+    if (amountPoisha === null) {
+      setFormErr(t('amountErrors.required'));
+      return;
+    }
+    if (needsVoucher && attachments.length === 0) {
+      setFormErr(t('voucherRequiredError'));
+      return;
+    }
+    setConfirmOpen(true);
+  }
+
+  async function handleConfirmSubmit() {
+    if (submitting || amountPoisha === null || !selectedFund || !selectedHead || !selectedMethod) return;
+    setSubmitting(true);
+    setServerErr(null);
+
+    const payload =
+      kind === 'income'
+        ? {
+            type: 'income' as const,
+            fundId: selectedFund.id,
+            headId: selectedHead.id,
+            subtypeId: resolvedSubtypeId,
+            paymentMethodId: selectedMethod.id,
+            amount: amountPoisha,
+            entryDate: options.isCollector ? options.today : entryDate,
+            payerName: payerName.trim() || null,
+            memo: memo.trim() || null,
+            attachments,
+            idempotencyKey,
+          }
+        : {
+            type: 'expense' as const,
+            fundId: selectedFund.id,
+            headId: selectedHead.id,
+            subtypeId: resolvedSubtypeId,
+            paymentMethodId: selectedMethod.id,
+            amount: amountPoisha,
+            entryDate: options.isCollector ? options.today : entryDate,
+            memo: memo.trim() || null,
+            attachments,
+            idempotencyKey,
+          };
+
+    try {
+      const res = await postEntryAction(options.slug, payload);
+      if (!res.ok) {
+        setServerErr(mapServerError(res.code));
+        return;
+      }
+
+      setConfirmOpen(false);
+      setReceipt({
+        slug: options.slug,
+        locale: options.locale,
+        type: kind,
+        amount: res.data.entry.amount,
+        entryId: res.data.entry.id,
+        receiptNo: res.data.receipt?.receiptNo ?? null,
+        entryDate: res.data.entry.entryDate,
+        fundLabel: displayName({ name: selectedFund.name, nameBn: selectedFund.nameBn }, options.locale),
+        headLabel: displayName({ name: selectedHead.name, nameBn: selectedHead.nameBn }, options.locale),
+        subtypeLabel: selectedSubtype
+          ? displayName({ name: selectedSubtype.name, nameBn: selectedSubtype.nameBn }, options.locale)
+          : null,
+        methodLabel: selectedMethod.label,
+        payerName: res.data.entry.payerName,
+        replay: res.data.replay,
+      });
+    } catch {
+      setServerErr(tLedgerErr('SERVER_ERROR'));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function handleAnotherEntry() {
+    // Preserves fundId, kind, headId, subtypeId, paymentMethodId; generates fresh idempotency key!
+    setAmountRaw('');
+    setPayerName('');
+    setMemo('');
+    setAttachments([]);
+    setFormErr(null);
+    setServerErr(null);
+    setConfirmOpen(false);
+    setIdempotencyKey(newIdempotencyKey());
+    setReceipt(null);
+  }
+
+  if (receipt) {
+    return <EntryReceiptCard summary={receipt} onAnother={handleAnotherEntry} />;
+  }
+
+  const thresholdFormatted = formatTaka(options.voucherRequiredAbove, options.locale);
+
+  return (
+    <div className="flex flex-col gap-5">
+      {!options.writable && (
+        <div role="status" data-testid="entry-readonly" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          {t('readOnlyNotice')}
+        </div>
+      )}
+
+      {/* Step 1: Fund pills, Cash/Goods toggle, Income/Expense control */}
+      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4">
+        <h2 className="text-sm font-semibold text-slate-600">{t('step1Title')}</h2>
+        <FundPills
+          funds={options.funds}
+          value={fundId}
+          onChange={handleSelectFund}
+          locale={options.locale}
+        />
+
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <ModeToggle value={mode} onChange={setMode} />
+
+          {options.canExpense ? (
+            <div
+              role="radiogroup"
+              aria-label={t('typeLabel')}
+              data-testid="entry-type-toggle"
+              className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={kind === 'income'}
+                data-testid="entry-type-income"
+                onClick={() => handleSelectKind('income')}
+                className={cn(
+                  'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold transition-colors active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+                  kind === 'income' ? 'bg-income text-white shadow-xs' : 'text-slate-700 hover:text-slate-900',
+                )}
+              >
+                <ArrowDownLeft aria-hidden="true" className="size-4" />
+                <span>{t('types.income')}</span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={kind === 'expense'}
+                data-testid="entry-type-expense"
+                onClick={() => handleSelectKind('expense')}
+                className={cn(
+                  'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold transition-colors active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+                  kind === 'expense' ? 'bg-expense text-white shadow-xs' : 'text-slate-700 hover:text-slate-900',
+                )}
+              >
+                <ArrowUpRight aria-hidden="true" className="size-4" />
+                <span>{t('types.expense')}</span>
+              </button>
+            </div>
+          ) : (
+            <div data-testid="entry-type-locked" className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-brand-soft px-3 text-sm font-semibold text-brand">
+              <ArrowDownLeft aria-hidden="true" className="size-4" />
+              <span>{t('types.income')}</span>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {mode === 'goods' ? (
+        <div role="status" data-testid="entry-goods-notice" className="rounded-2xl border border-amber-200 bg-accent-soft p-4 text-sm font-medium text-amber-950">
+          {t('goodsComingSoon')}
+        </div>
+      ) : (
+        <>
+          {/* Step 2: Head -> Sub-type + Decimal keypad amount + Payment method */}
+          <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4">
+            <h2 className="text-sm font-semibold text-slate-600">{t('step2Title')}</h2>
+
+            <ChipGrid
+              items={availableHeads}
+              value={resolvedHeadId}
+              onChange={handleSelectHead}
+              locale={options.locale}
+              label={t('headLabel')}
+              searchPlaceholder={t('searchChipPlaceholder')}
+              emptyText={t('noHeads')}
+              testIdPrefix="head-chip"
+            />
+
+            {availableSubtypes.length > 0 && (
+              <ChipGrid
+                items={availableSubtypes}
+                value={resolvedSubtypeId}
+                onChange={(id) => setSubtypeId((cur) => (cur === id ? null : id))}
+                locale={options.locale}
+                label={t('subtypeLabel')}
+                searchPlaceholder={t('searchChipPlaceholder')}
+                testIdPrefix="subtype-chip"
+              />
+            )}
+
+            <div className="flex flex-col gap-2">
+              <label htmlFor={amountInputId} className="text-sm font-medium text-slate-800">
+                {t('amountLabel')}
+              </label>
+              <input
+                id={amountInputId}
+                data-testid="entry-amount-input"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                value={amountRaw}
+                onChange={(e) => {
+                  setAmountRaw(e.target.value);
+                  setFormErr(null);
+                }}
+                placeholder={t('amountPlaceholder')}
+                className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-lg font-semibold tabular-nums text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              />
+              <div className="flex flex-wrap gap-2">
+                {QUICK_AMOUNTS.map((amt) => (
+                  <button
+                    key={amt}
+                    type="button"
+                    data-testid={`quick-amount-${amt}`}
+                    onClick={() => {
+                      setAmountRaw(String(amt));
+                      setFormErr(null);
+                    }}
+                    className="inline-flex min-h-11 items-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold tabular-nums text-slate-800 active:scale-[0.98] active:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                  >
+                    {formatTaka(amt * 100, options.locale).replace(/\.00$|\.০০$/, '')}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {options.paymentMethods.length > 1 && (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium text-slate-800">{t('paymentMethodLabel')}</span>
+                <div role="radiogroup" aria-label={t('paymentMethodLabel')} className="flex flex-wrap gap-2">
+                  {options.paymentMethods.map((pm) => {
+                    const selected = pm.id === paymentMethodId;
+                    return (
+                      <button
+                        key={pm.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        data-testid={`pm-chip-${pm.type}`}
+                        onClick={() => setPaymentMethodId(pm.id)}
+                        className={cn(
+                          'inline-flex min-h-11 items-center rounded-xl border px-3.5 text-sm font-medium active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+                          selected
+                            ? 'border-brand bg-brand-soft font-semibold text-brand'
+                            : 'border-slate-300 bg-white text-slate-800',
+                        )}
+                      >
+                        {pm.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Expense voucher upload section shown prominently on expense */}
+            {kind === 'expense' && (
+              <div data-testid="entry-voucher-box" className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                <span className="text-sm font-semibold text-slate-900">{t('voucherSection')}</span>
+                <p
+                  data-testid="voucher-threshold-hint"
+                  className={cn('text-sm', needsVoucher && attachments.length === 0 ? 'font-medium text-expense' : 'text-slate-600')}
+                >
+                  {t('voucherRequiredHint', { threshold: thresholdFormatted })}
+                </p>
+                <AttachmentPicker
+                  slug={options.slug}
+                  disabled={!options.writable}
+                  onUploaded={async (uploaded) => {
+                    setAttachments((prev) => [...prev, ...uploaded]);
+                    setFormErr(null);
+                  }}
+                />
+              </div>
+            )}
+          </section>
+
+          {/* Expandable extra details: date, payer name, memo */}
+          <section className="rounded-2xl border border-slate-200 bg-white">
+            <button
+              type="button"
+              aria-expanded={detailsOpen}
+              data-testid="entry-details-toggle"
+              onClick={() => setDetailsOpen((o) => !o)}
+              className="flex min-h-12 w-full items-center justify-between px-4 text-left text-sm font-medium text-slate-800 active:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+            >
+              <span>{t('detailsToggle')}</span>
+              <ChevronDown aria-hidden="true" className={cn('size-5 text-slate-500 transition-transform', detailsOpen && 'rotate-180')} />
+            </button>
+            {detailsOpen && (
+              <div className="flex flex-col gap-4 border-t border-slate-100 p-4">
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor={dateInputId} className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-800">
+                    <Calendar aria-hidden="true" className="size-4 text-slate-500" />
+                    <span>{t('dateLabel')}</span>
+                  </label>
+                  {options.isCollector ? (
+                    <div
+                      data-testid="entry-date-locked"
+                      className="flex min-h-12 items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-base font-medium tabular-nums text-slate-700"
+                    >
+                      <span>{options.today}</span>
+                      <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                        <Lock aria-hidden="true" className="size-3.5" />
+                        {t('dateLockedToday')}
+                      </span>
+                    </div>
+                  ) : (
+                    <input
+                      id={dateInputId}
+                      data-testid="entry-date-input"
+                      type="date"
+                      value={entryDate}
+                      min={options.minDate}
+                      max={options.today}
+                      onChange={(e) => setEntryDate(e.target.value)}
+                      className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base tabular-nums text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                    />
+                  )}
+                </div>
+
+                {kind === 'income' && <DonorPlaceholder value={payerName} onChange={setPayerName} />}
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor={memoInputId} className="text-sm font-medium text-slate-800">
+                    {t('memoLabel')}
+                  </label>
+                  <input
+                    id={memoInputId}
+                    type="text"
+                    maxLength={500}
+                    value={memo}
+                    onChange={(e) => setMemo(e.target.value)}
+                    placeholder={t('memoPlaceholder')}
+                    className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                  />
+                </div>
+              </div>
+            )}
+          </section>
+
+          {formErr && <ErrorState title={formErr} />}
+
+          <StickyActionBar>
+            <Button
+              type="button"
+              size="lg"
+              data-testid="entry-review-btn"
+              disabled={!options.writable || availableHeads.length === 0}
+              onClick={handleReviewClick}
+              className="w-full"
+            >
+              {t('reviewSubmit')}
+            </Button>
+          </StickyActionBar>
+        </>
+      )}
+
+      <BottomSheet
+        open={confirmOpen}
+        onClose={() => {
+          if (!submitting) setConfirmOpen(false);
+        }}
+        title={t('confirmTitle')}
+        description={t('confirmDesc')}
+        closeLabel={t('closeConfirm')}
+      >
+        <div className="flex flex-col gap-4 pb-2">
+          <div className="flex flex-col items-center rounded-xl bg-slate-50 px-4 py-3">
+            {amountPoisha !== null && (
+              <Money
+                value={amountPoisha}
+                locale={options.locale}
+                kind={kind}
+                kindLabel={tUi(`moneyKind.${kind}`)}
+                className="text-2xl"
+              />
+            )}
+          </div>
+
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            <dt className="text-slate-500">{t('confirmFields.fund')}</dt>
+            <dd className="text-right font-medium text-slate-900">
+              {selectedFund ? displayName({ name: selectedFund.name, nameBn: selectedFund.nameBn }, options.locale) : '—'}
+            </dd>
+            <dt className="text-slate-500">{t('confirmFields.type')}</dt>
+            <dd className="text-right font-medium text-slate-900">{t(`types.${kind}`)}</dd>
+            <dt className="text-slate-500">{t('confirmFields.head')}</dt>
+            <dd className="text-right font-medium text-slate-900">
+              {selectedHead ? displayName({ name: selectedHead.name, nameBn: selectedHead.nameBn }, options.locale) : '—'}
+              {selectedSubtype ? ` · ${displayName({ name: selectedSubtype.name, nameBn: selectedSubtype.nameBn }, options.locale)}` : ''}
+            </dd>
+            <dt className="text-slate-500">{t('confirmFields.method')}</dt>
+            <dd className="text-right font-medium text-slate-900">{selectedMethod?.label ?? '—'}</dd>
+            <dt className="text-slate-500">{t('confirmFields.date')}</dt>
+            <dd className="text-right font-medium tabular-nums text-slate-900">
+              {options.isCollector ? options.today : entryDate}
+            </dd>
+            {attachments.length > 0 && (
+              <>
+                <dt className="text-slate-500">{t('confirmFields.attachments')}</dt>
+                <dd className="text-right font-medium tabular-nums text-slate-900">{attachments.length}</dd>
+              </>
+            )}
+          </dl>
+
+          {serverErr && <ErrorState title={serverErr} />}
+
+          <Button
+            type="button"
+            size="lg"
+            data-testid="entry-confirm-btn"
+            disabled={submitting}
+            onClick={handleConfirmSubmit}
+            className="w-full"
+          >
+            {submitting && <Loader2 aria-hidden="true" className="size-5 animate-spin" />}
+            <span>{submitting ? t('saving') : t('confirmAction')}</span>
+          </Button>
+        </div>
+      </BottomSheet>
+    </div>
+  );
+}

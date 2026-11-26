@@ -1,0 +1,225 @@
+import { createClient } from '@libsql/client';
+import { expect, test, type Page } from '@playwright/test';
+
+const PW = 'correct horse battery';
+const rnd = (n: number) => Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join('');
+const mobile = () => `01${3 + Math.floor(Math.random() * 7)}${rnd(8)}`;
+const e164 = (m: string) => `+880${m.slice(1)}`;
+
+const run = async <T>(fn: (c: ReturnType<typeof createClient>) => Promise<T>) => {
+  const c = createClient({ url: 'file:./e2e-auth.db' });
+  try {
+    await c.execute('PRAGMA busy_timeout = 15000');
+    return await fn(c);
+  } finally {
+    c.close();
+  }
+};
+const rows = (sql: string, args: unknown[] = []) =>
+  run(async (c) => (await c.execute({ sql, args: args as never })).rows as unknown as Record<string, unknown>[]);
+
+test.beforeEach(async ({ page }) => {
+  const ip = `192.0.2.${1 + Math.floor(Math.random() * 250)}`;
+  await page.route('**/*', (route) => route.continue({ headers: { ...route.request().headers(), 'x-forwarded-for': ip + '' } }));
+});
+
+async function signUpAndCreateInstitution(page: Page) {
+  const m = mobile();
+  await page.goto('/bn/signup');
+  await page.locator('input[name=name]').fill('এন্ট্রি অ্যাডমিন');
+  await page.locator('input[name=identifier]').fill(m);
+  await page.locator('input[name=password]').fill(PW);
+  await page.getByRole('button', { name: 'অ্যাকাউন্ট খুলুন', exact: true }).click();
+  await expect(page).toHaveURL(/\/bn\/institution\/new$/);
+
+  const tag = rnd(6);
+  await page.locator('input[name=name]').fill(`Entry Org ${tag}`);
+  await page.locator('input[name=nameBn]').fill(`এন্ট্রি প্রতিষ্ঠান ${tag}`);
+  await page.locator('input[name=address]').fill('ঢাকা');
+  await page.getByRole('button', { name: 'প্রতিষ্ঠান তৈরি করুন', exact: true }).click();
+  await expect(page).toHaveURL(/\/bn\/t\/entry-org/);
+
+  const slug = new URL(page.url()).pathname.replace(/^\/bn\/t\//, '');
+  const [ten] = await rows('SELECT id FROM tenants WHERE slug = ?', [slug]);
+  const [usr] = await rows('SELECT id FROM users WHERE mobile = ?', [e164(m)]);
+  return { slug, tenantId: String(ten!.id), userId: String(usr!.id), mobile: m };
+}
+
+async function watchViolations(page: Page) {
+  await page.addInitScript(() => {
+    (window as unknown as { __csp: string[] }).__csp = [];
+    document.addEventListener('securitypolicyviolation', (e) =>
+      (window as unknown as { __csp: string[] }).__csp.push(`${e.violatedDirective} ${e.blockedURI}`),
+    );
+  });
+  return () => page.evaluate(() => (window as unknown as { __csp: string[] }).__csp);
+}
+
+test('<= 5 taps income donation, Another entry preserves fund/head, Bangla decimal keypad & double-tap idempotency', async ({ page }) => {
+  const violations = await watchViolations(page);
+  const { slug, tenantId } = await signUpAndCreateInstitution(page);
+  await page.goto(`/bn/t/${slug}/entry`);
+
+  const vw = page.viewportSize()!.width;
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no horizontal scroll').toBeLessThanOrEqual(vw);
+
+  // Accessibility & zoom guard: input >= 16px, review button >= 44px
+  const amountInput = page.getByTestId('entry-amount-input');
+  await expect(amountInput).toBeVisible();
+  const amountFont = await amountInput.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(amountFont).toBeGreaterThanOrEqual(16);
+  const reviewBtn = page.getByTestId('entry-review-btn');
+  await expect(reviewBtn).toBeVisible();
+  const reviewBox = (await reviewBtn.boundingBox())!;
+  expect(reviewBox.height).toBeGreaterThanOrEqual(44);
+
+  // Lazy-load bundle guard: heavy upload/pdf libs not loaded on /entry mount
+  const loadedUrls = await page.evaluate(() => performance.getEntriesByType('resource').map((r) => r.name));
+  expect(loadedUrls.some((u) => /pdfjs|browser-image-compression/i.test(u))).toBe(false);
+
+  // Repeat donation in <= 5 taps (GF + Cash + Income preselected):
+  // Tap 1: Head (DONATION) -> Tap 2: Subtype (ZAKAT) -> Tap 3: Quick amount 500 -> Tap 4: Review -> Tap 5: Confirm
+  await page.getByTestId('head-chip-DONATION').click();
+  await page.getByTestId('subtype-chip-ZAKAT').click();
+  await page.getByTestId('quick-amount-500').click();
+  await page.getByTestId('entry-review-btn').click();
+  await expect(page.getByTestId('bottom-sheet')).toBeVisible();
+  await page.getByTestId('entry-confirm-btn').click();
+
+  await expect(page.getByTestId('entry-receipt-card')).toBeVisible();
+  await expect(page.getByTestId('entry-receipt-no')).toContainText('-000001');
+  await expect(page.getByTestId('entry-amount-words')).toContainText('পাঁচশত টাকা মাত্র');
+
+  // Click "আরেকটি এন্ট্রি" -> MUST preserve Fund (GF) + Head (DONATION) + Subtype (ZAKAT)
+  await page.getByTestId('entry-another-btn').click();
+  await expect(page.getByTestId('entry-amount-input')).toHaveValue('');
+  await expect(page.getByTestId('fund-pill-GF')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('head-chip-DONATION')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('subtype-chip-ZAKAT')).toHaveAttribute('aria-checked', 'true');
+
+  // Enter Bangla decimal amount + double-tap confirm -> posts only 1 second entry!
+  await page.getByTestId('entry-amount-input').fill('১২৫০.৫০');
+  await page.getByTestId('entry-review-btn').click();
+  const confirmBtn = page.getByTestId('entry-confirm-btn');
+  await confirmBtn.dblclick().catch(() => undefined); // button disables after 1st click or replays same idempotencyKey
+
+  await expect(page.getByTestId('entry-receipt-card')).toBeVisible();
+  await expect(page.getByTestId('entry-receipt-no')).toContainText('-000002');
+  await expect(page.getByTestId('money-value').first()).toContainText('৳১,২৫০.৫০');
+
+  const entries = await rows("SELECT amount, status FROM journal_entries WHERE tenant_id = ? ORDER BY created_at ASC", [tenantId]);
+  expect(entries).toHaveLength(2);
+  expect(entries.map((e) => Number(e.amount))).toEqual([50_000, 125_050]);
+
+  expect(await violations()).toEqual([]);
+});
+
+test('expense enforces voucher >= threshold with real Chrome photo upload and blocks overdraft (I6)', async ({ page }) => {
+  const violations = await watchViolations(page);
+  const { slug, tenantId } = await signUpAndCreateInstitution(page);
+  await page.goto(`/bn/t/${slug}/entry`);
+
+  // Post ৳500 income first so cash balance = ৳500 (50_000 poisha)
+  await page.getByTestId('head-chip-DONATION').click();
+  await page.getByTestId('quick-amount-500').click();
+  await page.getByTestId('entry-review-btn').click();
+  await page.getByTestId('entry-confirm-btn').click();
+  await expect(page.getByTestId('entry-receipt-card')).toBeVisible();
+  await page.getByTestId('entry-another-btn').click();
+
+  // Switch to Expense
+  await page.getByTestId('entry-type-expense').click();
+  await expect(page.getByTestId('entry-voucher-box')).toBeVisible();
+
+  // Attempt ৳1,200 (>= ৳1,000 threshold) WITHOUT voucher -> blocked cleanly before confirm sheet
+  await page.getByTestId('entry-amount-input').fill('1200');
+  await page.getByTestId('entry-review-btn').click();
+  await expect(page.getByTestId('error-state')).toContainText('ভাউচার');
+  await expect(page.getByTestId('bottom-sheet')).toHaveCount(0);
+
+  // Generate small voucher PNG in Chrome, compress via Web Worker, upload to mocked R2
+  const pngB64 = await page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 400;
+    c.height = 300;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(0, 0, 400, 300);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(40, 40, 200, 30);
+    const blob = await new Promise<Blob>((r) => c.toBlob((b) => r(b!), 'image/png'));
+    const u8 = new Uint8Array(await blob.arrayBuffer());
+    return btoa(String.fromCharCode(...u8));
+  });
+  await page.route('https://e2e-only-account.r2.cloudflarestorage.com/**', (r) => r.fulfill({ status: 200, body: '' }));
+  await page.getByTestId('upload-file-input').setInputFiles({
+    name: 'voucher.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(pngB64, 'base64'),
+  });
+  await expect(page.getByTestId('upload-preview-list').locator('li')).toHaveCount(1);
+
+  // Confirm ৳1,200 expense with voucher -> I6 NEGATIVE_BALANCE error displayed in Bangla!
+  await page.getByTestId('entry-review-btn').click();
+  await page.getByTestId('entry-confirm-btn').click();
+  await expect(page.getByTestId('bottom-sheet').getByTestId('error-state')).toContainText('পর্যাপ্ত জমা নেই');
+
+  // Adjust to ৳400 (within ৳500 cash balance) and confirm -> succeeds with voucher saved!
+  await page.getByTestId('bottom-sheet-close').click();
+  await page.getByTestId('entry-amount-input').fill('400');
+  await page.getByTestId('entry-review-btn').click();
+  await page.getByTestId('entry-confirm-btn').click();
+  await expect(page.getByTestId('entry-receipt-card')).toBeVisible();
+
+  const atts = await rows('SELECT entity_type, mime FROM attachments WHERE tenant_id = ?', [tenantId]);
+  expect(atts).toEqual([{ entity_type: 'journal_entry', mime: 'image/webp' }]);
+  expect(await violations()).toEqual([]);
+});
+
+test('collector sees ONLY assigned income heads, no expense tab, and date locked to today', async ({ page }) => {
+  const { slug, tenantId } = await signUpAndCreateInstitution(page);
+
+  // Sign out admin and sign up a second user, attach as collector scoped strictly to OFFICE_INCOME
+  await page.getByTestId('shell-trigger').click();
+  await page.getByTestId('shell-signout').click();
+  await expect(page).toHaveURL(/\/bn\/login$/);
+
+  const collMobile = mobile();
+  await page.goto('/bn/signup');
+  await page.locator('input[name=name]').fill('আদায়কারী');
+  await page.locator('input[name=identifier]').fill(collMobile);
+  await page.locator('input[name=password]').fill(PW);
+  await page.getByRole('button', { name: 'অ্যাকাউন্ট খুলুন', exact: true }).click();
+  await expect(page).toHaveURL(/\/bn\/institution\/new$/);
+
+  const [collUser] = await rows('SELECT id FROM users WHERE mobile = ?', [e164(collMobile)]);
+  const [officeHead] = await rows("SELECT id FROM heads WHERE tenant_id = ? AND code = 'OFFICE_INCOME'", [tenantId]);
+  const ts = Date.now();
+  const memId = `m-col-${rnd(6)}`;
+  await run(async (c) => {
+    await c.execute({
+      sql: 'INSERT INTO memberships (id,tenant_id,user_id,role,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
+      args: [memId, tenantId, collUser!.id, 'collector', 'active', ts, ts] as never,
+    });
+    await c.execute({
+      sql: 'INSERT INTO member_head_scopes (tenant_id,membership_id,head_id) VALUES (?,?,?)',
+      args: [tenantId, memId, officeHead!.id] as never,
+    });
+  });
+
+  await page.goto(`/bn/t/${slug}/entry`);
+  await expect(page.getByTestId('entry-type-expense')).toHaveCount(0);
+  await expect(page.getByTestId('entry-type-locked')).toBeVisible();
+  await expect(page.getByTestId('head-chip-OFFICE_INCOME')).toBeVisible();
+  await expect(page.getByTestId('head-chip-DONATION')).toHaveCount(0);
+
+  await page.getByTestId('entry-details-toggle').click();
+  await expect(page.getByTestId('entry-date-locked')).toBeVisible();
+  await expect(page.getByTestId('entry-date-input')).toHaveCount(0);
+
+  // Can post income on assigned OFFICE_INCOME head
+  await page.getByTestId('quick-amount-100').click();
+  await page.getByTestId('entry-review-btn').click();
+  await page.getByTestId('entry-confirm-btn').click();
+  await expect(page.getByTestId('entry-receipt-card')).toBeVisible();
+});

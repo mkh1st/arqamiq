@@ -30,6 +30,8 @@ export interface TenantReader {
    * through this before use: a foreign key proves the row exists, not that it belongs to this tenant.
    */
   require<T extends TenantTable>(table: T, id: string): Promise<Row<T>>;
+  /** Fresh tenant metadata (status, receiptPrefix, settings) scoped to this tenant. */
+  tenantMeta(): Promise<TenantMeta>;
 }
 
 export interface TenantWriter extends TenantReader {
@@ -39,8 +41,6 @@ export interface TenantWriter extends TenantReader {
   update<T extends TenantTable>(table: T, id: string, patch: Patch<T>): Promise<Row<T> | null>;
   /** Appends an audit row IN THIS transaction (tenant_id forced), so it commits or rolls back with the mutation. */
   audit(row: Omit<AuditRow, 'tenantId'>): Promise<void>;
-  /** Fresh tenant metadata (status, receiptPrefix, settings) read inside the write transaction. */
-  tenantMeta(): Promise<TenantMeta>;
   /** Resolves or creates a ledger account by (tenant_id, key). Ledger-writer only. */
   ensureLedgerAccount(spec: LedgerAccountSpec): Promise<Row<typeof tables.ledgerAccounts>>;
   /** Atomically increments and returns the next gapless receipt sequence number for (tenant_id, year). Ledger-writer only. */
@@ -100,6 +100,23 @@ export function createTenantDb(ctx: Ctx, { db, client }: TenantDbDeps, opts: { l
         if (!row) throw new TenantError('NOT_FOUND');
         return row;
       },
+      async tenantMeta() {
+        const [row] = await d
+          .select({
+            status: tenants.status,
+            receiptPrefix: tenants.receiptPrefix,
+            settings: tenants.settings,
+          })
+          .from(tenants)
+          .where(eq(tenants.id, tenantId))
+          .limit(1);
+        if (!row) throw new TenantError('NOT_FOUND');
+        return {
+          status: row.status,
+          receiptPrefix: row.receiptPrefix,
+          settings: Object.freeze({ ...(row.settings ?? {}) }),
+        };
+      },
     };
   };
 
@@ -135,23 +152,6 @@ export function createTenantDb(ctx: Ctx, { db, client }: TenantDbDeps, opts: { l
     async audit(row) {
       if (!ctx.writable) throw new TenantError('TENANT_SUSPENDED');
       await insertAuditRow(d, { ...row, tenantId });
-    },
-    async tenantMeta() {
-      const [row] = await d
-        .select({
-          status: tenants.status,
-          receiptPrefix: tenants.receiptPrefix,
-          settings: tenants.settings,
-        })
-        .from(tenants)
-        .where(eq(tenants.id, tenantId))
-        .limit(1);
-      if (!row) throw new TenantError('NOT_FOUND');
-      return {
-        status: row.status,
-        receiptPrefix: row.receiptPrefix,
-        settings: Object.freeze({ ...(row.settings ?? {}) }),
-      };
     },
     async ensureLedgerAccount(spec) {
       guardWrite(tables.ledgerAccounts);

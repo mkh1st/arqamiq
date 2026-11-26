@@ -3,20 +3,22 @@
   "stack": "Next.js 15 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
   "current_phase": "P4",
   "current_task": {
-    "id": "P4-S02",
-    "title": "3-step income/expense entry flow",
-    "details": "A repeat donation in ≤ 5 taps and ≤ 10 seconds; expenses with voucher photo above the threshold.",
-    "next_action": "FundPills, ModeToggle, income/expense segmented control; ChipGrid heads -> sub-types; decimal keypad amount; Confirm BottomSheet -> postEntry -> receipt",
+    "id": "P4-S03",
+    "title": "Receipts: screen, public share page, WhatsApp, PDF, thermal print",
+    "details": "Every income/goods receipt can be shared, downloaded and printed, and verified by QR.",
+    "next_action": "Receipt view with amount in Bangla words; /receipt/[shareToken] public page; wa.me share link; pdfmake lazy-loaded (<60 KB PDF); 80mm thermal CSS; VOID watermark",
     "files": [
-      "src/app/[locale]/(app)/t/[slug]/entry/*",
-      "src/components/entry/*"
+      "src/components/receipt/*",
+      "src/app/[locale]/(public)/receipt/[token]/*",
+      "src/lib/pdf/*",
+      "public/fonts/*"
     ],
     "notes": []
   },
   "meta": {
     "schema_version": "2.0",
     "created": "2026-11-24",
-    "updated": "2026-11-26",
+    "updated": "2026-11-27",
     "bootstrapped_by": "Claude Code (Opus 5.5) following .ai/protocols/bootstrap.md",
     "phase_sources": [
       ".ai/CONTEXT.md",
@@ -52,7 +54,8 @@
       "2026-11-24: P3-S01 done: postEntry() 9-step posting engine, Zod schemas, 58-code error mapper + bn/en messages, postEntryAction, and ledgerWriter repo helpers; 113 targeted vitest + 104 ledger smoke + 6/6 mutants caught. Next: P3-S02.",
       "2026-11-26: P3-S01 improvement (actions.test.ts) + CR02 reversal_reason CHECK (0001 migration + smoke) + P3-S02 done: reverseEntry() + reverseEntryAction() + receipt voiding; 129 targeted vitest + 105 ledger smoke + 6/6 mutants caught. Next: P3-S03.",
       "2026-11-26: P3-S03 done + Phase P3 closed (compress.ts dynamic-import, pdfjs-dist PDF->WebP, pure SigV4 R2 presigner + POST /api/upload/presign + saveAttachment/getSignedAttachmentUrl, CSP worker-src blob: + R2 connect-src, upload UI + /t/[slug]/uploads, 5/5 mutants caught). Full verify gate green: typecheck 0, lint 0, vitest 21 files/504 passed, i18n:check ok, test:ledger 105 passed, test:e2e 183 passed (360/375/1280px). Next: P4-S01.",
-      "2026-11-26: P3-S03 improvement review (SigV4 Content-Length binding, MIME-ext/duplicate-key validation, collector GET IDOR check, camera capture & TOO_MANY_FILES UX) + P4-S01 done (brand palette from concept-logo.jpg, AppShell, BottomNav + desktop sidebar, zero-inline-style BottomSheet, StickyActionBar, Money, FundPills/ModeToggle, Skeleton/Empty/Error, wired into /t/[slug]). Targeted verify: typecheck 0, lint 0, i18n ok, 10 vitest + 84 Chrome Playwright tests passed across 360/375/1280px. Next: P4-S02."
+      "2026-11-26: P3-S03 improvement review (SigV4 Content-Length binding, MIME-ext/duplicate-key validation, collector GET IDOR check, camera capture & TOO_MANY_FILES UX) + P4-S01 done (brand palette from concept-logo.jpg, AppShell, BottomNav + desktop sidebar, zero-inline-style BottomSheet, StickyActionBar, Money, FundPills/ModeToggle, Skeleton/Empty/Error, wired into /t/[slug]). Targeted verify: typecheck 0, lint 0, i18n ok, 10 vitest + 84 Chrome Playwright tests passed across 360/375/1280px. Next: P4-S02.",
+      "2026-11-27: P4-S02 done (3-step entry flow at /t/[slug]/entry, recent-first collector-scoped loader + TenantReader.tenantMeta(), ChipGrid, client-safe error-codes.ts, exact poisha parsing, Confirm BottomSheet + idempotent postEntryAction + Receipt view preserving fund/head on Another entry). Targeted checks: typecheck 0, lint 0, i18n ok, vitest 5 files/98 passed, e2e/entry.spec.ts 9/9 passed across 360/375/1280px. Next: P4-S03."
     ]
   },
   "agent_protocol": [
@@ -1402,9 +1405,9 @@
       "id": "P4-S02",
       "phase": "P4",
       "title": "3-step income/expense entry flow",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P3-S01",
         "P3-S03",
@@ -1444,17 +1447,25 @@
         "Tap count, error states, idempotency"
       ],
       "verify": [
-        "Playwright at 360px: income in ≤ 5 taps"
+        "typecheck 0",
+        "lint 0",
+        "i18n:check ok",
+        "npx vitest run src/server/ledger/errors.test.ts src/server/reports src/db/repo src/components/ui (5 files / 98 passed)",
+        "npx playwright test e2e/entry.spec.ts (9 passed across 360/375/1280px)"
       ],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-11-27",
+      "review_state": "pending",
+      "notes": [
+        "2026-11-27 done (Antigravity): src/server/ledger/error-codes.ts (client-safe split of LEDGER_ERROR_CODES avoiding node:async_hooks in client chunks), src/db/repo/tenant-db.ts (tenantMeta() moved onto TenantReader + repo.test.ts updated), src/server/reports/entry-options.ts (recent-first heads/subtypes, collector assignedHeadIds + today lock, backdateDays, voucherRequiredAbove), src/components/entry/{chip-grid,donor-placeholder,entry-helpers,entry-receipt-card,entry-form}.tsx (FundPills + ModeToggle + Income/Expense toggle, <=5 taps income flow, Bangla/ASCII poisha parser via toPoisha, AttachmentPicker voucher >= threshold, Confirm BottomSheet -> postEntryAction with per-mount idempotencyKey -> EntryReceiptCard preserving fund/head on 'Another entry'), src/app/[locale]/(app)/t/[slug]/entry/{page,loading}.tsx, e2e/entry.spec.ts.",
+        "NOT checked / pending: full npm run verify deferred to Phase P4 close; independent review pending (review_state=pending)."
+      ]
     },
     {
       "id": "P4-S03",
       "phase": "P4",
       "title": "Receipts: screen, public share page, WhatsApp, PDF, thermal print",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P4-S02"
@@ -2819,6 +2830,6 @@
       ]
     }
   ],
-  "last_saved": "2026-11-26T16:46:19Z",
+  "last_saved": "2026-11-26T23:16:59Z",
   "last_full_progress_save": null
 }

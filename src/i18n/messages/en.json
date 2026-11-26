@@ -268,5 +268,69 @@
       "INVALID_INPUT": "Invalid file type or size (max 500 KB).",
       "SERVER_ERROR": "Could not start the upload due to a server error."
     }
+  },
+  "entry": {
+    "title": "New ledger entry",
+    "readOnlyNotice": "New entries cannot be recorded in your current mode.",
+    "goodsComingSoon": "In-kind goods entry arrives in Phase P7.",
+    "typeLabel": "Entry type",
+    "types": {
+      "income": "Income",
+      "expense": "Expense"
+    },
+    "step1Title": "1. Fund & type",
+    "step2Title": "2. Head & amount",
+    "headLabel": "Select head",
+    "noHeads": "No active heads available for this fund and type.",
+    "subtypeLabel": "Sub-type (optional)",
+    "searchChipPlaceholder": "Search heads...",
+    "amountLabel": "Amount (৳)",
+    "amountPlaceholder": "e.g. 500 or ৫০০",
+    "amountErrors": {
+      "required": "Enter an amount",
+      "mustBePositive": "Amount must be greater than zero",
+      "tooManyDecimals": "Use at most 2 decimal places",
+      "tooLarge": "Amount exceeds the maximum allowed limit",
+      "invalid": "Enter a valid amount (e.g. 500 or 500.50)"
+    },
+    "paymentMethodLabel": "Payment method",
+    "detailsToggle": "Date, payer & notes",
+    "dateLabel": "Date",
+    "dateLockedToday": "Locked to today's date for collectors",
+    "payerLabel": "Donor / payer name (optional)",
+    "payerPlaceholder": "e.g. Abdul Karim",
+    "donorPlaceholderHint": "Full donor lookup & quick-add arrive in Phase P6.",
+    "memoLabel": "Note (optional)",
+    "memoPlaceholder": "Short description",
+    "voucherSection": "Voucher photo / slip",
+    "voucherRequiredHint": "A voucher photo or PDF is required for expenses at or above {threshold}.",
+    "voucherRequiredError": "Please upload a voucher photo or document",
+    "reviewSubmit": "Review & save",
+    "confirmTitle": "Confirm entry",
+    "confirmDesc": "Check details before posting to the ledger.",
+    "confirmAction": "Confirm & save",
+    "saving": "Saving...",
+    "closeConfirm": "Close",
+    "confirmFields": {
+      "fund": "Fund",
+      "type": "Type",
+      "head": "Head",
+      "subtype": "Sub-type",
+      "amount": "Amount",
+      "method": "Method",
+      "date": "Date",
+      "payer": "Payer",
+      "memo": "Note",
+      "attachments": "Attachments"
+    },
+    "receipt": {
+      "savedBanner": "Entry saved to ledger",
+      "replayBanner": "Already saved (duplicate submit prevented)",
+      "numberLabel": "Receipt no.",
+      "expenseRefLabel": "Entry ID",
+      "inWords": "In words",
+      "anotherEntry": "Another entry",
+      "backToHome": "Back to institution"
+    }
   }
 }

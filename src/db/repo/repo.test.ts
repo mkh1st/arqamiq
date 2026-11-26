@@ -162,7 +162,7 @@ describe('resolveCtx: who is a member of the tenant in the URL', () => {
 describe('tenantDb: isolation (tenant B can never read or write tenant A rows)', () => {
   it('exposes exactly the intended surface: no raw db, no client, no execute, no delete', () => {
     const t = tdb(ctxA);
-    expect(Object.keys(t).sort()).toEqual(['get', 'require', 'select', 'tenantId', 'write']);
+    expect(Object.keys(t).sort()).toEqual(['get', 'require', 'select', 'tenantId', 'tenantMeta', 'write']);
     expect('delete' in t).toBe(false);
     expect('db' in t || 'client' in t || 'execute' in t || 'transaction' in t).toBe(false);
   });
