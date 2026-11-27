@@ -522,10 +522,12 @@ export const donors = sqliteTable(
   {
     id: id(),
     tenantId: tenantId(),
-    /** Globally unique login ID printed on receipts, e.g. 'D7K3M9QX' (Crockford base32, no 0/O/1/I). */
+    /** Per-tenant unique donor ID printed on receipts & used for portal login, e.g. 'D-0001'. */
     donorCode: text('donor_code').notNull(),
     name: text('name').notNull(),
+    nameBn: text('name_bn'),
     mobile: text('mobile'),
+    email: text('email'),
     address: text('address'),
     notes: text('notes'),
     pinHash: text('pin_hash'), // null = portal login disabled
@@ -539,7 +541,7 @@ export const donors = sqliteTable(
     updatedAt: updatedAt(),
   },
   (t) => [
-    uniqueIndex('donors_code_uq').on(t.donorCode),
+    uniqueIndex('donors_tenant_code_uq').on(t.tenantId, t.donorCode),
     index('donors_tenant_mobile_idx').on(t.tenantId, t.mobile),
     index('donors_tenant_name_idx').on(t.tenantId, t.name),
   ],

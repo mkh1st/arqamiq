@@ -13,11 +13,12 @@ import { AttachmentPicker, type UploadedAttachment } from '@/components/upload/a
 import { displayName } from '@/lib/display-name';
 import { formatTaka } from '@/lib/money';
 import { cn } from '@/lib/utils';
+import type { DonorDto } from '@/server/donors/service';
 import { postEntryAction } from '@/server/ledger/actions';
 import { LEDGER_ERROR_CODES, type LedgerErrorCode } from '@/server/ledger/error-codes';
 import type { EntryFormOptions } from '@/server/reports/entry-options';
 import { ChipGrid } from './chip-grid';
-import { DonorPlaceholder } from './donor-placeholder';
+import { DonorCombobox } from './donor-combobox';
 import { filterHeadsForFund, filterSubtypesForHead, newIdempotencyKey, parseAmountSafe } from './entry-helpers';
 import { EntryReceiptCard, type EntryReceiptSummary } from './entry-receipt-card';
 
@@ -63,6 +64,7 @@ export function EntryForm({ options }: { options: EntryFormOptions }) {
   const [paymentMethodId, setPaymentMethodId] = useState<string>(() => options.paymentMethods[0]?.id ?? '');
   const [amountRaw, setAmountRaw] = useState('');
   const [entryDate, setEntryDate] = useState(options.today);
+  const [selectedDonor, setSelectedDonor] = useState<DonorDto | null>(null);
   const [payerName, setPayerName] = useState('');
   const [memo, setMemo] = useState('');
   const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
@@ -148,7 +150,8 @@ export function EntryForm({ options }: { options: EntryFormOptions }) {
             paymentMethodId: selectedMethod.id,
             amount: amountPoisha,
             entryDate: options.isCollector ? options.today : entryDate,
-            payerName: payerName.trim() || null,
+            donorId: selectedDonor?.id ?? null,
+            payerName: selectedDonor ? null : payerName.trim() || null,
             memo: memo.trim() || null,
             attachments,
             idempotencyKey,
@@ -173,6 +176,13 @@ export function EntryForm({ options }: { options: EntryFormOptions }) {
         return;
       }
 
+      const payerSummary =
+        kind === 'income'
+          ? selectedDonor
+            ? `${displayName({ name: selectedDonor.name, nameBn: selectedDonor.nameBn }, options.locale)} (${selectedDonor.donorCode})`
+            : res.data.entry.payerName
+          : null;
+
       setConfirmOpen(false);
       setReceipt({
         slug: options.slug,
@@ -189,7 +199,7 @@ export function EntryForm({ options }: { options: EntryFormOptions }) {
           ? displayName({ name: selectedSubtype.name, nameBn: selectedSubtype.nameBn }, options.locale)
           : null,
         methodLabel: selectedMethod.label,
-        payerName: res.data.entry.payerName,
+        payerName: payerSummary,
         replay: res.data.replay,
       });
     } catch {
@@ -202,6 +212,7 @@ export function EntryForm({ options }: { options: EntryFormOptions }) {
   function handleAnotherEntry() {
     // Preserves fundId, kind, headId, subtypeId, paymentMethodId; generates fresh idempotency key!
     setAmountRaw('');
+    setSelectedDonor(null);
     setPayerName('');
     setMemo('');
     setAttachments([]);
@@ -448,7 +459,17 @@ export function EntryForm({ options }: { options: EntryFormOptions }) {
                   )}
                 </div>
 
-                {kind === 'income' && <DonorPlaceholder value={payerName} onChange={setPayerName} />}
+                {kind === 'income' && (
+                  <DonorCombobox
+                    slug={options.slug}
+                    locale={options.locale}
+                    writable={options.writable}
+                    selectedDonor={selectedDonor}
+                    payerName={payerName}
+                    onSelectDonor={setSelectedDonor}
+                    onPayerNameChange={setPayerName}
+                  />
+                )}
 
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor={memoInputId} className="text-sm font-medium text-slate-800">
@@ -525,6 +546,16 @@ export function EntryForm({ options }: { options: EntryFormOptions }) {
             <dd className="text-right font-medium tabular-nums text-slate-900">
               {options.isCollector ? options.today : entryDate}
             </dd>
+            {kind === 'income' && (selectedDonor || payerName.trim()) && (
+              <>
+                <dt className="text-slate-500">{t('confirmFields.payer')}</dt>
+                <dd className="text-right font-medium text-slate-900">
+                  {selectedDonor
+                    ? `${displayName({ name: selectedDonor.name, nameBn: selectedDonor.nameBn }, options.locale)} (${selectedDonor.donorCode})`
+                    : payerName.trim()}
+                </dd>
+              </>
+            )}
             {attachments.length > 0 && (
               <>
                 <dt className="text-slate-500">{t('confirmFields.attachments')}</dt>
