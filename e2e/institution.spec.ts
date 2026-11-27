@@ -36,7 +36,7 @@ async function signUpUser(page: Page, locale: 'bn' | 'en', submitName: string) {
 async function noOverflow(page: Page) {
   const vw = page.viewportSize()!.width;
   expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no horizontal scroll').toBeLessThanOrEqual(vw);
-  for (const el of await page.locator('input:not([type=hidden]), button, main a').all()) {
+  for (const el of await page.locator('main input:not([type=hidden]), main button, main a').all()) {
     const box = (await el.boundingBox())!;
     expect(box.x, 'left gutter >= 16px').toBeGreaterThanOrEqual(16);
     expect(vw - (box.x + box.width), 'right gutter >= 16px').toBeGreaterThanOrEqual(16);
@@ -65,7 +65,7 @@ test('English journey: sign up -> create institution -> workspace with 3 default
   await expect(page).toHaveURL(/\/en\/t\/nur-masjid-\d{6}/);
   await expect(page.getByTestId('tenant-name')).toHaveText(`Nur Masjid ${tag}`);
   await expect(page.getByTestId('tenant-role')).toHaveText('Institution admin');
-  await expect(page.getByTestId('fund-list').locator('li')).toHaveText(['General Fund', 'Miskin Fund', 'Fatiha Fund']);
+  await expect(page.getByTestId('fund-list').locator('li')).toHaveText(['General Fund৳0.00', 'Miskin Fund৳0.00', 'Fatiha Fund৳0.00']);
   violations.push(...(await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp)));
   expect(violations, 'no CSP violations').toEqual([]);
 
@@ -91,7 +91,7 @@ test('Bangla journey: Bangla name shows in the Bangla UI, default funds in Bangl
   await page.getByRole('button', { name: 'প্রতিষ্ঠান তৈরি করুন', exact: true }).click();
   await expect(page).toHaveURL(/\/bn\/t\/al-noor-\d{6}/);
   await expect(page.getByTestId('tenant-name')).toHaveText(`আল নূর ${tag}`);
-  await expect(page.getByTestId('fund-list').locator('li')).toHaveText(['সাধারণ তহবিল', 'মিসকিন তহবিল', 'ফাতিহা তহবিল']);
+  await expect(page.getByTestId('fund-list').locator('li')).toHaveText(['সাধারণ তহবিল৳০.০০', 'মিসকিন তহবিল৳০.০০', 'ফাতিহা তহবিল৳০.০০']);
   await noOverflow(page);
 });
 

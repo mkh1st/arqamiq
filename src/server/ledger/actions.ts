@@ -9,6 +9,7 @@ import { assertWritable, requireRole } from '@/server/auth/rbac';
 import { mapLedgerError, type ActionResult } from './errors';
 import { postEntry, type PostEntryResultData } from './post';
 import { reverseEntry, type ReverseEntryResultData } from './reverse';
+import { listTransactions, type TransactionsPageDto } from './transactions';
 
 function clientIp(hdrs: Headers): string | null {
   const fwd = hdrs.get('x-forwarded-for');
@@ -90,4 +91,27 @@ export async function reverseEntryAction(slug: string, input: unknown): Promise<
     revalidatePath(`/${locale}/t/${ctx.tenant.slug}`, 'layout');
   }
   return result;
+}
+
+/**
+ * Paginated transactions loader for infinite scroll / "আরো দেখুন" button on `/t/[slug]/transactions`.
+ */
+export async function loadMoreTransactionsAction(slug: string, rawFilter: unknown): Promise<ActionResult<TransactionsPageDto>> {
+  const ctx = await getCtx(slug);
+  try {
+    requireRole(ctx, 'collector');
+    const { db, client } = getAuth();
+    return await listTransactions(ctx, { db, client }, rawFilter);
+  } catch (err) {
+    const mapped = mapLedgerError(err);
+    if (mapped.code === 'SERVER_ERROR') {
+      console.error({
+        action: 'transactions.list.action',
+        tenantId: ctx.tenant.id,
+        userId: ctx.user.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    return mapped;
+  }
 }

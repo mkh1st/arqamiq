@@ -363,5 +363,62 @@
     },
     "pdfError": "Could not create PDF. Please try again.",
     "whatsappGreeting": "{institution} — Receipt {receiptNo} ({amount}). Verify: {url}"
+  },
+  "transactions": {
+    "title": "Transactions",
+    "subtitleOwn": "Showing your own collections only",
+    "newEntry": "New entry",
+    "empty": "No transactions found for these filters.",
+    "loadMore": "Load more",
+    "loadingMore": "Loading more...",
+    "reversedBadge": "Voided",
+    "openReceipt": "Receipt",
+    "reverseBtn": "Reverse",
+    "filters": {
+      "toggle": "Filters",
+      "fund": "Fund",
+      "allFunds": "All funds",
+      "head": "Head",
+      "allHeads": "All heads",
+      "type": "Type",
+      "allTypes": "All types",
+      "income": "Income",
+      "expense": "Expense",
+      "reversal": "Reversal",
+      "dateFrom": "From date",
+      "dateTo": "To date",
+      "apply": "Apply filters",
+      "clear": "Clear"
+    },
+    "columns": {
+      "date": "Date",
+      "details": "Details",
+      "method": "Method",
+      "amount": "Amount",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "reverse": {
+      "title": "Reverse transaction",
+      "desc": "Original entries stay in the audit trail; a mirrored reversal will be posted and its receipt voided.",
+      "reasonLabel": "Reason for reversal",
+      "reasonPlaceholder": "e.g. Entered wrong amount",
+      "reasonRequired": "Enter a reason for reversal",
+      "submit": "Confirm reversal",
+      "submitting": "Reversing...",
+      "close": "Close",
+      "success": "Transaction reversed"
+    },
+    "types": {
+      "income": "Income",
+      "expense": "Expense",
+      "reversal": "Reversal",
+      "transfer": "Transfer",
+      "goods_receipt": "Goods receipt",
+      "goods_sale": "Goods sale",
+      "goods_distribution": "Goods distribution",
+      "goods_writeoff": "Goods write-off",
+      "opening_balance": "Opening balance"
+    }
   }
 }

@@ -1,19 +1,9 @@
 import { z } from 'zod';
 import { isEntryDate } from '@/lib/date';
 import { MAX_POISHA, MoneyError, toPoisha } from '@/lib/money';
+import { trimText } from '@/lib/text';
 
-/**
- * Pure Zod schemas for ledger posting. Imports only client-safe modules so entry forms
- * can share the exact same validation without pulling server/db code into client bundles.
- *
- * The whitespace strip range mirrors `src/db/ws.ts` (`WS_SQL`) code point for code point
- * (verified by `errors.test.ts`).
- */
-const WS_EDGE = /^[\u0009-\u000D\u0020\u0085\u00A0\u1680\u2000-\u200D\u2028\u2029\u202F\u205F\u3000\uFEFF]+|[\u0009-\u000D\u0020\u0085\u00A0\u1680\u2000-\u200D\u2028\u2029\u202F\u205F\u3000\uFEFF]+$/g;
-
-export function trimText(s: string): string {
-  return s.replace(WS_EDGE, '');
-}
+export { trimText };
 
 const requiredId = z
   .string()
@@ -124,3 +114,24 @@ export const reverseEntrySchema = z.object({
 });
 
 export type ReverseEntryInput = z.infer<typeof reverseEntrySchema>;
+
+export const TRANSACTION_TYPE_FILTERS = ['all', 'income', 'expense', 'reversal'] as const;
+
+export const transactionCursorSchema = z.object({
+  entryDate: entryDateSchema,
+  createdAtMs: z.number().int(),
+  id: requiredId,
+});
+
+export const transactionsFilterSchema = z.object({
+  fundId: optionalNullableText(64),
+  headId: optionalNullableText(64),
+  type: z.enum(TRANSACTION_TYPE_FILTERS).optional().default('all'),
+  dateFrom: entryDateSchema.nullable().optional().default(null),
+  dateTo: entryDateSchema.nullable().optional().default(null),
+  limit: z.number().int().min(1).max(50).optional().default(20),
+  cursor: transactionCursorSchema.nullable().optional().default(null),
+});
+
+export type TransactionCursor = z.infer<typeof transactionCursorSchema>;
+export type TransactionsFilterInput = z.infer<typeof transactionsFilterSchema>;

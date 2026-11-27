@@ -363,5 +363,62 @@
     },
     "pdfError": "PDF তৈরি করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।",
     "whatsappGreeting": "{institution} — রসিদ {receiptNo} ({amount})। যাচাই লিংক: {url}"
+  },
+  "transactions": {
+    "title": "লেনদেন তালিকা",
+    "subtitleOwn": "শুধুমাত্র আপনার আদায়কৃত লেনদেন",
+    "newEntry": "নতুন এন্ট্রি",
+    "empty": "এই ফিল্টারে কোনো লেনদেন পাওয়া যায়নি।",
+    "loadMore": "আরো দেখুন",
+    "loadingMore": "আরো লোড হচ্ছে...",
+    "reversedBadge": "বাতিলকৃত",
+    "openReceipt": "রসিদ",
+    "reverseBtn": "বাতিল করুন",
+    "filters": {
+      "toggle": "ফিল্টার",
+      "fund": "তহবিল",
+      "allFunds": "সব তহবিল",
+      "head": "খাত",
+      "allHeads": "সব খাত",
+      "type": "ধরন",
+      "allTypes": "সব ধরন",
+      "income": "আয়",
+      "expense": "ব্যয়",
+      "reversal": "বাতিল এন্ট্রি",
+      "dateFrom": "শুরুর তারিখ",
+      "dateTo": "শেষ তারিখ",
+      "apply": "ফিল্টার প্রয়োগ",
+      "clear": "মুছুন"
+    },
+    "columns": {
+      "date": "তারিখ",
+      "details": "বিবরণ",
+      "method": "মাধ্যম",
+      "amount": "পরিমাণ",
+      "status": "অবস্থা",
+      "actions": "কাজ"
+    },
+    "reverse": {
+      "title": "লেনদেন বাতিল করুন",
+      "desc": "মূল হিসাব মোছা হবে না; বিপরীত সংশোধন এন্ট্রি যোগ হবে এবং রসিদ বাতিল হিসেবে চিহ্নিত হবে।",
+      "reasonLabel": "বাতিলের কারণ",
+      "reasonPlaceholder": "যেমন: ভুল অঙ্ক লেখা হয়েছে",
+      "reasonRequired": "বাতিলের কারণ লিখুন",
+      "submit": "নিশ্চিত বাতিল করুন",
+      "submitting": "বাতিল হচ্ছে...",
+      "close": "বন্ধ করুন",
+      "success": "লেনদেনটি বাতিল করা হয়েছে"
+    },
+    "types": {
+      "income": "আয়",
+      "expense": "ব্যয়",
+      "reversal": "বাতিল এন্ট্রি",
+      "transfer": "স্থানান্তর",
+      "goods_receipt": "পণ্য গ্রহণ",
+      "goods_sale": "পণ্য বিক্রয়",
+      "goods_distribution": "পণ্য বিতরণ",
+      "goods_writeoff": "পণ্য বিনষ্ট",
+      "opening_balance": "প্রারম্ভিক ব্যালেন্স"
+    }
   }
 }
