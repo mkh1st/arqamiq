@@ -23,7 +23,7 @@ import type {
   SettingsErrorCode,
   SubtypeSettingsDto,
 } from '@/server/settings/service';
-import { resolveFieldError } from './settings-helpers';
+import { resolveFieldError, validateCodeClient, validateNameClient } from './settings-helpers';
 
 type HeadSheetState =
   | { mode: 'closed' }
@@ -128,6 +128,23 @@ export function HeadsTab({
   const handleHeadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (hPending || headSheet.mode === 'closed') return;
+
+    const clientErrs: Record<string, string[]> = {};
+    if (headSheet.mode === 'create') {
+      const codeErr = validateCodeClient(hCode);
+      if (codeErr) clientErrs.code = [codeErr];
+    }
+    const nameErr = validateNameClient(hName);
+    if (nameErr) clientErrs.name = [nameErr];
+    if (hScope === 'fund' && hFundIds.length === 0) {
+      clientErrs.fundIds = ['fundScopeRequired'];
+    }
+    if (Object.keys(clientErrs).length > 0) {
+      setHFieldErrs(clientErrs);
+      setHFormErr(formatErr('INVALID_INPUT'));
+      return;
+    }
+
     setHPending(true);
     setHFormErr(null);
     setHFieldErrs(undefined);
@@ -203,6 +220,20 @@ export function HeadsTab({
   const handleSubtypeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (sPending || subSheet.mode === 'closed') return;
+
+    const clientErrs: Record<string, string[]> = {};
+    if (subSheet.mode === 'create') {
+      const codeErr = validateCodeClient(sCode);
+      if (codeErr) clientErrs.code = [codeErr];
+    }
+    const nameErr = validateNameClient(sName);
+    if (nameErr) clientErrs.name = [nameErr];
+    if (Object.keys(clientErrs).length > 0) {
+      setSFieldErrs(clientErrs);
+      setSFormErr(formatErr('INVALID_INPUT'));
+      return;
+    }
+
     setSPending(true);
     setSFormErr(null);
     setSFieldErrs(undefined);
@@ -324,7 +355,10 @@ export function HeadsTab({
                     <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
                       {head.scope === 'global'
                         ? t('badges.globalScope')
-                        : t('badges.fundScope', { count: head.allowedFundIds.length })}
+                        : head.allowedFundIds
+                            .map((fid) => funds.find((f) => f.id === fid)?.code)
+                            .filter(Boolean)
+                            .join(', ') || t('badges.fundScope', { count: head.allowedFundIds.length })}
                     </span>
                     <span
                       data-testid={`head-status-${head.code}`}

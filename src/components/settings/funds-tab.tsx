@@ -11,7 +11,7 @@ import { displayName } from '@/lib/display-name';
 import { cn } from '@/lib/utils';
 import { createFundAction, toggleFundActiveAction, updateFundAction } from '@/server/settings/actions';
 import type { FundSettingsDto, SettingsErrorCode } from '@/server/settings/service';
-import { resolveFieldError } from './settings-helpers';
+import { resolveFieldError, validateCodeClient, validateNameClient } from './settings-helpers';
 
 type FundSheetState =
   | { mode: 'closed' }
@@ -81,6 +81,20 @@ export function FundsTab({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (pending || sheet.mode === 'closed') return;
+
+    const clientErrs: Record<string, string[]> = {};
+    if (sheet.mode === 'create') {
+      const codeErr = validateCodeClient(code);
+      if (codeErr) clientErrs.code = [codeErr];
+    }
+    const nameErr = validateNameClient(name);
+    if (nameErr) clientErrs.name = [nameErr];
+    if (Object.keys(clientErrs).length > 0) {
+      setFieldErrors(clientErrs);
+      setFormErr(formatErr('INVALID_INPUT'));
+      return;
+    }
+
     setPending(true);
     setFormErr(null);
     setFieldErrors(undefined);
