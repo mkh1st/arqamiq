@@ -159,11 +159,24 @@ async function loadBengaliFontBase64(): Promise<string> {
   return cachedFontBase64;
 }
 
+/** Triggers a browser download from a generated Blob. */
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  const blobUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = blobUrl;
+  a.download = filename;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 2_000);
+}
+
 /**
  * Lazy-loads `pdfmake` and embeds the subsetted Noto Sans Bengali font on first click.
  * Never statically imported so entry/dashboard JS budgets remain small.
  */
-export async function downloadReceiptPdf(
+export async function generateReceiptPdfBlob(
   receipt: PublicReceiptDto,
   locale: 'bn' | 'en',
   shareUrl: string,
@@ -186,17 +199,17 @@ export async function downloadReceiptPdf(
   });
 
   const def = buildReceiptDocDefinition(receipt, locale, shareUrl, labels);
-  const blob = await pdfMake.createPdf(def).getBlob();
+  return pdfMake.createPdf(def).getBlob();
+}
 
-  const blobUrl = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = blobUrl;
-  a.download = `${receipt.receiptNo}.pdf`;
-  a.rel = 'noopener';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(blobUrl), 2_000);
-
+/** Generates the receipt PDF and downloads it to the device. */
+export async function downloadReceiptPdf(
+  receipt: PublicReceiptDto,
+  locale: 'bn' | 'en',
+  shareUrl: string,
+  labels: ReceiptPdfLabels,
+): Promise<Blob> {
+  const blob = await generateReceiptPdfBlob(receipt, locale, shareUrl, labels);
+  triggerBlobDownload(blob, `${receipt.receiptNo}.pdf`);
   return blob;
 }

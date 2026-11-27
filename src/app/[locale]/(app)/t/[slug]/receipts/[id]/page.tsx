@@ -68,7 +68,15 @@ export default async function StaffReceiptPage({
           <span>{t('actions.backToWorkspace')}</span>
         </Link>
       </div>
-      <ReceiptView receipt={receipt} locale={lang} shareUrl={shareUrl} staffMemo={receipt.memo} />
+      <ReceiptView
+        receipt={receipt}
+        locale={lang}
+        shareUrl={shareUrl}
+        staffMemo={receipt.memo}
+        tenantSlug={ctx.tenant.slug}
+        receiptId={receipt.receiptId}
+        donorMobile={receipt.donorMobile}
+      />
     </main>
   );
 }

@@ -36,18 +36,26 @@ export interface PublicReceiptDto {
   collectorName: string;
 }
 
-/** Authenticated staff DTO adds internal receipt/entry IDs and staff memo for `/t/[slug]/receipts/[id]`. */
+/** Authenticated staff DTO adds internal receipt/entry IDs, donor mobile, and staff memo for `/t/[slug]/receipts/[id]`. */
 export interface TenantReceiptDto extends PublicReceiptDto {
   receiptId: string;
   entryId: string;
   memo: string | null;
+  donorMobile: string | null;
   canReverse: boolean;
 }
 
 async function hydrateReceiptRow(
   db: Db,
   receipt: typeof schema.receipts.$inferSelect,
-): Promise<{ dto: PublicReceiptDto; entryId: string; createdBy: string; postedAt: Date | null; memo: string | null } | null> {
+): Promise<{
+  dto: PublicReceiptDto;
+  entryId: string;
+  createdBy: string;
+  postedAt: Date | null;
+  memo: string | null;
+  donorMobile: string | null;
+} | null> {
   const [entry] = await db
     .select()
     .from(schema.journalEntries)
@@ -91,7 +99,7 @@ async function hydrateReceiptRow(
       : Promise.resolve([]),
     receipt.donorId
       ? db
-          .select({ name: schema.donors.name, donorCode: schema.donors.donorCode })
+          .select({ name: schema.donors.name, donorCode: schema.donors.donorCode, mobile: schema.donors.mobile })
           .from(schema.donors)
           .where(and(eq(schema.donors.id, receipt.donorId), eq(schema.donors.tenantId, receipt.tenantId)))
           .limit(1)
@@ -131,7 +139,14 @@ async function hydrateReceiptRow(
     collectorName: collector?.name ?? '',
   };
 
-  return { dto, entryId: entry.id, createdBy: entry.createdBy, postedAt: entry.postedAt, memo: entry.memo };
+  return {
+    dto,
+    entryId: entry.id,
+    createdBy: entry.createdBy,
+    postedAt: entry.postedAt,
+    memo: entry.memo,
+    donorMobile: donor?.mobile ?? null,
+  };
 }
 
 /** Public verification lookup by unguessable `share_token`. Returns `null` for malformed or unknown tokens. */
@@ -172,6 +187,7 @@ export async function getTenantReceiptById(
     receiptId: receipt.id,
     entryId: res.entryId,
     memo: res.memo,
+    donorMobile: res.donorMobile,
     canReverse: !res.dto.isVoided && can(ctx, 'entry.reverse', { createdBy: res.createdBy, postedAt: res.postedAt ?? undefined }, now),
   };
 }

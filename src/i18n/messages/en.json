@@ -355,6 +355,7 @@
     },
     "actions": {
       "shareWhatsapp": "Share on WhatsApp",
+      "moreShareOptions": "Message / PDF / Multiple",
       "downloadPdf": "Download PDF",
       "downloadingPdf": "Preparing PDF...",
       "print": "Print (80mm)",
@@ -420,5 +421,48 @@
       "goods_writeoff": "Goods write-off",
       "opening_balance": "Opening balance"
     }
+  },
+  "share": {
+    "sheetTitle": "Share via WhatsApp",
+    "sheetDesc": "Prepare a message or receipt and hand it off to WhatsApp on your own phone.",
+    "close": "Close",
+    "tabs": {
+      "single": "Single recipient",
+      "bulk": "Multiple recipients"
+    },
+    "phoneLabel": "Recipient mobile number (optional)",
+    "phonePlaceholder": "e.g. 017XXXXXXXX or +880...",
+    "phoneHintValid": "Normalized: wa.me/{phone}",
+    "phoneHintBlank": "Leave blank to pick any chat or group inside WhatsApp.",
+    "phoneHintInvalid": "Enter a valid mobile number (e.g. 017XXXXXXXX or E.164)",
+    "templateLabel": "Message template",
+    "templateLangLabel": "Message language",
+    "templates": {
+      "receipt": "Digital receipt",
+      "receiptDonor": "Receipt with donor greeting",
+      "pledgeReminder": "Pledge reminder",
+      "generalNotice": "General message"
+    },
+    "messageLabel": "Message (editable before sending)",
+    "charCount": "{count} / {max} chars",
+    "truncatedWarning": "Long message was shortened to stay within WhatsApp link limits.",
+    "noSecretsNotice": "For security, PINs and passwords are never prefilled in messages.",
+    "sendWhatsappBtn": "Send in WhatsApp",
+    "sharePdfBtn": "Share receipt PDF file",
+    "sharingPdfBtn": "Preparing PDF...",
+    "shareSheetHint": "Use your phone's share sheet to send the PDF to WhatsApp, a contact, or a group.",
+    "fileSharedSuccess": "Share sheet opened.",
+    "fileShareCancelled": "Share cancelled.",
+    "fileFallbackNotice": "Direct file sharing isn't supported in this browser (e.g. desktop). The receipt PDF has been downloaded—use WhatsApp below or attach the file manually.",
+    "fileShareError": "Could not prepare or share the PDF file.",
+    "bulkNotice": "WhatsApp has no bulk send without WhatsApp Business API. Tap each recipient below to open WhatsApp one by one.",
+    "bulkProgress": "{done} / {total} done",
+    "bulkLoading": "Loading recipients...",
+    "bulkEmpty": "No active donors or members with phone numbers found.",
+    "bulkLoadError": "Could not load recipients.",
+    "bulkSendOne": "Send",
+    "bulkSentDone": "Done",
+    "bulkUndo": "Undo",
+    "bulkInvalidPhone": "Invalid number"
   }
 }

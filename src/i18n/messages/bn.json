@@ -355,6 +355,7 @@
     },
     "actions": {
       "shareWhatsapp": "WhatsApp-এ শেয়ার",
+      "moreShareOptions": "বার্তা / PDF / একাধিক সদস্য",
       "downloadPdf": "PDF ডাউনলোড",
       "downloadingPdf": "PDF তৈরি হচ্ছে...",
       "print": "প্রিন্ট (80mm)",
@@ -420,5 +421,48 @@
       "goods_writeoff": "পণ্য বিনষ্ট",
       "opening_balance": "প্রারম্ভিক ব্যালেন্স"
     }
+  },
+  "share": {
+    "sheetTitle": "WhatsApp-এ শেয়ার করুন",
+    "sheetDesc": "আপনার নিজের ফোনের WhatsApp ব্যবহার করে বার্তা বা রসিদ পাঠান।",
+    "close": "বন্ধ করুন",
+    "tabs": {
+      "single": "একজনকে পাঠান",
+      "bulk": "একাধিক সদস্য"
+    },
+    "phoneLabel": "প্রাপকের মোবাইল নম্বর (ঐচ্ছিক)",
+    "phonePlaceholder": "যেমন: 017XXXXXXXX বা +880...",
+    "phoneHintValid": "সঠিক নম্বর: wa.me/{phone}",
+    "phoneHintBlank": "নম্বর না দিলে WhatsApp খুলে চ্যাট বা গ্রুপ বেছে নিতে পারবেন।",
+    "phoneHintInvalid": "সঠিক মোবাইল নম্বর দিন (যেমন 017XXXXXXXX অথবা আন্তর্জাতিক নম্বর)",
+    "templateLabel": "বার্তার ধরন",
+    "templateLangLabel": "বার্তার ভাষা",
+    "templates": {
+      "receipt": "ডিজিটাল রসিদ",
+      "receiptDonor": "দাতার নামসহ রসিদ",
+      "pledgeReminder": "বকেয়া / প্রতিশ্রুতি স্মরণ",
+      "generalNotice": "সাধারণ বার্তা"
+    },
+    "messageLabel": "বার্তা (পাঠানোর আগে বদলাতে পারবেন)",
+    "charCount": "{count} / {max} অক্ষর",
+    "truncatedWarning": "WhatsApp লিংকে পুরোটা ধরে না বলে দীর্ঘ বার্তা ছোট করা হয়েছে।",
+    "noSecretsNotice": "নিরাপত্তার জন্য বার্তায় কখনোই পিন বা পাসওয়ার্ড আগে থেকে লেখা হয় না।",
+    "sendWhatsappBtn": "WhatsApp-এ পাঠান",
+    "sharePdfBtn": "রসিদ PDF ফাইল শেয়ার করুন",
+    "sharingPdfBtn": "PDF তৈরি হচ্ছে...",
+    "shareSheetHint": "ফোনের শেয়ার মেনু থেকে WhatsApp, নির্দিষ্ট ব্যক্তি বা গ্রুপ বেছে PDF পাঠাতে পারবেন।",
+    "fileSharedSuccess": "শেয়ার মেনু খোলা হয়েছে।",
+    "fileShareCancelled": "শেয়ার বাতিল করা হয়েছে।",
+    "fileFallbackNotice": "এই ব্রাউজারে সরাসরি ফাইল শেয়ার চালু নেই (যেমন ডেস্কটপ)। রসিদ PDF ডাউনলোড হয়েছে—এখন নিচের বাটনে WhatsApp-এ লিংক বা ডাউনলোড করা ফাইল পাঠাতে পারেন।",
+    "fileShareError": "PDF ফাইল তৈরি বা শেয়ার করা যায়নি।",
+    "bulkNotice": "WhatsApp Business API ছাড়া একসাথে বাল্ক মেসেজ পাঠানো যায় না। নিচের তালিকা থেকে এক এক করে ট্যাপ করে নিজের WhatsApp থেকে পাঠান।",
+    "bulkProgress": "{done} / {total} সম্পন্ন",
+    "bulkLoading": "সদস্য ও দাতাদের তালিকা লোড হচ্ছে...",
+    "bulkEmpty": "মোবাইল নম্বরসহ কোনো সক্রিয় দাতা বা সদস্য পাওয়া যায়নি।",
+    "bulkLoadError": "প্রাপকদের তালিকা লোড করা যায়নি।",
+    "bulkSendOne": "পাঠান",
+    "bulkSentDone": "পাঠানো হয়েছে",
+    "bulkUndo": "পূর্বাবস্থায় ফেরান",
+    "bulkInvalidPhone": "সঠিক নম্বর নেই"
   }
 }

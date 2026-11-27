@@ -1,15 +1,15 @@
 {
   "project": "ArqamiQ — Intelligent Ledger for Modern Institutions",
   "stack": "Next.js 15 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
-  "current_phase": "P4",
+  "current_phase": "P5",
   "current_task": {
-    "id": "P4-S06",
-    "title": "Share by WhatsApp from the user's own phone (no messaging provider)",
-    "details": "The app prepares a message (text + receipt link or file) and hands it to WhatsApp on the person's own phone; the app never sends and uses no Twilio or similar.",
-    "next_action": "Single recipient wa.me/<number>?text=<message> link builder, Web Share API (files) + download fallback, checklist UI for multi-recipient share, editable bn/en message templates without secrets, share audit logging",
+    "id": "P5-S01",
+    "title": "Funds, heads, sub-types and payment methods management",
+    "details": "inst_admin manages master data with soft deactivation only.",
+    "next_action": "Build inst_admin settings UI & server actions for funds, heads, sub-types and payment methods CRUD (bn/en), is_active toggle, and restricted flag guard (FUND_CHANGE_BLOCKED)",
     "files": [
-      "src/components/share/*",
-      "src/lib/whatsapp.ts"
+      "src/app/[locale]/(app)/t/[slug]/settings/*",
+      "src/server/settings/*"
     ],
     "notes": []
   },
@@ -55,7 +55,8 @@
       "2026-11-26: P3-S03 improvement review (SigV4 Content-Length binding, MIME-ext/duplicate-key validation, collector GET IDOR check, camera capture & TOO_MANY_FILES UX) + P4-S01 done (brand palette from concept-logo.jpg, AppShell, BottomNav + desktop sidebar, zero-inline-style BottomSheet, StickyActionBar, Money, FundPills/ModeToggle, Skeleton/Empty/Error, wired into /t/[slug]). Targeted verify: typecheck 0, lint 0, i18n ok, 10 vitest + 84 Chrome Playwright tests passed across 360/375/1280px. Next: P4-S02.",
       "2026-11-27: P4-S02 done (3-step entry flow at /t/[slug]/entry, recent-first collector-scoped loader + TenantReader.tenantMeta(), ChipGrid, client-safe error-codes.ts, exact poisha parsing, Confirm BottomSheet + idempotent postEntryAction + Receipt view preserving fund/head on Another entry). Targeted checks: typecheck 0, lint 0, i18n ok, vitest 5 files/98 passed, e2e/entry.spec.ts 9/9 passed across 360/375/1280px. Next: P4-S03.",
       "2026-11-27: P4-S03 done (getPublicReceiptByToken zero-ID/PII DTO, getTenantReceiptById RBAC, pure SVG QR path, lazy pdfmake + NotoSansBengali-Regular.ttf <60 KB PDF, 80mm print CSS, public /receipt/[token] & staff /t/[slug]/receipts/[id], wa.me share, VOID watermark). Verified: typecheck 0, lint 0, i18n ok, vitest 8 files/127 passed, e2e/receipt.spec.ts 3/3 passed (360/375/1280px). Next: P4-S04.",
-      "2026-11-27: P4-S04 done (listTransactions SQL collector createdBy filter + keyset pagination, loadMoreTransactionsAction, mobile cards + desktop table, fund/head/type/date filters, IntersectionObserver + 'আরো দেখুন', reverse BottomSheet -> reverseEntryAction, client-safe src/lib/text.ts avoiding Zod v4 allowsEval CSP issue). Full npm run verify green: typecheck 0, lint 0, vitest 25 files/518 passed, i18n:check ok, test:ledger 105 passed, test:e2e 201 passed (360/375/1280px). Next: P4-S06."
+      "2026-11-27: P4-S04 done (listTransactions SQL collector createdBy filter + keyset pagination, loadMoreTransactionsAction, mobile cards + desktop table, fund/head/type/date filters, IntersectionObserver + 'আরো দেখুন', reverse BottomSheet -> reverseEntryAction, client-safe src/lib/text.ts avoiding Zod v4 allowsEval CSP issue). Full npm run verify green: typecheck 0, lint 0, vitest 25 files/518 passed, i18n:check ok, test:ledger 105 passed, test:e2e 201 passed (360/375/1280px). Next: P4-S06.",
+      "2026-11-27: P4-S06 done & Phase P4 closed (src/lib/whatsapp.ts E.164 without-+ normalization, UTF-8 safe Bangla length clipping, secret-stripped editable bn/en templates, Web Share API feature detection + download fallback; src/components/share/* WhatsAppShareSheet & BulkWhatsappChecklist; src/server/share/* tenant-scoped recipients + non-body share.whatsapp audit; donorMobile staff-only on TenantReceiptDto). Full Phase P4 npm run verify green: typecheck 0, lint 0, vitest 27 files/530 passed, i18n:check ok, test:ledger 105 passed, test:e2e 204 passed (360/375/1280px). Next: P5-S01."
     ]
   },
   "agent_protocol": [
@@ -1626,9 +1627,9 @@
       "id": "P4-S06",
       "phase": "P4",
       "title": "Share by WhatsApp from the user's own phone (no messaging provider)",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P4-S03"
       ],
@@ -1645,7 +1646,11 @@
       ],
       "files": [
         "src/components/share/*",
-        "src/lib/whatsapp.ts"
+        "src/lib/whatsapp.ts",
+        "src/server/share/*",
+        "src/components/receipt/receipt-actions.tsx",
+        "src/lib/pdf/receipt-pdf.ts",
+        "src/server/ledger/receipts.ts"
       ],
       "acceptance": [
         "Link builder tested: number normalisation, URL-encoding of Bangla text, length limits",
@@ -1666,20 +1671,23 @@
         "No secrets in templates"
       ],
       "verify": [
-        "Playwright at 375px; manual check on a real Android phone"
+        "Playwright at 375px; manual check on a real Android phone",
+        "npm run verify (typecheck, lint, vitest 27 files/530 passed, i18n:check ok, ledger smoke 105 passed, test:e2e 204 passed across 360/375/1280px incl. e2e/share.spec.ts)"
       ],
-      "completed_at": null,
+      "completed_at": "2026-11-27",
       "notes": [
         "Added 2026-11-24 from the user's request: share from the user's own WhatsApp, not from the app.",
-        "Member and donor recipients arrive with P5-S02 and P6-S01; until then the receipt share needs only the receipt link."
-      ]
+        "Member and donor recipients arrive with P5-S02 and P6-S01; until then the receipt share needs only the receipt link.",
+        "2026-11-27: Implemented src/lib/whatsapp.ts (BD/intl phone normalization to E.164 without +, Unicode code-point & UTF-8 encoded URL clipping, bn/en editable templates with secret-key stripping, navigator.share({ files }) + download fallback), src/components/share/* (WhatsAppShareSheet + BulkWhatsappChecklist with explicit WhatsApp Business API notice), src/server/share/* (tenant-isolated active donor lookup, strict audit schema logging who/receipt/count without message body), and staff-only donorMobile hydration on TenantReceiptDto. Full npm run verify green."
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P5-S01",
       "phase": "P5",
       "title": "Funds, heads, sub-types and payment methods management",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P4-S01",
@@ -2850,6 +2858,6 @@
       ]
     }
   ],
-  "last_saved": "2026-11-27T00:24:05Z",
+  "last_saved": "2026-11-27T00:52:07Z",
   "last_full_progress_save": null
 }

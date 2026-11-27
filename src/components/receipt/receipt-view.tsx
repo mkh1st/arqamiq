@@ -13,13 +13,25 @@ export interface ReceiptViewProps {
   shareUrl: string;
   /** Shown only on authenticated staff views, never on `/receipt/[token]`. */
   staffMemo?: string | null;
+  /** Passed only on authenticated staff views so share auditing & donor lookup work safely. */
+  tenantSlug?: string;
+  receiptId?: string;
+  donorMobile?: string | null;
 }
 
 /**
  * Shared 80mm-print-friendly & mobile-first receipt presentation.
  * Used identically on `/[locale]/receipt/[token]` (public verification) and `/t/[slug]/receipts/[id]` (staff).
  */
-export async function ReceiptView({ receipt, locale, shareUrl, staffMemo }: ReceiptViewProps) {
+export async function ReceiptView({
+  receipt,
+  locale,
+  shareUrl,
+  staffMemo,
+  tenantSlug,
+  receiptId,
+  donorMobile,
+}: ReceiptViewProps) {
   const t = await getTranslations('receipt');
   const tUi = await getTranslations('ui');
 
@@ -147,7 +159,14 @@ export async function ReceiptView({ receipt, locale, shareUrl, staffMemo }: Rece
         </footer>
       </article>
 
-      <ReceiptActions receipt={receipt} locale={locale} shareUrl={shareUrl} />
+      <ReceiptActions
+        receipt={receipt}
+        locale={locale}
+        shareUrl={shareUrl}
+        tenantSlug={tenantSlug}
+        receiptId={receiptId}
+        donorMobile={donorMobile}
+      />
     </div>
   );
 }
