@@ -200,6 +200,7 @@
     "close": "Close",
     "moreTitle": "More options",
     "uploads": "Attachments & uploads",
+    "transfers": "Inter-fund transfers",
     "settings": "Settings",
     "workspaceNav": "Institution navigation",
     "nav": {
@@ -812,6 +813,120 @@
         "slug": "URL name",
         "logoReference": "Logo reference"
       }
+    }
+  },
+  "transfers": {
+    "title": "Inter-fund transfers",
+    "subtitle": "Move balances between funds while preserving Shariah restriction rules and Tamleek audit evidence.",
+    "newTransfer": "New transfer",
+    "readOnlyNotice": "Transfers cannot be created or approved in your current read-only mode.",
+    "needTwoFunds": "At least two active funds and one active payment method are required for a transfer.",
+    "fundBalancesTitle": "Liquid balances by fund",
+    "pendingTitle": "Pending approvals ({count})",
+    "historyTitle": "Transfer history",
+    "emptyTitle": "No inter-fund transfers yet",
+    "emptyDesc": "Move money between funds here. Restricted funds automatically require a Tamleek note and admin approval.",
+    "emptyHistory": "No completed, rejected, or cancelled transfers yet.",
+    "shariahAdminNotice": {
+      "makerChecker": "Shariah maker-checker active ({admins} active admins): a different institution admin must approve any restricted fund transfer.",
+      "soloAdmin": "Solo-admin mode (1 active admin): you may confirm your own restricted transfer with a Tamleek note; the admin count snapshot is audited."
+    },
+    "status": {
+      "pending_approval": "Pending approval",
+      "posted": "Posted",
+      "rejected": "Rejected",
+      "cancelled": "Cancelled"
+    },
+    "mode": {
+      "direct": "Direct",
+      "maker_checker": "Maker-checker",
+      "solo_admin": "Solo-admin"
+    },
+    "card": {
+      "from": "From",
+      "to": "To",
+      "reason": "Reason",
+      "tamleek": "Tamleek / Hilla note",
+      "proof": "Tamleek proof",
+      "viewProof": "View proof",
+      "requestedBy": "Requested by {name}",
+      "approvedBy": "Approved by {name}",
+      "rejectedBy": "Rejected by {name}",
+      "decisionNote": "Decision note",
+      "adminSnapshot": "{count} active admin(s) at approval",
+      "makerCheckerWaiting": "Waiting for another admin to approve (maker-checker rule)."
+    },
+    "actions": {
+      "approve": "Approve & post",
+      "reject": "Reject",
+      "cancel": "Cancel request"
+    },
+    "form": {
+      "title": "New inter-fund transfer",
+      "fromFund": "From fund",
+      "toFund": "To fund",
+      "fromPm": "From payment method",
+      "toPm": "To payment method",
+      "availableBalance": "Available in this account: {balance}",
+      "amount": "Amount (৳)",
+      "amountPlaceholder": "e.g. 1000 or ১০০০",
+      "entryDate": "Transfer date",
+      "restrictedDateHint": "Restricted fund transfers post to the ledger on the approval date.",
+      "reason": "Reason",
+      "reasonPlaceholder": "e.g. Cover general operating shortfall after Tamleek",
+      "shariahWarningTitle": "Restricted fund transfer (Shariah / Tamleek required)",
+      "shariahWarningBody": "Transfers out of a restricted fund (such as Zakat/Miskin) require a Tamleek/Hilla explanation of at least 10 characters and go to Pending Approval before any money moves.",
+      "tamleekNote": "Tamleek / Hilla note",
+      "tamleekPlaceholder": "Describe how ownership passed to an eligible recipient (min 10 characters)",
+      "tamleekAttachment": "Tamleek proof attachment (optional)",
+      "noAttachment": "No attachment",
+      "attachmentOption": "{mime} · {kb} KB · {ref} ({time})",
+      "uploadProofHint": "Or upload a new compressed proof image/PDF:",
+      "submitDirect": "Post transfer now",
+      "submitRequest": "Submit for approval",
+      "submitting": "Submitting..."
+    },
+    "approveSheet": {
+      "title": "Approve and post transfer",
+      "desc": "Post {amount} from {from} to {to} onto the ledger today.",
+      "soloConfirm": "Solo-admin confirmation: you are the only active institution admin. This approval and admin count snapshot will be permanently audited.",
+      "noteLabel": "Approval note (optional)",
+      "notePlaceholder": "e.g. Verified Tamleek slip",
+      "confirm": "Approve & post",
+      "pending": "Posting..."
+    },
+    "rejectSheet": {
+      "title": "Reject transfer request",
+      "desc": "Reject the {amount} request from {from} to {to}. No ledger balance will change.",
+      "noteLabel": "Rejection reason",
+      "notePlaceholder": "Enter a clear reason (min 5 characters)",
+      "confirm": "Reject request",
+      "pending": "Rejecting..."
+    },
+    "cancelSheet": {
+      "title": "Cancel transfer request",
+      "desc": "Cancel the {amount} pending transfer from {from} to {to}.",
+      "noteLabel": "Cancellation note (optional)",
+      "notePlaceholder": "e.g. Requested in error",
+      "confirm": "Cancel request",
+      "pending": "Cancelling..."
+    },
+    "messages": {
+      "directPosted": "Transfer posted directly.",
+      "requestCreated": "Restricted transfer submitted for approval.",
+      "approved": "Transfer approved and posted.",
+      "rejected": "Transfer request rejected.",
+      "cancelled": "Transfer request cancelled."
+    },
+    "fieldErrors": {
+      "sameFund": "Source and destination funds must be different.",
+      "reasonTooShort": "Enter a reason of at least 5 characters.",
+      "tamleekTooShort": "Tamleek/Hilla note must be at least 10 characters.",
+      "decisionNoteTooShort": "Enter a rejection reason of at least 5 characters.",
+      "tooLong": "The text exceeds the maximum allowed length.",
+      "required": "Please fill in this field.",
+      "invalidDate": "Choose a valid date.",
+      "futureDate": "Transfer date cannot be in the future."
     }
   }
 }

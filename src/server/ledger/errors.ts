@@ -92,6 +92,15 @@ export function mapLedgerError(err: unknown): ActionErr<LedgerErrorCode> {
     if (msg.includes('je_fy_ck') || msg.includes('je_amount_ck') || msg.includes('je_reversal_ck')) {
       return { ok: false, code: 'INVALID_INPUT' };
     }
+    if (msg.includes('ift_entry_uq')) {
+      return { ok: false, code: 'TRANSFER_ENTRY_MISMATCH' };
+    }
+    if (msg.includes('ift_tamleek_len_ck')) {
+      return { ok: false, code: 'TAMLEEK_REQUIRED' };
+    }
+    if (msg.includes('ift_funds_ck') || msg.includes('ift_amount_ck') || msg.includes('ift_reason_ck')) {
+      return { ok: false, code: 'INVALID_INPUT' };
+    }
   }
 
   return { ok: false, code: 'SERVER_ERROR' };
