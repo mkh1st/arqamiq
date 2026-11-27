@@ -155,20 +155,43 @@
       },
       "address": {
         "label": "Address"
+      },
+      "slug": {
+        "label": "URL name",
+        "hint": "Optional. Use 3–40 Latin letters, digits, or single hyphens. Leave blank to generate a name."
       }
     },
     "fieldErrors": {
       "required": "Fill in this field",
       "invalid": "Enter a valid value",
-      "tooLong": "This is too long"
+      "tooLong": "This is too long",
+      "taken": "This URL name is already in use or reserved."
     },
     "submit": "Create institution",
     "pending": "Creating...",
     "errors": {
       "RATE_LIMITED": "Too many attempts. Try again in {minutes} min.",
-      "SERVER_ERROR": "Something went wrong. Please try again."
+      "SERVER_ERROR": "Something went wrong. Please try again.",
+      "FORBIDDEN": "Only institution admins can edit this profile.",
+      "PROFILE_CHANGED": "This profile changed while you were editing it. Reload to review the latest values.",
+      "READ_ONLY": "This session is read-only.",
+      "TENANT_SUSPENDED": "The institution is suspended. Its profile is read-only."
     },
-    "backToProfile": "Your profile and sign out"
+    "backToProfile": "Your profile and sign out",
+    "profile": {
+      "title": "Institution profile",
+      "saved": "Profile saved.",
+      "slugHint": "Use 3–40 Latin letters, digits, or single hyphens for a new URL name. Previous links still work.",
+      "logo": "Institution logo",
+      "viewLogo": "View current logo",
+      "keepLogo": "Keep current logo",
+      "noLogo": "No logo",
+      "removeLogo": "Remove current logo",
+      "uploadLogo": "Upload a logo image",
+      "imageOption": "Image uploaded {time} ({reference})",
+      "submit": "Save profile",
+      "pending": "Saving…"
+    }
   },
   "shell": {
     "menu": "Menu",
@@ -617,7 +640,10 @@
     "nav": {
       "masterData": "Funds & heads",
       "users": "Users & roles",
-      "controls": "Controls"
+      "controls": "Controls",
+      "label": "Institution settings",
+      "profile": "Profile",
+      "audit": "Audit log"
     },
     "controls": {
       "title": "Accounting controls & opening balances",
@@ -757,6 +783,34 @@
         "SELF_RESET_FORBIDDEN": "You cannot reset your own password here.",
         "RATE_LIMITED": "Too many invitations in the last hour. Please try again later.",
         "NAME_REQUIRED": "No existing account was found for this mobile number. Enter their full name to create one."
+      }
+    },
+    "audit": {
+      "title": "Audit log",
+      "allActions": "All actions",
+      "actor": "User",
+      "allActors": "All users",
+      "action": "Action",
+      "from": "From date",
+      "to": "Through date",
+      "apply": "Apply filters",
+      "clear": "Clear filters",
+      "invalidDates": "Enter a valid date range.",
+      "empty": "No audit events match these filters.",
+      "profileUpdated": "Institution profile updated",
+      "unattributed": "System or unidentified actor",
+      "reference": "Reference {id}",
+      "before": "Previous value · {value}",
+      "after": "New value · {value}",
+      "emptyValue": "Empty",
+      "older": "Older events",
+      "fields": {
+        "name": "Institution name",
+        "nameBn": "Bangla name",
+        "mobile": "Institution mobile",
+        "address": "Address",
+        "slug": "URL name",
+        "logoReference": "Logo reference"
       }
     }
   }

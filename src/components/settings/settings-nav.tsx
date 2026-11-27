@@ -1,6 +1,6 @@
 'use client';
 
-import { Layers, ShieldCheck, Users } from 'lucide-react';
+import { Building2, History, Layers, ShieldCheck, Users } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Link, usePathname } from '@/i18n/navigation';
 import { cn } from '@/lib/utils';
@@ -9,17 +9,21 @@ export function SettingsNav({ slug }: { slug: string }) {
   const t = useTranslations('settings.nav');
   const pathname = usePathname();
   const base = `/t/${slug}/settings`;
+  const isProfile = pathname === `${base}/profile`;
+  const isAudit = pathname === `${base}/audit`;
   const isUsers = pathname === `${base}/users` || pathname.startsWith(`${base}/users/`);
   const isControls = pathname === `${base}/controls` || pathname.startsWith(`${base}/controls/`);
 
   const links = [
-    { href: base, label: t('masterData'), active: !isUsers && !isControls, Icon: Layers, testId: 'settings-nav-master' },
+    { href: base, label: t('masterData'), active: !isUsers && !isControls && !isProfile && !isAudit, Icon: Layers, testId: 'settings-nav-master' },
     { href: `${base}/users`, label: t('users'), active: isUsers, Icon: Users, testId: 'settings-nav-users' },
     { href: `${base}/controls`, label: t('controls'), active: isControls, Icon: ShieldCheck, testId: 'settings-nav-controls' },
+    { href: `${base}/profile`, label: t('profile'), active: isProfile, Icon: Building2, testId: 'settings-nav-profile' },
+    { href: `${base}/audit`, label: t('audit'), active: isAudit, Icon: History, testId: 'settings-nav-audit' },
   ] as const;
 
   return (
-    <nav aria-label={t('masterData')} className="grid grid-cols-3 gap-1.5 rounded-xl border border-slate-200 bg-slate-100 p-1">
+    <nav aria-label={t('label')} className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 rounded-xl border border-slate-200 bg-slate-100 p-1">
       {links.map(({ href, label, active, Icon, testId }) => (
         <Link
           key={href}

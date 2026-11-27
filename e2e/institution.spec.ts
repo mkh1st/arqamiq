@@ -182,3 +182,60 @@ test('the create form and the workspace both link back to the profile (sign out 
   await page.getByTestId('to-profile').click();
   await expect(page).toHaveURL(/\/en\/me$/);
 });
+
+test('admin edits a profile, keeps old URLs working, and sees only allowed audit data', async ({ page }) => {
+  await signUpUser(page, 'en', 'Create account');
+  const tag = rnd(9);
+  const oldSlug = `profile-${tag}`;
+  const newSlug = `renamed-${tag}`;
+  await page.locator('input[name=name]').fill('Original institution');
+  await page.locator('input[name=address]').fill('Original address');
+  await page.locator('input[name=slug]').fill(oldSlug);
+  await page.getByRole('button', { name: 'Create institution', exact: true }).click();
+  await expect(page).toHaveURL(`/en/t/${oldSlug}`);
+  const [tenant] = await rows('SELECT id, created_by FROM tenants WHERE slug = ?', [oldSlug]);
+  const id = String(tenant!.id);
+  const owner = String(tenant!.created_by);
+  const attachmentId = `logo-${tag}`;
+  await rows(`INSERT INTO attachments (id,tenant_id,entity_type,entity_id,r2_key,mime,size_bytes,uploaded_by,created_at)
+    VALUES (?,?,'tenant',?,?,'image/png',100,?,?)`, [attachmentId, id, id, `${id}/2026/11/01GZ0000000000000000000000.png`, owner, Date.now()]);
+
+  await page.goto(`/en/t/${oldSlug}/settings`);
+  await page.getByTestId('settings-nav-profile').click();
+  await page.locator('input[name=name]').fill('Corrected institution');
+  await page.locator('input[name=address]').fill('Corrected address');
+  await page.locator('input[name=slug]').fill(newSlug);
+  await page.locator('select[name=logoAttachmentId]').selectOption(attachmentId);
+  await page.getByRole('button', { name: 'Save profile' }).click();
+  await expect(page).toHaveURL(`/en/t/${newSlug}/settings/profile?saved=1`);
+  await expect(page.getByText('Profile saved.')).toBeVisible();
+
+  await page.goto(`/en/t/${oldSlug}/settings/profile?test=1`);
+  await expect(page).toHaveURL(`/en/t/${newSlug}/settings/profile?test=1`);
+  await expect(page.locator('input[name=address]')).toHaveValue('Corrected address');
+  await expect(page.getByText('Keep current logo')).toBeAttached();
+  await expect(page.getByRole('link', { name: 'View current logo' })).toHaveAttribute('href', /X-Amz-Signature=/);
+
+  const secret = `test-sensitive-value-${tag}`;
+  await rows(`INSERT INTO audit_logs (id, tenant_id, actor_user_id, action, after, created_at)
+    VALUES (?,?,?,'test.private.event',?,?)`, [`audit-${tag}`, id, owner, JSON.stringify({ password: secret, memo: secret }), Date.now()]);
+  await page.getByTestId('settings-nav-audit').click();
+  await expect(page.getByRole('heading', { name: 'test.private.event' })).toBeVisible();
+  expect(await page.content()).not.toContain(secret);
+  await page.locator('select[name=actor]').selectOption(owner);
+  await page.locator('select[name=action]').selectOption('tenant.profile.update');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(page.getByRole('heading', { name: 'Institution profile updated' })).toBeVisible();
+  await expect(page.getByText('Previous value · Original address')).toBeVisible();
+  await expect(page.getByText('New value · Corrected address')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'test.private.event' })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+  for (const role of ['cashier', 'collector']) {
+    await rows('UPDATE memberships SET role = ? WHERE tenant_id = ? AND user_id = ?', [role, id, owner]);
+    for (const setting of ['audit', 'profile']) {
+      await page.goto(`/en/t/${newSlug}/settings/${setting}`);
+      await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+    }
+  }
+});

@@ -1,5 +1,6 @@
+import { headers } from 'next/headers';
 import { getLocale } from 'next-intl/server';
-import { notFound } from 'next/navigation';
+import { notFound, redirect as redirectPath } from 'next/navigation';
 import { redirect } from '@/i18n/navigation';
 import { createTenantDb, resolveCtx, type Ctx, type TenantDb } from '@/db/repo';
 import { getAuth } from './auth';
@@ -20,6 +21,11 @@ export async function getCtx(slug: string): Promise<Ctx> {
   const { db } = getAuth();
   const ctx = await resolveCtx(db, user!, slug);
   if (!ctx) notFound();
+  if (ctx.tenant.slug !== slug) {
+    const target = (await headers()).get('x-aq-tenant-url') ?? '';
+    const match = /^\/(bn|en)\/t\/([a-z0-9-]+)([/?][^\\]*)?$/.exec(target);
+    if (match?.[2] === slug) redirectPath(`/${match[1]}/t/${ctx.tenant.slug}${match[3] ?? ''}`);
+  }
   return ctx;
 }
 

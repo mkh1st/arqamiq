@@ -162,7 +162,7 @@ describe('resolveCtx: who is a member of the tenant in the URL', () => {
 describe('tenantDb: isolation (tenant B can never read or write tenant A rows)', () => {
   it('exposes exactly the intended surface: no raw db, no client, no execute, no delete', () => {
     const t = tdb(ctxA);
-    expect(Object.keys(t).sort()).toEqual(['get', 'listTenantMembers', 'lockedFundIds', 'require', 'select', 'tenantId', 'tenantMeta', 'write']);
+    expect(Object.keys(t).sort()).toEqual(['get', 'institutionProfile', 'listAudit', 'listAuditActions', 'listTenantMembers', 'lockedFundIds', 'require', 'select', 'tenantId', 'tenantMeta', 'write']);
     expect('delete' in t).toBe(false);
     expect('db' in t || 'client' in t || 'execute' in t || 'transaction' in t).toBe(false);
   });
@@ -415,8 +415,8 @@ describe('structural: every tenant-owned table is registered (a new table cannot
     for (const [name, reason] of Object.entries(EXEMPT_TABLES)) expect(reason.length, name).toBeGreaterThan(20);
   });
 
-  it('lists the tables it covers (24 today)', () => {
-    expect(Object.keys(tables)).toHaveLength(24);
+  it('lists the tables it covers (25 today)', () => {
+    expect(Object.keys(tables)).toHaveLength(25);
     expect(getTableName(tables.funds)).toBe('funds');
   });
 });

@@ -20,6 +20,10 @@ export default function proxy(request: NextRequest) {
   const header = cspHeaderName(reportOnly);
   // Next reads the nonce from the REQUEST header while rendering and stamps it on its own inline scripts.
   request.headers.set(header, csp);
+  request.headers.delete('x-aq-tenant-url');
+  if (request.method === 'GET' && /^\/(?:bn|en)\/t\//.test(request.nextUrl.pathname)) {
+    request.headers.set('x-aq-tenant-url', request.nextUrl.pathname + request.nextUrl.search);
+  }
   const response = intl(request);
   response.headers.set(header, csp);
   return response;

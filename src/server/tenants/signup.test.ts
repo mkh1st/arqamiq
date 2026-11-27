@@ -276,3 +276,34 @@ describe('landingFor: where a signed-in person starts', () => {
     expect(await landingFor(db, u.id)).toMatch(/^\/t\/[a-z0-9][a-z0-9-]*$/);
   });
 });
+
+it('reserves custom names and keeps former URLs private to their institution', async () => {
+  const owner = await mkUser();
+  const other = await mkUser();
+  const created = await createInstitution(deps(), owner, form({ slug: 'custom-institution' }));
+  expect(created).toMatchObject({ ok: true, slug: 'custom-institution' });
+  const ctx = (await resolveCtx(db, owner, 'custom-institution'))!;
+  const { profileVersion, updateInstitutionProfile } = await import('./profile');
+  const repo = createTenantDb(ctx, { db, client });
+  const version = profileVersion(await repo.institutionProfile());
+  const profile = { name: 'Corrected Institution', mobile: '01712345678', address: 'Dhaka', slug: 'renamed-institution', version };
+  const forbidden = { ...ctx, role: 'cashier' as const };
+  await expect(updateInstitutionProfile(forbidden, { db, client }, profile)).rejects.toThrow('FORBIDDEN');
+  await expect(updateInstitutionProfile(ctx, { db, client }, profile)).resolves.toMatchObject({ ok: true, slug: 'renamed-institution' });
+  await expect(updateInstitutionProfile(ctx, { db, client }, profile)).resolves.toEqual({ ok: false, code: 'PROFILE_CHANGED' });
+  expect((await resolveCtx(db, owner, 'custom-institution'))?.tenant.slug).toBe('renamed-institution');
+  expect(await resolveCtx(db, other, 'custom-institution')).toBeNull();
+  expect(await createInstitution(deps(), other, form({ slug: 'custom-institution' }))).toMatchObject({
+    ok: false, fieldErrors: { slug: ['taken'] },
+  });
+  expect(await createInstitution(deps(), other, form({ slug: 'admin' }))).toMatchObject({
+    ok: false, fieldErrors: { slug: ['invalid'] },
+  });
+  const audit = await createTenantDb(ctx, { db, client }).listAudit({ action: 'tenant.profile.update' });
+  expect(audit).toMatchObject([{ actorUserId: owner.id, profileBefore: { slug: 'custom-institution' }, profileAfter: { slug: 'renamed-institution' } }]);
+  const rival = await createInstitution(deps(), other, form({ slug: 'rival-institution' }));
+  expect(rival.ok).toBe(true);
+  const rivalCtx = (await resolveCtx(db, other, 'rival-institution'))!;
+  expect(await createTenantDb(rivalCtx, { db, client }).listAudit({ action: 'tenant.profile.update' })).toEqual([]);
+  await expect(exec("UPDATE tenants SET slug = 'custom-institution' WHERE id = ?", [rivalCtx.tenant.id])).rejects.toThrow('TENANT:SLUG_TAKEN');
+});

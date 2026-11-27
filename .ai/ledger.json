@@ -3,22 +3,19 @@
   "stack": "Next.js 15 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
   "current_phase": "P5",
   "current_task": {
-    "id": "P5-S04",
-    "title": "Institution profile, URL name choice and admin audit view",
-    "details": "Fix mistakes and see who did what: edit institution name/address/mobile/logo, choose a readable URL name (Bangla-only names currently get inst, inst-2), and a read-only audit log for inst_admin.",
-    "next_action": "Ask user before changing institution create/slug flow, then build institution profile editor, slug update, and inst_admin audit log view (P5-S04)",
+    "id": "P5-S05",
+    "title": "Module toggles and parties management",
+    "details": "Admin can turn modules on or off after signup and manage loan parties.",
+    "next_action": "Settings screen for modules (audited); Parties list/add/edit (no hard delete)",
     "files": [
-      "src/server/tenants/*",
       "src/app/[locale]/(app)/t/[slug]/settings/*"
     ],
-    "notes": [
-      "Added 2026-11-24 from the P2 improvement review. Ask the user before building: it changes an existing flow."
-    ]
+    "notes": []
   },
   "meta": {
     "schema_version": "2.0",
     "created": "2026-11-24",
-    "updated": "2026-11-27",
+    "updated": "2026-11-28",
     "bootstrapped_by": "Claude Code (Opus 5.5) following .ai/protocols/bootstrap.md",
     "phase_sources": [
       ".ai/CONTEXT.md",
@@ -61,7 +58,8 @@
       "2026-11-27: P4-S06 done & Phase P4 closed (src/lib/whatsapp.ts E.164 without-+ normalization, UTF-8 safe Bangla length clipping, secret-stripped editable bn/en templates, Web Share API feature detection + download fallback; src/components/share/* WhatsAppShareSheet & BulkWhatsappChecklist; src/server/share/* tenant-scoped recipients + non-body share.whatsapp audit; donorMobile staff-only on TenantReceiptDto). Full Phase P4 npm run verify green: typecheck 0, lint 0, vitest 27 files/530 passed, i18n:check ok, test:ledger 105 passed, test:e2e 204 passed (360/375/1280px). Next: P5-S01.",
       "2026-11-27: P5-S01 done (funds/heads/sub-types/payment methods CRUD, soft deactivation, D13 restricted lock UI+server guard, before/after audit, inst_admin RBAC). Targeted checks: typecheck 0, lint 0, i18n:check ok, vitest 3 files/67 passed, e2e/settings.spec.ts 3/3 passed (360/375/1280px). Next: P5-S02.",
       "2026-11-27: P5-S01 improvements (client validation + fund code badges) & P5-S02 done (users, roles, collector scopes, CR05 password reset, CR06 temp-password + invite consent, ADMIN_CHANGE_BLOCKED + cancel transfer, 0002 migration). Verified: typecheck 0, lint 0, i18n ok, test:ledger 105, vitest 7 files/255 passed, e2e 6/6 passed (360/375/1280px). Next: P5-S03.",
-      "2026-11-27: P5-S02 improvement (proactive pending-transfer notice) & P5-S03 done (period locks/unlocks with reason, overdraft toggle + red negative badge on dashboard & controls, one-time opening balance per empty fund, settings.backdateDays). Verified: typecheck 0, lint 0, i18n ok, test:ledger 105, vitest 5 files/87 passed, e2e 6/6 passed (360/375/1280px). Next: P5-S04."
+      "2026-11-27: P5-S02 improvement (proactive pending-transfer notice) & P5-S03 done (period locks/unlocks with reason, overdraft toggle + red negative badge on dashboard & controls, one-time opening balance per empty fund, settings.backdateDays). Verified: typecheck 0, lint 0, i18n ok, test:ledger 105, vitest 5 files/87 passed, e2e 6/6 passed (360/375/1280px). Next: P5-S04.",
+      "2026-11-28: P5-S04 complete, including the admin overdraft shortcut. Targeted verification passed (108 Vitest, 105 ledger, 30 Chrome). Next: P5-S05."
     ]
   },
   "agent_protocol": [
@@ -1837,9 +1835,9 @@
       "id": "P5-S04",
       "phase": "P5",
       "title": "Institution profile, URL name choice and admin audit view",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P5-S01",
         "P2-S03"
@@ -1874,17 +1872,23 @@
       "verify": [
         "Playwright journey at 375px"
       ],
-      "completed_at": null,
+      "completed_at": "2026-11-27T19:16:52.184Z",
       "notes": [
-        "Added 2026-11-24 from the P2 improvement review. Ask the user before building: it changes an existing flow."
+        "Added 2026-11-24 from the P2 improvement review. Ask the user before building: it changes an existing flow.",
+        "2026-11-27: User approved both changes. Plan: reserve historical slugs transactionally, resolve old URLs after membership checks, audit profile changes, provide an admin-only filtered audit page, then link negative dashboard balances to their Controls rows and verify both flows.",
+        "2026-11-28: Profile edits are admin-only, reject stale saves, and record before/after in the write transaction. Custom URL names reserve former names for the same institution and redirect signed-in members. The tenant audit viewer filters by user, action, and Dhaka dates, and excludes raw payloads. Logo selection uses tenant uploads and a signed preview.",
+        "2026-11-28: Small Controls enhancement: the dashboard gives admins a Manage overdraft link to the affected fund in Controls.",
+        "2026-11-28: Typecheck, lint, i18n, 108 targeted Vitest tests, 105 ledger checks, and 30 production Chrome tests across 360/375/1280 px passed. Logo signing was tested with fixture data; live R2 delivery was not tested.",
+        "2026-11-28: Review prompted a signed current-logo link and a tenant-scoped action selector. Logo selection validates tenant-owned attachment metadata and follows the existing upload workflow; it does not check for missing objects in R2."
       ],
       "pitfalls": [
         "Changing a slug must not orphan receipt share links or let someone take a taken slug"
-      ]
+      ],
+      "review_state": "fixed"
     },
     {
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "refs": [
         "CR07"
@@ -2871,6 +2875,6 @@
       ]
     }
   ],
-  "last_saved": "2026-11-27T14:56:06Z",
+  "last_saved": "2026-11-27T19:17:16Z",
   "last_full_progress_save": "2026-11-27T14:56:06Z"
 }

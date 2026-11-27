@@ -185,6 +185,11 @@ export const tenants = sqliteTable(
   (t) => [uniqueIndex('tenants_slug_uq').on(t.slug)],
 );
 
+export const tenantSlugAliases = sqliteTable('tenant_slug_aliases', {
+  slug: text('slug').primaryKey(),
+  tenantId: tenantId(),
+});
+
 export const memberships = sqliteTable(
   'memberships',
   {

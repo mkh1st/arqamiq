@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, or } from 'drizzle-orm';
 import * as schema from '../schema';
 import type { Db } from '../write';
 import type { Ctx, CtxUser } from './types';
@@ -34,10 +34,14 @@ export async function resolveCtx(db: Db, user: CtxUser, slug: string): Promise<C
     })
     .from(schema.memberships)
     .innerJoin(schema.tenants, eq(schema.tenants.id, schema.memberships.tenantId))
+    .leftJoin(schema.tenantSlugAliases, and(
+      eq(schema.tenantSlugAliases.tenantId, schema.tenants.id),
+      eq(schema.tenantSlugAliases.slug, slug),
+    ))
     .innerJoin(schema.users, eq(schema.users.id, schema.memberships.userId))
     .where(
       and(
-        eq(schema.tenants.slug, slug),
+        or(eq(schema.tenants.slug, slug), eq(schema.tenantSlugAliases.slug, slug)),
         eq(schema.memberships.userId, user.id),
         eq(schema.memberships.status, 'active'),
         eq(schema.users.isActive, true),

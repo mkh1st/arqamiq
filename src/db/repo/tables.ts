@@ -7,6 +7,7 @@ import * as s from '../schema';
  */
 export const tables = {
   memberships: s.memberships,
+  tenantSlugAliases: s.tenantSlugAliases,
   memberHeadScopes: s.memberHeadScopes,
   impersonationSessions: s.impersonationSessions,
   funds: s.funds,

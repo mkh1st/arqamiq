@@ -1,41 +1,23 @@
 import { and, eq } from 'drizzle-orm';
 import type { Client } from '@libsql/client';
 import { z } from 'zod';
-import { insertAuditRow } from '@/db/repo';
+import { findSlugOwner, insertAuditRow } from '@/db/repo';
 import * as schema from '@/db/schema';
 import { seedTenant } from '@/db/seed';
 import { withWrite, type Db } from '@/db/write';
-import { normalizeBdMobile } from '@/lib/mobile';
 import { ulid } from '@/lib/ulid';
 import { hitLimit, limitKey, type Rule } from '@/server/auth/limiter';
+import { customSlug, optional, profileFields, RESERVED_SLUGS } from './schemas';
 
 export const CREATE_LIMIT: Rule = { max: 5, windowSec: 60 * 60 }; // institutions per person per hour
 
 /** Slugs that must never be handed out: they read like routes, platform names or system words. */
-export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
-  'admin', 'api', 'app', 'auth', 'login', 'logout', 'signup', 'me', 't', 'd', 'new', 'institution', 'donor', 'donors',
-  'receipt', 'receipts', 'www', 'static', 'assets', 'public', 'health', 'status', 'support', 'help', 'about', 'feedback',
-  'arqamiq', 'aq', 'null', 'undefined', 'root', 'system', 'settings', 'webhooks', 'cron', 'upload', 'inst',
-]);
-
-const blank = /^[\s​-‍﻿]*$/;
-const text = (max: number) => z.string().trim().min(1, 'required').max(max, 'tooLong').refine((v) => !blank.test(v), 'required');
-const optional = <T extends z.ZodType>(schemaOf: T) => z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), schemaOf.optional());
+export { RESERVED_SLUGS } from './schemas';
 
 const inputSchema = z.object({
-  name: text(100),
-  nameBn: optional(text(100)),
-  mobile: z
-    .string()
-    .trim()
-    .max(30, 'invalid')
-    .transform((v, ctx) => {
-      const m = normalizeBdMobile(v);
-      if (!m) ctx.addIssue({ code: 'custom', message: 'invalid' });
-      return m ?? '';
-    }),
+  ...profileFields,
+  slug: optional(customSlug),
   email: optional(z.string().trim().toLowerCase().max(254, 'tooLong').pipe(z.email('invalid'))),
-  address: text(300),
   idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/, 'invalid'),
 });
 
@@ -71,7 +53,7 @@ export function receiptPrefixOf(name: string): string {
 
 async function freeSlug(tx: Db, base: string): Promise<string> {
   const taken = async (slug: string) =>
-    RESERVED_SLUGS.has(slug) || (await tx.select({ id: schema.tenants.id }).from(schema.tenants).where(eq(schema.tenants.slug, slug)).limit(1)).length > 0;
+    RESERVED_SLUGS.has(slug) || Boolean(await findSlugOwner(tx, slug));
   for (let i = 1; i <= 20; i++) {
     const c = i === 1 ? base : `${base}-${i}`;
     if (!(await taken(c))) return c;
@@ -116,7 +98,10 @@ export async function createInstitution(
       if (same) return { ok: true as const, slug: same.slug, replay: true };
 
       const id = ulid();
-      const slug = await freeSlug(tx, slugBase(v.name));
+      if (v.slug && await findSlugOwner(tx, v.slug)) {
+        return { ok: false as const, code: 'INVALID_INPUT' as const, fieldErrors: { slug: ['taken'] } };
+      }
+      const slug = v.slug ?? await freeSlug(tx, slugBase(v.name));
       await tx.insert(schema.tenants).values({
         id,
         slug,

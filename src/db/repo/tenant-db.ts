@@ -4,7 +4,8 @@ import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { isSyntheticEmail } from '@/lib/mobile';
 import { tenants, users, type ACCOUNT_TYPES, type MEMBER_ROLES } from '../schema';
 import { withWrite, type Db } from '../write';
-import { insertAuditRow, type AuditRow } from './audit';
+import { insertAuditRow, listTenantAudit, listTenantAuditActions, type AuditRow, type AuditFilters, type TenantAuditEvent } from './audit';
+import { readProfile, writeProfile, type InstitutionProfile } from './institution';
 import { LEDGER_OWNED, tables, type TenantTable } from './tables';
 import { TenantError, type Ctx, type TenantMeta } from './types';
 
@@ -45,6 +46,9 @@ export interface TenantReader {
   require<T extends TenantTable>(table: T, id: string): Promise<Row<T>>;
   /** Fresh tenant metadata (status, receiptPrefix, settings) scoped to this tenant. */
   tenantMeta(): Promise<TenantMeta>;
+  institutionProfile(): Promise<InstitutionProfile>;
+  listAuditActions(): Promise<string[]>;
+  listAudit(filters: AuditFilters): Promise<TenantAuditEvent[]>;
   /**
    * Distinct fund IDs of THIS tenant whose `is_restricted` flag is frozen by `fund_restriction_frozen`
    * (any journal line or a pending outgoing interfund transfer).
@@ -65,6 +69,8 @@ export interface TenantWriter extends TenantReader {
   syncMemberHeadScopes(membershipId: string, headIds: readonly string[]): Promise<void>;
   /** Deletes a `period_locks` row for THIS tenant inside this write transaction. Ledger-writer only. */
   deletePeriodLock(period: string): Promise<boolean>;
+  /** Updates profile fields and reserves its former URL name inside this write transaction. */
+  updateInstitutionProfile(profile: InstitutionProfile, previousSlug: string): Promise<boolean>;
   /** Merges non-relational preferences into `tenants.settings` for THIS tenant inside this write transaction. */
   updateTenantSettings(patch: Record<string, unknown>): Promise<Record<string, unknown>>;
   /** Appends an audit row IN THIS transaction (tenant_id forced), so it commits or rolls back with the mutation. */
@@ -127,6 +133,18 @@ export function createTenantDb(ctx: Ctx, { db, client }: TenantDbDeps, opts: { l
         const row = await get(table, id);
         if (!row) throw new TenantError('NOT_FOUND');
         return row;
+      },
+      async institutionProfile() {
+        if (ctx.role !== 'inst_admin') throw new TenantError('FORBIDDEN_FIELD');
+        return readProfile(d, tenantId);
+      },
+      async listAuditActions() {
+        if (ctx.role !== 'inst_admin') throw new TenantError('FORBIDDEN_FIELD');
+        return listTenantAuditActions(d, tenantId);
+      },
+      async listAudit(filters) {
+        if (ctx.role !== 'inst_admin') throw new TenantError('FORBIDDEN_FIELD');
+        return listTenantAudit(d, tenantId, filters);
       },
       async tenantMeta() {
         const [row] = await d
@@ -197,6 +215,7 @@ export function createTenantDb(ctx: Ctx, { db, client }: TenantDbDeps, opts: { l
 
   const guardWrite = (table: TenantTable) => {
     if (!ctx.writable) throw new TenantError('TENANT_SUSPENDED');
+    if (table === tables.tenantSlugAliases) throw new TenantError('FORBIDDEN_FIELD');
     if (LEDGER_OWNED.has(table) && !opts.ledgerWriter) {
       throw new TenantError('LEDGER_ONLY', 'money and approval tables are written only by src/server/ledger services');
     }
@@ -251,6 +270,21 @@ export function createTenantDb(ctx: Ctx, { db, client }: TenantDbDeps, opts: { l
         .where(and(eq(tables.periodLocks.tenantId, tenantId), eq(tables.periodLocks.period, period)))
         .returning({ period: tables.periodLocks.period });
       return deleted.length > 0;
+    },
+    async updateInstitutionProfile(profile, previousSlug) {
+      const [membership] = await d.select({ role: tables.memberships.role })
+        .from(tables.memberships)
+        .innerJoin(users, eq(users.id, tables.memberships.userId))
+        .innerJoin(tenants, eq(tenants.id, tables.memberships.tenantId))
+        .where(and(
+          eq(tables.memberships.tenantId, tenantId),
+          eq(tables.memberships.userId, ctx.user.id),
+          eq(tables.memberships.status, 'active'),
+          eq(users.isActive, true),
+          eq(tenants.status, 'active'),
+        ));
+      if (ctx.role !== 'inst_admin' || membership?.role !== 'inst_admin') throw new TenantError('FORBIDDEN_FIELD');
+      return writeProfile(d, tenantId, profile, previousSlug);
     },
     async updateTenantSettings(patch) {
       if (!ctx.writable) throw new TenantError('TENANT_SUSPENDED');
