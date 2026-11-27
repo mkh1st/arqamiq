@@ -199,6 +199,7 @@
     "profile": "Profile",
     "close": "Close",
     "moreTitle": "More options",
+    "donors": "Donors",
     "uploads": "Attachments & uploads",
     "settings": "Settings",
     "workspaceNav": "Institution navigation",
@@ -352,9 +353,15 @@
     "detailsToggle": "Date, payer & notes",
     "dateLabel": "Date",
     "dateLockedToday": "Locked to today's date for collectors",
-    "payerLabel": "Donor / payer name (optional)",
-    "payerPlaceholder": "e.g. Abdul Karim",
-    "donorPlaceholderHint": "Full donor lookup & quick-add arrive in Phase P6.",
+    "payerLabel": "Donor / payer (optional)",
+    "payerPlaceholder": "e.g. Abdul Karim or D-0001",
+    "donorSearchPlaceholder": "Search name, mobile, or Donor ID",
+    "donorQuickAdd": "New donor",
+    "donorWalkInHint": "If you do not pick a donor from the list, the typed name is saved as a walk-in payer.",
+    "donorSelectedLabel": "Selected donor",
+    "donorClear": "Clear donor",
+    "donorNoMatches": "No matching donors — add a new donor or keep as walk-in payer.",
+    "donorSearching": "Searching donors...",
     "memoLabel": "Note (optional)",
     "memoPlaceholder": "Short description",
     "voucherSection": "Voucher photo / slip",
@@ -812,6 +819,81 @@
         "slug": "URL name",
         "logoReference": "Logo reference"
       }
+    }
+  },
+  "donors": {
+    "title": "Donors",
+    "subtitle": "Manage donor directory, Donor IDs, and portal PINs.",
+    "searchPlaceholder": "Search by name, mobile, or Donor ID...",
+    "showInactive": "Show inactive donors",
+    "addBtn": "Add donor",
+    "quickAddTitle": "Add new donor",
+    "quickAddDesc": "Create a donor record and attach it to this entry.",
+    "editBtn": "Edit",
+    "activateBtn": "Activate",
+    "deactivateBtn": "Deactivate",
+    "resetPinBtn": "Reset PIN",
+    "empty": "No donors added yet.",
+    "emptySearch": "No donors match your search.",
+    "readOnlyNotice": "Donor records cannot be modified in read-only mode.",
+    "statusActive": "Active",
+    "statusInactive": "Inactive",
+    "pinSetBadge": "PIN set",
+    "pinNotSetBadge": "No PIN",
+    "form": {
+      "createTitle": "Add donor",
+      "editTitle": "Edit donor",
+      "closeLabel": "Close",
+      "nameLabel": "Donor name",
+      "namePlaceholder": "e.g. Haji Abdul Karim",
+      "nameBnLabel": "Bangla name (optional)",
+      "nameBnPlaceholder": "e.g. হাজী আব্দুল করিম",
+      "mobileLabel": "Mobile number (optional)",
+      "mobilePlaceholder": "017XXXXXXXX",
+      "emailLabel": "Email (optional)",
+      "emailPlaceholder": "donor@example.com",
+      "addressLabel": "Address (optional)",
+      "addressPlaceholder": "e.g. Mirpur, Dhaka",
+      "donorCodeLabel": "Donor ID (optional)",
+      "donorCodeHint": "Leave blank to auto-generate (e.g. D-0001).",
+      "issuePinLabel": "Generate a 6-digit portal PIN now",
+      "saveCreate": "Save donor",
+      "saveUpdate": "Save changes",
+      "saving": "Saving..."
+    },
+    "resetConfirm": {
+      "title": "Reset donor PIN?",
+      "desc": "A new 6-digit PIN will be generated for {name} ({code}) and the previous PIN will stop working.",
+      "confirm": "Generate new PIN",
+      "pending": "Generating..."
+    },
+    "pinSheet": {
+      "title": "Donor ID & PIN (shown once)",
+      "desc": "Share this Donor ID and 6-digit PIN securely with the donor. The PIN cannot be viewed again once closed.",
+      "donorIdLabel": "Donor ID",
+      "pinLabel": "6-digit PIN",
+      "copy": "Copy ID & PIN",
+      "copied": "Copied",
+      "done": "Done"
+    },
+    "messages": {
+      "created": "Donor created.",
+      "updated": "Donor updated.",
+      "activated": "Donor activated.",
+      "deactivated": "Donor deactivated.",
+      "pinReset": "New donor PIN generated."
+    },
+    "fieldErrors": {
+      "required": "Please fill in this field",
+      "tooLong": "This is too long",
+      "invalidMobile": "Enter a valid BD mobile number (01XXXXXXXXX)",
+      "invalidEmail": "Enter a valid email address",
+      "invalidCode": "Use uppercase letters, digits, or hyphens",
+      "duplicate": "Already used by another donor"
+    },
+    "errors": {
+      "DUPLICATE_CODE": "This Donor ID is already in use.",
+      "DUPLICATE_MOBILE": "A donor with this mobile number already exists."
     }
   }
 }
