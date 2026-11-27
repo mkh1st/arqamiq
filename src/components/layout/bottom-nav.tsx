@@ -1,6 +1,6 @@
 'use client';
 
-import { BarChart3, Building2, Ellipsis, Home, ListOrdered, Paperclip, Plus, Settings, User, Users } from 'lucide-react';
+import { ArrowLeftRight, BarChart3, Building2, Ellipsis, Home, ListOrdered, Paperclip, Plus, Settings, User, Users } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Link, usePathname } from '@/i18n/navigation';
@@ -73,6 +73,7 @@ export function BottomNav({ slug, role }: { slug: string; role: 'inst_admin' | '
                 'flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-medium transition-colors active:scale-[0.97] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
                 pathname.startsWith(`${base}/donors`) ||
                 pathname.startsWith(`${base}/uploads`) ||
+                pathname.startsWith(`${base}/transfers`) ||
                 pathname.startsWith(`${base}/settings`) ||
                 moreOpen
                   ? 'font-semibold text-brand'
@@ -142,6 +143,22 @@ export function BottomNav({ slug, role }: { slug: string; role: 'inst_admin' | '
         </Link>
         {isAdmin && (
           <Link
+            href={`${base}/transfers`}
+            aria-current={isActive('/transfers') ? 'page' : undefined}
+            data-testid="side-transfers"
+            className={cn(
+              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+              isActive('/transfers')
+                ? 'border border-brand/20 bg-brand-soft font-semibold text-brand'
+                : 'text-slate-700 hover:bg-slate-100',
+            )}
+          >
+            <ArrowLeftRight aria-hidden="true" className="size-5 shrink-0" />
+            <span>{t('shell.transfers')}</span>
+          </Link>
+        )}
+        {isAdmin && (
+          <Link
             href={`${base}/settings`}
             aria-current={isActive('/settings') ? 'page' : undefined}
             data-testid="side-settings"
@@ -177,6 +194,14 @@ export function BottomNav({ slug, role }: { slug: string; role: 'inst_admin' | '
               <span>{t('shell.uploads')}</span>
             </Link>
           </li>
+          {isAdmin && (
+            <li>
+              <Link href={`${base}/transfers`} onClick={() => setMorePath(null)} data-testid="more-transfers" className={sheetLink}>
+                <ArrowLeftRight aria-hidden="true" className="size-5 text-brand" />
+                <span>{t('shell.transfers')}</span>
+              </Link>
+            </li>
+          )}
           {isAdmin && (
             <li>
               <Link href={`${base}/settings`} onClick={() => setMorePath(null)} data-testid="more-settings" className={sheetLink}>
