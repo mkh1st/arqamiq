@@ -148,6 +148,7 @@
     "close": "Close",
     "moreTitle": "More options",
     "uploads": "Attachments & uploads",
+    "settings": "Settings",
     "workspaceNav": "Institution navigation",
     "nav": {
       "home": "Home",
@@ -464,5 +465,123 @@
     "bulkSentDone": "Done",
     "bulkUndo": "Undo",
     "bulkInvalidPhone": "Invalid number"
+  },
+  "settings": {
+    "title": "Settings & master data",
+    "subtitle": "Manage funds, income/expense heads, sub-types and payment methods. Items with history stay intact through deactivation.",
+    "readOnlyNotice": "Settings cannot be changed in your current read-only mode.",
+    "tabs": {
+      "funds": "Funds",
+      "heads": "Heads & sub-types",
+      "paymentMethods": "Payment methods"
+    },
+    "badges": {
+      "active": "Active",
+      "inactive": "Inactive",
+      "restricted": "Restricted",
+      "default": "Default",
+      "globalScope": "All funds",
+      "fundScope": "{count, plural, one {# fund} other {# funds}}"
+    },
+    "actions": {
+      "add": "Add",
+      "edit": "Edit",
+      "activate": "Activate",
+      "deactivate": "Deactivate",
+      "save": "Save",
+      "saving": "Saving...",
+      "cancel": "Cancel",
+      "close": "Close",
+      "addFund": "Add fund",
+      "addHead": "Add head",
+      "addSubtype": "Add sub-type",
+      "addPaymentMethod": "Add payment method"
+    },
+    "funds": {
+      "sheetCreate": "Add fund",
+      "sheetEdit": "Edit fund",
+      "empty": "No funds found.",
+      "codeLabel": "Fund code",
+      "codeHint": "2–24 uppercase letters, numbers, _ or - (e.g. ZAKAT, BLDG). Cannot be changed later.",
+      "nameLabel": "Name (English)",
+      "nameBnLabel": "Name in Bangla (optional)",
+      "restrictedLabel": "Shariah / donor-restricted fund",
+      "restrictedHint": "Transfers out of a restricted fund (e.g. Zakat/Miskin) require a Tamleek/Hilla note and maker-checker approval.",
+      "restrictedLockedReason": "Shariah rule: This fund already has entries or a pending transfer, so its restricted status is locked (Zakat/Miskin money cannot become general money).",
+      "savedCreated": "Fund added",
+      "savedUpdated": "Fund updated",
+      "savedActivated": "Fund activated",
+      "savedDeactivated": "Fund deactivated"
+    },
+    "heads": {
+      "incomeFilter": "Income heads",
+      "expenseFilter": "Expense heads",
+      "sheetCreate": "Add head",
+      "sheetEdit": "Edit head",
+      "empty": "No heads found for this type.",
+      "subtypesEmpty": "No sub-types yet",
+      "kindLabel": "Type",
+      "kindIncome": "Income",
+      "kindExpense": "Expense",
+      "codeLabel": "Head code",
+      "codeHint": "2–24 uppercase letters, numbers, _ or - (e.g. TUITION). Cannot be changed later.",
+      "nameLabel": "Name (English)",
+      "nameBnLabel": "Name in Bangla (optional)",
+      "scopeLabel": "Allowed funds",
+      "scopeGlobal": "All funds",
+      "scopeFund": "Specific funds only",
+      "fundIdsLabel": "Select allowed funds",
+      "savedCreated": "Head added",
+      "savedUpdated": "Head updated",
+      "savedActivated": "Head activated",
+      "savedDeactivated": "Head deactivated"
+    },
+    "subtypes": {
+      "sheetCreate": "Add sub-type",
+      "sheetEdit": "Edit sub-type",
+      "parentHeadLabel": "Parent head",
+      "codeLabel": "Sub-type code",
+      "codeHint": "2–24 uppercase letters, numbers, _ or -. Cannot be changed later.",
+      "nameLabel": "Name (English)",
+      "nameBnLabel": "Name in Bangla (optional)",
+      "savedCreated": "Sub-type added",
+      "savedUpdated": "Sub-type updated",
+      "savedActivated": "Sub-type activated",
+      "savedDeactivated": "Sub-type deactivated"
+    },
+    "paymentMethods": {
+      "sheetCreate": "Add payment method",
+      "sheetEdit": "Edit payment method",
+      "empty": "No payment methods found.",
+      "typeLabel": "Method type",
+      "labelLabel": "Display label",
+      "labelPlaceholder": "e.g. Islami Bank A/C 1234",
+      "accountNumberLabel": "Account / wallet number (optional)",
+      "accountNumberPlaceholder": "e.g. 017XXXXXXXX",
+      "types": {
+        "cash": "Cash box",
+        "bank": "Bank",
+        "bkash": "bKash",
+        "nagad": "Nagad",
+        "bangla_qr": "Bangla QR"
+      },
+      "savedCreated": "Payment method added",
+      "savedUpdated": "Payment method updated",
+      "savedActivated": "Payment method activated",
+      "savedDeactivated": "Payment method deactivated"
+    },
+    "fieldErrors": {
+      "required": "Please fill in this field",
+      "tooLong": "This is too long",
+      "codeTooShort": "Code must be at least 2 characters",
+      "codeTooLong": "Code can be at most 24 characters",
+      "invalidCode": "Use uppercase letters, numbers, _ or - starting with a letter or digit",
+      "fundScopeRequired": "Select at least one fund"
+    },
+    "errors": {
+      "DUPLICATE_CODE": "This code already exists. Please use a different code.",
+      "LAST_ACTIVE_FUND": "At least one fund must remain active.",
+      "LAST_ACTIVE_PAYMENT_METHOD": "At least one payment method must remain active."
+    }
   }
 }

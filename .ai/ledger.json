@@ -3,15 +3,18 @@
   "stack": "Next.js 15 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
   "current_phase": "P5",
   "current_task": {
-    "id": "P5-S01",
-    "title": "Funds, heads, sub-types and payment methods management",
-    "details": "inst_admin manages master data with soft deactivation only.",
-    "next_action": "Build inst_admin settings UI & server actions for funds, heads, sub-types and payment methods CRUD (bn/en), is_active toggle, and restricted flag guard (FUND_CHANGE_BLOCKED)",
+    "id": "P5-S02",
+    "title": "Users, roles and collector head scopes",
+    "details": "inst_admin invites/deactivates members and assigns collector head scopes.",
+    "next_action": "Build inst_admin user invitation/temp-password, role change, password reset, and collector head-scope management (CR05, CR06, ADMIN_CHANGE_BLOCKED guard)",
     "files": [
-      "src/app/[locale]/(app)/t/[slug]/settings/*",
-      "src/server/settings/*"
+      "src/app/[locale]/(app)/t/[slug]/settings/users/*",
+      "src/server/settings/users.ts"
     ],
-    "notes": []
+    "notes": [
+      "2026-11-24 DESIGN FROM THE USER (to confirm before building): a person can be in several institutions with a different role in each. (1) Admin adds a member by MOBILE NUMBER + role. If an account with that mobile exists -> membership status invited; the person sees an invitation in the app bar/me and ACCEPTS or declines after login (explicit consent; nothing activates silently; accepting calls revalidatePath(layout)). (2) If no account exists -> admin creates the account with a temporary password the admin sees once and tells the person; must_change_password at first login (needs a column + gate). Do NOT create a password-less account that the first person to sign up with that number could claim: mobile numbers are not verified (no SMS). (3) After login a person with several institutions chooses one (done: P4-S05). Never trust unverified e-mail for invitations.",
+      "2026-11-24 DECIDED (CR06): temporary password + must_change_password at first login for new accounts; invitation accept/decline for existing accounts. Needs: users.must_change_password column + migration, a gate that sends such a user to a change-password page before anything else, temp password shown once and never stored or logged in clear (audit records only that it was issued), accept/decline action with revalidatePath(layout), rate limits, tests incl. the claim-by-signup attack."
+    ]
   },
   "meta": {
     "schema_version": "2.0",
@@ -56,7 +59,8 @@
       "2026-11-27: P4-S02 done (3-step entry flow at /t/[slug]/entry, recent-first collector-scoped loader + TenantReader.tenantMeta(), ChipGrid, client-safe error-codes.ts, exact poisha parsing, Confirm BottomSheet + idempotent postEntryAction + Receipt view preserving fund/head on Another entry). Targeted checks: typecheck 0, lint 0, i18n ok, vitest 5 files/98 passed, e2e/entry.spec.ts 9/9 passed across 360/375/1280px. Next: P4-S03.",
       "2026-11-27: P4-S03 done (getPublicReceiptByToken zero-ID/PII DTO, getTenantReceiptById RBAC, pure SVG QR path, lazy pdfmake + NotoSansBengali-Regular.ttf <60 KB PDF, 80mm print CSS, public /receipt/[token] & staff /t/[slug]/receipts/[id], wa.me share, VOID watermark). Verified: typecheck 0, lint 0, i18n ok, vitest 8 files/127 passed, e2e/receipt.spec.ts 3/3 passed (360/375/1280px). Next: P4-S04.",
       "2026-11-27: P4-S04 done (listTransactions SQL collector createdBy filter + keyset pagination, loadMoreTransactionsAction, mobile cards + desktop table, fund/head/type/date filters, IntersectionObserver + 'আরো দেখুন', reverse BottomSheet -> reverseEntryAction, client-safe src/lib/text.ts avoiding Zod v4 allowsEval CSP issue). Full npm run verify green: typecheck 0, lint 0, vitest 25 files/518 passed, i18n:check ok, test:ledger 105 passed, test:e2e 201 passed (360/375/1280px). Next: P4-S06.",
-      "2026-11-27: P4-S06 done & Phase P4 closed (src/lib/whatsapp.ts E.164 without-+ normalization, UTF-8 safe Bangla length clipping, secret-stripped editable bn/en templates, Web Share API feature detection + download fallback; src/components/share/* WhatsAppShareSheet & BulkWhatsappChecklist; src/server/share/* tenant-scoped recipients + non-body share.whatsapp audit; donorMobile staff-only on TenantReceiptDto). Full Phase P4 npm run verify green: typecheck 0, lint 0, vitest 27 files/530 passed, i18n:check ok, test:ledger 105 passed, test:e2e 204 passed (360/375/1280px). Next: P5-S01."
+      "2026-11-27: P4-S06 done & Phase P4 closed (src/lib/whatsapp.ts E.164 without-+ normalization, UTF-8 safe Bangla length clipping, secret-stripped editable bn/en templates, Web Share API feature detection + download fallback; src/components/share/* WhatsAppShareSheet & BulkWhatsappChecklist; src/server/share/* tenant-scoped recipients + non-body share.whatsapp audit; donorMobile staff-only on TenantReceiptDto). Full Phase P4 npm run verify green: typecheck 0, lint 0, vitest 27 files/530 passed, i18n:check ok, test:ledger 105 passed, test:e2e 204 passed (360/375/1280px). Next: P5-S01.",
+      "2026-11-27: P5-S01 done (funds/heads/sub-types/payment methods CRUD, soft deactivation, D13 restricted lock UI+server guard, before/after audit, inst_admin RBAC). Targeted checks: typecheck 0, lint 0, i18n:check ok, vitest 3 files/67 passed, e2e/settings.spec.ts 3/3 passed (360/375/1280px). Next: P5-S02."
     ]
   },
   "agent_protocol": [
@@ -1686,9 +1690,9 @@
       "id": "P5-S01",
       "phase": "P5",
       "title": "Funds, heads, sub-types and payment methods management",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P4-S01",
         "P2-S04"
@@ -1724,15 +1728,18 @@
         "No delete paths; audit before/after"
       ],
       "verify": [],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-11-27T01:09:19.765Z",
+      "notes": [
+        "2026-11-27 done: added TenantReader.lockedFundIds() + TenantWriter.syncHeadFunds(), src/server/settings/{schemas,service,actions}.ts (12 inst_admin actions, before/after audit, D13 FUND_CHANGE_BLOCKED, SYSTEM_HEAD_FORBIDDEN, configEncrypted stripped), bn/en i18n, BottomNav/AppShell settings link, /t/[slug]/settings UI, 67 targeted vitest + 3/3 Chrome e2e (360/375/1280px)."
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P5-S02",
       "phase": "P5",
       "title": "Users, roles and collector head scopes",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P5-S01"
@@ -2858,6 +2865,6 @@
       ]
     }
   ],
-  "last_saved": "2026-11-27T00:52:07Z",
+  "last_saved": "2026-11-27T01:09:27Z",
   "last_full_progress_save": null
 }

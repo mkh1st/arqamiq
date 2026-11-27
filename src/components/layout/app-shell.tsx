@@ -21,9 +21,9 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const slug = /^\/t\/([^/]+)/.exec(pathname)?.[1];
-  const insideActiveTenant = Boolean(slug && institutions.some((i) => i.slug === slug));
+  const activeInstitution = slug ? institutions.find((i) => i.slug === slug) : undefined;
 
-  if (!insideActiveTenant || !slug) {
+  if (!activeInstitution || !slug) {
     return (
       <>
         <AppBar institutions={institutions} userName={userName} />
@@ -36,7 +36,7 @@ export function AppShell({
     <>
       <AppBar institutions={institutions} userName={userName} />
       <div className="mx-auto flex w-full max-w-5xl pb-20 lg:pb-6">
-        <BottomNav slug={slug} />
+        <BottomNav slug={slug} role={activeInstitution.role} />
         <div className="min-w-0 flex-1">{children}</div>
       </div>
     </>

@@ -32,6 +32,11 @@ export interface TenantReader {
   require<T extends TenantTable>(table: T, id: string): Promise<Row<T>>;
   /** Fresh tenant metadata (status, receiptPrefix, settings) scoped to this tenant. */
   tenantMeta(): Promise<TenantMeta>;
+  /**
+   * Distinct fund IDs of THIS tenant whose `is_restricted` flag is frozen by `fund_restriction_frozen`
+   * (any journal line or a pending outgoing interfund transfer).
+   */
+  lockedFundIds(): Promise<string[]>;
 }
 
 export interface TenantWriter extends TenantReader {
@@ -39,6 +44,8 @@ export interface TenantWriter extends TenantReader {
   insert<T extends TenantTable>(table: T, values: NewRow<T>): Promise<Row<T>>;
   /** Updates one row of this tenant. Returns the row, or null if it is not in this tenant. Cannot change id or tenant_id. */
   update<T extends TenantTable>(table: T, id: string, patch: Patch<T>): Promise<Row<T> | null>;
+  /** Replaces the `head_funds` allow-list for one head of THIS tenant inside this write transaction. */
+  syncHeadFunds(headId: string, fundIds: readonly string[]): Promise<void>;
   /** Appends an audit row IN THIS transaction (tenant_id forced), so it commits or rolls back with the mutation. */
   audit(row: Omit<AuditRow, 'tenantId'>): Promise<void>;
   /** Resolves or creates a ledger account by (tenant_id, key). Ledger-writer only. */
@@ -117,6 +124,24 @@ export function createTenantDb(ctx: Ctx, { db, client }: TenantDbDeps, opts: { l
           settings: Object.freeze({ ...(row.settings ?? {}) }),
         };
       },
+      async lockedFundIds() {
+        const [lineFunds, transferFunds] = await Promise.all([
+          d
+            .selectDistinct({ fundId: tables.journalLines.fundId })
+            .from(tables.journalLines)
+            .where(eq(tables.journalLines.tenantId, tenantId)),
+          d
+            .selectDistinct({ fundId: tables.interfundTransfers.fromFundId })
+            .from(tables.interfundTransfers)
+            .where(
+              and(
+                eq(tables.interfundTransfers.tenantId, tenantId),
+                eq(tables.interfundTransfers.status, 'pending_approval'),
+              ),
+            ),
+        ]);
+        return [...new Set([...lineFunds.map((r) => r.fundId), ...transferFunds.map((r) => r.fundId)])];
+      },
     };
   };
 
@@ -148,6 +173,16 @@ export function createTenantDb(ctx: Ctx, { db, client }: TenantDbDeps, opts: { l
         .where(and(eq(idCol(table), id), eq(col(table), tenantId)))
         .returning();
       return (row ?? null) as never;
+    },
+    async syncHeadFunds(headId, fundIds) {
+      guardWrite(tables.headFunds);
+      await d
+        .delete(tables.headFunds)
+        .where(and(eq(tables.headFunds.tenantId, tenantId), eq(tables.headFunds.headId, headId)));
+      const unique = [...new Set(fundIds)];
+      if (unique.length > 0) {
+        await d.insert(tables.headFunds).values(unique.map((fundId) => ({ tenantId, headId, fundId })));
+      }
     },
     async audit(row) {
       if (!ctx.writable) throw new TenantError('TENANT_SUSPENDED');

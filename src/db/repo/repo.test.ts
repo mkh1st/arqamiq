@@ -162,7 +162,7 @@ describe('resolveCtx: who is a member of the tenant in the URL', () => {
 describe('tenantDb: isolation (tenant B can never read or write tenant A rows)', () => {
   it('exposes exactly the intended surface: no raw db, no client, no execute, no delete', () => {
     const t = tdb(ctxA);
-    expect(Object.keys(t).sort()).toEqual(['get', 'require', 'select', 'tenantId', 'tenantMeta', 'write']);
+    expect(Object.keys(t).sort()).toEqual(['get', 'lockedFundIds', 'require', 'select', 'tenantId', 'tenantMeta', 'write']);
     expect('delete' in t).toBe(false);
     expect('db' in t || 'client' in t || 'execute' in t || 'transaction' in t).toBe(false);
   });
@@ -418,5 +418,57 @@ describe('structural: every tenant-owned table is registered (a new table cannot
   it('lists the tables it covers (24 today)', () => {
     expect(Object.keys(tables)).toHaveLength(24);
     expect(getTableName(tables.funds)).toBe('funds');
+  });
+});
+
+describe('lockedFundIds and syncHeadFunds (tenant-scoped settings helpers)', () => {
+  it('lockedFundIds returns only funds of THIS tenant with journal lines or pending transfers', async () => {
+    await exec(
+      `INSERT INTO heads (id,tenant_id,kind,code,name,scope,is_system,is_active,sort_order,created_at,updated_at) VALUES ('hA1','tA','income','DON','Don','global',0,1,0,${now},${now})`,
+    );
+    await exec(
+      `INSERT INTO heads (id,tenant_id,kind,code,name,scope,is_system,is_active,sort_order,created_at,updated_at) VALUES ('hB1','tB','income','DON','Don','global',0,1,0,${now},${now})`,
+    );
+    const lA = createTenantDb(ctxA, { db, client }, { ledgerWriter: true });
+    const lB = createTenantDb(ctxB, { db, client }, { ledgerWriter: true });
+    const laA1 = await lA.write((w) => w.ensureLedgerAccount({ fundId: 'fA1', type: 'asset_cash', headId: null, paymentMethodId: null, key: 'fA1:asset_cash:-', name: 'Cash' }));
+    const laA2 = await lA.write((w) => w.ensureLedgerAccount({ fundId: 'fA2', type: 'asset_cash', headId: null, paymentMethodId: null, key: 'fA2:asset_cash:-', name: 'Cash' }));
+    const laB1 = await lB.write((w) => w.ensureLedgerAccount({ fundId: 'fB1', type: 'asset_cash', headId: null, paymentMethodId: null, key: 'fB1:asset_cash:-', name: 'Cash' }));
+    await exec(
+      `INSERT INTO journal_entries (id,tenant_id,type,status,entry_date,fiscal_year,fund_id,head_id,amount,is_in_kind,idempotency_key,created_by,actor_user_id,created_at) VALUES ('jeA1','tA','income','draft','2026-11-27',2026,'fA1','hA1',100,0,'kA1','u-alice','u-alice',${now})`,
+    );
+    await exec(
+      `INSERT INTO journal_lines (id,tenant_id,entry_id,line_no,account_id,fund_id,head_id,debit,credit) VALUES ('jlA1','tA','jeA1',1,'${laA1.id}','fA1',NULL,100,0)`,
+    );
+    await exec(
+      `INSERT INTO journal_entries (id,tenant_id,type,status,entry_date,fiscal_year,fund_id,head_id,amount,is_in_kind,idempotency_key,created_by,actor_user_id,created_at) VALUES ('jeB1','tB','income','draft','2026-11-27',2026,'fB1','hB1',100,0,'kB1','u-bob','u-bob',${now})`,
+    );
+    await exec(
+      `INSERT INTO journal_lines (id,tenant_id,entry_id,line_no,account_id,fund_id,head_id,debit,credit) VALUES ('jlB1','tB','jeB1',1,'${laB1.id}','fB1',NULL,100,0)`,
+    );
+    await exec(
+      `INSERT INTO interfund_transfers (id,tenant_id,from_fund_id,to_fund_id,from_account_id,to_account_id,amount,reason,tamleek_note,status,requested_by,created_at) VALUES ('iftA1','tA','fA2','fA1','${laA2.id}','${laA1.id}',500,'Rebalance funds','Tamleek transfer proof note','pending_approval','u-alice',${now})`,
+    );
+
+    expect((await tdb(ctxA).lockedFundIds()).sort()).toEqual(['fA1', 'fA2']);
+    expect(await tdb(ctxB).lockedFundIds()).toEqual(['fB1']);
+  });
+
+  it('syncHeadFunds replaces only THIS tenant head_funds rows and leaves other tenants untouched', async () => {
+    await tdb(ctxA).write((w) => w.syncHeadFunds('hA1', ['fA1', 'fA2', 'fA1']));
+    await tdb(ctxB).write((w) => w.syncHeadFunds('hB1', ['fB1']));
+    expect((await rows("SELECT fund_id FROM head_funds WHERE tenant_id='tA' AND head_id='hA1' ORDER BY fund_id"))).toEqual([
+      { fund_id: 'fA1' },
+      { fund_id: 'fA2' },
+    ]);
+
+    // Clearing or updating A never touches B
+    await tdb(ctxA).write((w) => w.syncHeadFunds('hA1', ['fA2']));
+    expect((await rows("SELECT fund_id FROM head_funds WHERE tenant_id='tA' AND head_id='hA1'"))).toEqual([{ fund_id: 'fA2' }]);
+    expect((await rows("SELECT fund_id FROM head_funds WHERE tenant_id='tB' AND head_id='hB1'"))).toEqual([{ fund_id: 'fB1' }]);
+
+    await tdb(ctxA).write((w) => w.syncHeadFunds('hA1', []));
+    expect((await rows("SELECT fund_id FROM head_funds WHERE tenant_id='tA' AND head_id='hA1'"))).toEqual([]);
+    expect((await rows("SELECT fund_id FROM head_funds WHERE tenant_id='tB' AND head_id='hB1'"))).toEqual([{ fund_id: 'fB1' }]);
   });
 });
