@@ -136,6 +136,20 @@
     "overdraftNegativeBadge": "Overdrawn",
     "manageOverdraft": "Manage overdraft"
   },
+  "dashboard": {
+    "monthSummary": "This month ({month})",
+    "collectorScope": "Your collections this month",
+    "monthIncome": "Income",
+    "monthExpense": "Expense",
+    "alertsTitle": "Needs attention",
+    "pendingTransfers": "{count, plural, one {# fund transfer awaiting approval} other {# fund transfers awaiting approval}}",
+    "pledgeArrears": "{count, plural, one {# overdue pledge period} other {# overdue pledge periods}}",
+    "fundCash": "Cash",
+    "fundGoods": "Goods",
+    "totalBalance": "Total",
+    "quickActions": "Quick actions",
+    "newEntry": "New entry"
+  },
   "institution": {
     "title": "Set up your institution",
     "intro": "We will create the three default funds and the standard income and expense heads. You can change them later.",
