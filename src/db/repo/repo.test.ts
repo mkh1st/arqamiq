@@ -162,7 +162,7 @@ describe('resolveCtx: who is a member of the tenant in the URL', () => {
 describe('tenantDb: isolation (tenant B can never read or write tenant A rows)', () => {
   it('exposes exactly the intended surface: no raw db, no client, no execute, no delete', () => {
     const t = tdb(ctxA);
-    expect(Object.keys(t).sort()).toEqual(['get', 'lockedFundIds', 'require', 'select', 'tenantId', 'tenantMeta', 'write']);
+    expect(Object.keys(t).sort()).toEqual(['get', 'listTenantMembers', 'lockedFundIds', 'require', 'select', 'tenantId', 'tenantMeta', 'write']);
     expect('delete' in t).toBe(false);
     expect('db' in t || 'client' in t || 'execute' in t || 'transaction' in t).toBe(false);
   });
@@ -470,5 +470,30 @@ describe('lockedFundIds and syncHeadFunds (tenant-scoped settings helpers)', () 
     await tdb(ctxA).write((w) => w.syncHeadFunds('hA1', []));
     expect((await rows("SELECT fund_id FROM head_funds WHERE tenant_id='tA' AND head_id='hA1'"))).toEqual([]);
     expect((await rows("SELECT fund_id FROM head_funds WHERE tenant_id='tB' AND head_id='hB1'"))).toEqual([{ fund_id: 'fB1' }]);
+  });
+
+  it('listTenantMembers and syncMemberHeadScopes stay strictly tenant-scoped', async () => {
+    const uPhone = 'u-phone-m';
+    await exec(
+      'INSERT INTO users (id,name,email,mobile,is_super_admin,is_active,created_at,updated_at) VALUES (?,?,?,?,0,1,?,?)',
+      [uPhone, 'Phone Member', '+8801711111111@phone.arqamiq.app', '+8801711111111', now, now],
+    );
+    await exec(
+      'INSERT INTO memberships (id,tenant_id,user_id,role,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
+      ['m-tA-phone', 'tA', uPhone, 'collector', 'active', now, now],
+    );
+
+    const membersA = await tdb(ctxA).listTenantMembers();
+    expect(membersA.some((m) => m.userId === 'u-bob')).toBe(false);
+    const phoneRow = membersA.find((m) => m.userId === uPhone);
+    expect(phoneRow).toMatchObject({ mobile: '+8801711111111', email: null, role: 'collector' });
+
+    await tdb(ctxA).write((w) => w.syncMemberHeadScopes('m-tA-phone', ['hA1', 'hA1']));
+    expect((await rows("SELECT head_id FROM member_head_scopes WHERE tenant_id='tA' AND membership_id='m-tA-phone'"))).toEqual([
+      { head_id: 'hA1' },
+    ]);
+
+    await tdb(ctxA).write((w) => w.syncMemberHeadScopes('m-tA-phone', []));
+    expect((await rows("SELECT head_id FROM member_head_scopes WHERE tenant_id='tA' AND membership_id='m-tA-phone'"))).toEqual([]);
   });
 });

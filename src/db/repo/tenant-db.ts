@@ -1,7 +1,8 @@
 import type { Client } from '@libsql/client';
 import { and, eq, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
-import { tenants, type ACCOUNT_TYPES } from '../schema';
+import { isSyntheticEmail } from '@/lib/mobile';
+import { tenants, users, type ACCOUNT_TYPES, type MEMBER_ROLES } from '../schema';
 import { withWrite, type Db } from '../write';
 import { insertAuditRow, type AuditRow } from './audit';
 import { LEDGER_OWNED, tables, type TenantTable } from './tables';
@@ -18,6 +19,18 @@ export interface LedgerAccountSpec {
   paymentMethodId: string | null;
   key: string;
   name: string;
+}
+
+export interface TenantMemberRow {
+  membershipId: string;
+  userId: string;
+  name: string;
+  mobile: string | null;
+  email: string | null;
+  role: (typeof MEMBER_ROLES)[number];
+  status: 'invited' | 'active' | 'disabled';
+  invitedBy: string | null;
+  createdAt: Date;
 }
 
 export interface TenantReader {
@@ -37,6 +50,8 @@ export interface TenantReader {
    * (any journal line or a pending outgoing interfund transfer).
    */
   lockedFundIds(): Promise<string[]>;
+  /** Safe public member directory for THIS tenant (synthetic phone emails nulled, never exposes secrets). */
+  listTenantMembers(): Promise<TenantMemberRow[]>;
 }
 
 export interface TenantWriter extends TenantReader {
@@ -46,6 +61,8 @@ export interface TenantWriter extends TenantReader {
   update<T extends TenantTable>(table: T, id: string, patch: Patch<T>): Promise<Row<T> | null>;
   /** Replaces the `head_funds` allow-list for one head of THIS tenant inside this write transaction. */
   syncHeadFunds(headId: string, fundIds: readonly string[]): Promise<void>;
+  /** Replaces the `member_head_scopes` allow-list for one membership of THIS tenant inside this write transaction. */
+  syncMemberHeadScopes(membershipId: string, headIds: readonly string[]): Promise<void>;
   /** Appends an audit row IN THIS transaction (tenant_id forced), so it commits or rolls back with the mutation. */
   audit(row: Omit<AuditRow, 'tenantId'>): Promise<void>;
   /** Resolves or creates a ledger account by (tenant_id, key). Ledger-writer only. */
@@ -142,6 +159,35 @@ export function createTenantDb(ctx: Ctx, { db, client }: TenantDbDeps, opts: { l
         ]);
         return [...new Set([...lineFunds.map((r) => r.fundId), ...transferFunds.map((r) => r.fundId)])];
       },
+      async listTenantMembers() {
+        const joined = await d
+          .select({
+            membershipId: tables.memberships.id,
+            userId: tables.memberships.userId,
+            name: users.name,
+            mobile: users.mobile,
+            email: users.email,
+            role: tables.memberships.role,
+            status: tables.memberships.status,
+            invitedBy: tables.memberships.invitedBy,
+            createdAt: tables.memberships.createdAt,
+          })
+          .from(tables.memberships)
+          .innerJoin(users, eq(users.id, tables.memberships.userId))
+          .where(eq(tables.memberships.tenantId, tenantId));
+
+        return joined.map((r) => ({
+          membershipId: r.membershipId,
+          userId: r.userId,
+          name: r.name,
+          mobile: r.mobile,
+          email: isSyntheticEmail(r.email) ? null : r.email,
+          role: r.role,
+          status: r.status,
+          invitedBy: r.invitedBy,
+          createdAt: r.createdAt,
+        }));
+      },
     };
   };
 
@@ -182,6 +228,16 @@ export function createTenantDb(ctx: Ctx, { db, client }: TenantDbDeps, opts: { l
       const unique = [...new Set(fundIds)];
       if (unique.length > 0) {
         await d.insert(tables.headFunds).values(unique.map((fundId) => ({ tenantId, headId, fundId })));
+      }
+    },
+    async syncMemberHeadScopes(membershipId, headIds) {
+      guardWrite(tables.memberHeadScopes);
+      await d
+        .delete(tables.memberHeadScopes)
+        .where(and(eq(tables.memberHeadScopes.tenantId, tenantId), eq(tables.memberHeadScopes.membershipId, membershipId)));
+      const unique = [...new Set(headIds)];
+      if (unique.length > 0) {
+        await d.insert(tables.memberHeadScopes).values(unique.map((headId) => ({ tenantId, membershipId, headId })));
       }
     },
     async audit(row) {

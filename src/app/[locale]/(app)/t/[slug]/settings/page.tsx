@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
+import { SettingsNav } from '@/components/settings/settings-nav';
 import { SettingsView } from '@/components/settings/settings-view';
 import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
@@ -31,6 +32,7 @@ export default async function TenantSettingsPage({
         <p className="text-sm text-slate-600">{t('subtitle')}</p>
       </header>
 
+      <SettingsNav slug={ctx.tenant.slug} />
       <SettingsView slug={ctx.tenant.slug} locale={lang} initialData={data} />
     </main>
   );

@@ -80,6 +80,7 @@ export function createAuth({ db, secret, baseURL, nextCookies: useNextCookies = 
         // Privilege flags: can never be set through any sign-up input.
         isSuperAdmin: { type: 'boolean', required: false, defaultValue: false, input: false },
         isActive: { type: 'boolean', required: false, defaultValue: true, input: false },
+        mustChangePassword: { type: 'boolean', required: false, defaultValue: false, input: false },
       },
     },
     emailAndPassword: {

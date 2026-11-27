@@ -93,7 +93,34 @@
     "logout": "Log out",
     "institutions": "Your institutions",
     "noInstitutions": "You are not a member of any institution yet.",
-    "createInstitution": "Create an institution"
+    "createInstitution": "Create an institution",
+    "invitations": {
+      "title": "Pending invitations",
+      "subtitle": "You have been invited to join these institutions. Accept or decline each one.",
+      "roleLabel": "Role: {role}",
+      "accept": "Accept",
+      "decline": "Decline",
+      "accepted": "Invitation accepted.",
+      "declined": "Invitation declined.",
+      "error": "Could not update invitation. Please try again."
+    }
+  },
+  "changePassword": {
+    "title": "Change your password",
+    "forcedIntro": "You signed in with a temporary password. Set a new password of your own before continuing.",
+    "voluntaryIntro": "Enter your current password and choose a new password.",
+    "currentLabel": "Current or temporary password",
+    "newLabel": "New password",
+    "newHint": "At least 8 characters",
+    "confirmLabel": "Confirm new password",
+    "submit": "Update password",
+    "pending": "Updating...",
+    "errors": {
+      "INVALID_CREDENTIALS": "Your current password is incorrect.",
+      "PASSWORD_MISMATCH": "The two new passwords do not match.",
+      "INVALID_INPUT": "Use at least 8 non-space characters.",
+      "SERVER_ERROR": "Could not update password. Please try again."
+    }
   },
   "tenant": {
     "role": "Your role",
@@ -582,6 +609,93 @@
       "DUPLICATE_CODE": "This code already exists. Please use a different code.",
       "LAST_ACTIVE_FUND": "At least one fund must remain active.",
       "LAST_ACTIVE_PAYMENT_METHOD": "At least one payment method must remain active."
+    },
+    "nav": {
+      "masterData": "Funds & heads",
+      "users": "Users & roles"
+    },
+    "users": {
+      "title": "Users, roles & collector scopes",
+      "subtitle": "Add staff by mobile number, manage roles, assign collector income heads, and issue temporary password resets.",
+      "addBtn": "Add / invite member",
+      "empty": "No members found.",
+      "youBadge": "You",
+      "statuses": {
+        "active": "Active",
+        "invited": "Invited",
+        "disabled": "Disabled"
+      },
+      "scopesSummary": "{count, plural, one {# head} other {# heads}}",
+      "allHeadsWarning": "No heads assigned yet (collector cannot post income until heads are assigned)",
+      "actions": {
+        "changeRole": "Role",
+        "editScopes": "Head scopes",
+        "disable": "Disable",
+        "enable": "Enable",
+        "resetPassword": "Reset password"
+      },
+      "addSheet": {
+        "title": "Add or invite member",
+        "mobileLabel": "Mobile number",
+        "mobileHint": "If this number already has an account, an invitation will be sent. Otherwise a new account with a one-time temporary password is created.",
+        "nameLabel": "Full name (for new accounts)",
+        "nameHint": "Required when this mobile number does not have an account yet.",
+        "roleLabel": "Role",
+        "scopesLabel": "Allowed income heads (for collector)",
+        "submit": "Add / invite"
+      },
+      "roleSheet": {
+        "title": "Change member role",
+        "roleLabel": "New role",
+        "submit": "Save role"
+      },
+      "scopesSheet": {
+        "title": "Collector head scopes",
+        "hint": "Collectors can only record income for the selected heads and only for today.",
+        "submit": "Save scopes"
+      },
+      "resetSheet": {
+        "title": "Reset member password",
+        "warning": "This generates a new one-time temporary password, signs the member out of all devices, and forces a password change at their next login.",
+        "confirm": "Generate temporary password"
+      },
+      "tempPasswordSheet": {
+        "title": "Temporary password (shown once)",
+        "desc": "Share this password securely with {name}. It cannot be viewed again after you close this dialog.",
+        "copy": "Copy password",
+        "copied": "Copied",
+        "done": "I have shared it"
+      },
+      "blockedBanner": {
+        "title": "Admin change blocked by a pending restricted transfer",
+        "cancelBtn": "Cancel transfer ({code})",
+        "cancelling": "Cancelling...",
+        "cancelled": "Pending transfer cancelled. You can now change the admin role or status."
+      },
+      "messages": {
+        "invited": "Invitation sent. The user must accept it from their account before gaining access.",
+        "created": "Account created with a temporary password.",
+        "roleUpdated": "Member role updated.",
+        "enabled": "Member enabled.",
+        "disabled": "Member disabled.",
+        "scopesUpdated": "Collector head scopes updated.",
+        "passwordReset": "Temporary password issued."
+      },
+      "fieldErrors": {
+        "invalidMobile": "Enter a valid BD mobile number (01XXXXXXXXX)",
+        "required": "Please fill in this field",
+        "tooLong": "This is too long",
+        "invalidHead": "Invalid income head selected"
+      },
+      "errors": {
+        "ALREADY_MEMBER": "This person is already an active member of this institution.",
+        "ALREADY_INVITED": "This person already has a pending invitation.",
+        "LAST_ACTIVE_ADMIN": "At least one active institution admin is required.",
+        "INVITE_PENDING": "Cannot activate manually; the user must accept their invitation.",
+        "SELF_RESET_FORBIDDEN": "You cannot reset your own password here.",
+        "RATE_LIMITED": "Too many invitations in the last hour. Please try again later.",
+        "NAME_REQUIRED": "No existing account was found for this mobile number. Enter their full name to create one."
+      }
     }
   }
 }

@@ -243,7 +243,7 @@ describe('rate limit', () => {
 });
 
 describe('landingFor: where a signed-in person starts', () => {
-  it('none -> create form, one -> its workspace, two -> /me; invited and disabled memberships do not count', async () => {
+  it('none -> create form, one -> its workspace, two -> /me; invited -> /me and disabled -> /institution/new (neither enters /t/<slug>)', async () => {
     const u = await mkUser();
     expect(await landingFor(db, u.id)).toBe('/institution/new');
 
@@ -259,9 +259,12 @@ describe('landingFor: where a signed-in person starts', () => {
     const v = await mkUser();
     expect(await landingFor(db, v.id)).toBe('/institution/new');
     const [t] = await rows('SELECT id FROM tenants WHERE slug = ?', [a.slug]);
-    for (const status of ['invited', 'disabled']) {
+    for (const [status, expectedLanding] of [
+      ['invited', '/me'],
+      ['disabled', '/institution/new'],
+    ] as const) {
       await exec('INSERT INTO memberships (id,tenant_id,user_id,role,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?)', [`m-${status}-${v.id}`, t!.id, v.id, 'cashier', status, now, now]);
-      expect(await landingFor(db, v.id)).toBe('/institution/new');
+      expect(await landingFor(db, v.id)).toBe(expectedLanding);
       await exec('DELETE FROM memberships WHERE id = ?', [`m-${status}-${v.id}`]);
     }
   });

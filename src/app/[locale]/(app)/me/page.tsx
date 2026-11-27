@@ -1,10 +1,12 @@
 import { getTranslations } from 'next-intl/server';
+import { InvitationsList } from '@/components/auth/invitations-list';
 import { Button } from '@/components/ui/button';
 import { Link, redirect } from '@/i18n/navigation';
 import { displayName } from '@/lib/display-name';
 import { getAuth } from '@/server/auth/auth';
 import { signOutAction } from '@/server/auth/actions';
 import { currentUser } from '@/server/auth/session';
+import { listPendingInvitations } from '@/server/auth/staff';
 import { listMyInstitutions } from '@/server/tenants/signup';
 
 // Minimal protected page: proves login end to end. The real workspace arrives with tenancy (P2-S02).
@@ -12,10 +14,15 @@ export default async function MePage({ params }: { params: Promise<{ locale: str
   const { locale } = await params;
   const user = await currentUser();
   if (!user) redirect({ href: '/login', locale });
+  if (user!.mustChangePassword) redirect({ href: '/change-password', locale });
   const t = await getTranslations('me');
   const tt = await getTranslations('tenant');
   const lang = locale === 'en' ? 'en' : 'bn';
-  const institutions = await listMyInstitutions(getAuth().db, user!.id);
+  const db = getAuth().db;
+  const [institutions, invitations] = await Promise.all([
+    listMyInstitutions(db, user!.id),
+    listPendingInvitations(db, user!.id),
+  ]);
   return (
     <main className="mx-auto flex min-h-[calc(100dvh-3.5rem)] max-w-md flex-col justify-center gap-6 p-6">
       <h1 className="text-2xl font-semibold">{t('title')}</h1>
@@ -26,6 +33,7 @@ export default async function MePage({ params }: { params: Promise<{ locale: str
         {user!.mobile && (<><dt className="text-slate-500">{t('mobile')}</dt><dd data-testid="me-mobile" className="font-medium">{user!.mobile}</dd></>)}
         {user!.email && (<><dt className="text-slate-500">{t('email')}</dt><dd data-testid="me-email" className="font-medium break-all">{user!.email}</dd></>)}
       </dl>
+      <InvitationsList locale={lang} initialInvitations={invitations} />
       <section>
         <h2 className="mb-2 text-lg font-medium">{t('institutions')}</h2>
         {institutions.length === 0 ? (

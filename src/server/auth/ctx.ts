@@ -16,6 +16,7 @@ import { currentUser } from './session';
 export async function getCtx(slug: string): Promise<Ctx> {
   const user = await currentUser();
   if (!user) redirect({ href: '/login', locale: await getLocale() });
+  if (user!.mustChangePassword) redirect({ href: '/change-password', locale: await getLocale() });
   const { db } = getAuth();
   const ctx = await resolveCtx(db, user!, slug);
   if (!ctx) notFound();

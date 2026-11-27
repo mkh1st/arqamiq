@@ -7,6 +7,7 @@ export default async function NewInstitutionPage({ params }: { params: Promise<{
   const { locale } = await params;
   const user = await currentUser();
   if (!user) redirect({ href: '/login', locale });
+  if (user!.mustChangePassword) redirect({ href: '/change-password', locale });
   const t = await getTranslations('institution');
   return (
     <main className="mx-auto flex min-h-[calc(100dvh-3.5rem)] max-w-md flex-col justify-center gap-6 p-6">

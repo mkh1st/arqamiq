@@ -15,6 +15,13 @@
       "when": 1795693632517,
       "tag": "0001_nappy_young_avengers",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795786730605,
+      "tag": "0002_dashing_sleepwalker",
+      "breakpoints": true
     }
   ]
 }

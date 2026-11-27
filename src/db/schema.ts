@@ -83,6 +83,7 @@ export const users = sqliteTable(
     locale: text('locale', { enum: ['bn', 'en'] }).notNull().default('bn'),
     isSuperAdmin: integer('is_super_admin', { mode: 'boolean' }).notNull().default(false),
     isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+    mustChangePassword: integer('must_change_password', { mode: 'boolean' }).notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

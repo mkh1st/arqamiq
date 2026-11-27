@@ -1,8 +1,10 @@
 import { APIError } from 'better-auth';
-import { eq, or } from 'drizzle-orm';
+import { and, eq, ne, or } from 'drizzle-orm';
+import type { Client } from '@libsql/client';
 import type { LibSQLDatabase } from 'drizzle-orm/libsql';
 import { z } from 'zod';
 import * as schema from '@/db/schema';
+import { withWrite } from '@/db/write';
 import { isSyntheticEmail, parseIdentifier } from '@/lib/mobile';
 import { auditPlatform } from '@/server/audit';
 import type { Auth } from './auth';
@@ -35,6 +37,7 @@ export interface PublicUser {
   mobile: string | null;
   email: string | null;
   locale: 'bn' | 'en';
+  mustChangePassword: boolean;
 }
 
 export type SignUpResult =
@@ -66,12 +69,20 @@ function clientIp(h: Headers): string {
   return /^[0-9a-fA-F:.]{3,45}$/.test(first) ? first : 'unknown';
 }
 
-const toPublic = (u: { id: string; name: string; email: string; mobile?: string | null; locale?: string | null }): PublicUser => ({
+const toPublic = (u: {
+  id: string;
+  name: string;
+  email: string;
+  mobile?: string | null;
+  locale?: string | null;
+  mustChangePassword?: boolean | null;
+}): PublicUser => ({
   id: u.id,
   name: u.name,
   mobile: u.mobile ?? null,
   email: isSyntheticEmail(u.email) ? null : u.email,
   locale: u.locale === 'en' ? 'en' : 'bn',
+  mustChangePassword: Boolean(u.mustChangePassword),
 });
 
 /** One audit row for an auth event. Never carries a password, token or raw identifier (only an HMAC of it). */
@@ -113,7 +124,7 @@ export async function signUp(d: AuthDeps, input: unknown): Promise<SignUpResult>
     await authEvent(d, res.response.user.id, 'auth.signup');
     return {
       ok: true,
-      user: toPublic({ id: res.response.user.id, name: res.response.user.name, email: res.response.user.email, mobile: id.mobile, locale: 'bn' }),
+      user: toPublic({ id: res.response.user.id, name: res.response.user.name, email: res.response.user.email, mobile: id.mobile, locale: 'bn', mustChangePassword: false }),
       setCookies: setCookiesOf(res.headers),
     };
   } catch (e) {
@@ -204,4 +215,73 @@ export async function getUser(d: AuthDeps): Promise<PublicUser | null> {
   if (!s) return null;
   const [u] = await d.db.select().from(schema.users).where(eq(schema.users.id, s.user.id)).limit(1);
   return u && u.isActive ? toPublic(u) : null;
+}
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'required').max(128, 'tooLong'),
+  newPassword: z.string().min(8, 'tooShort').max(128, 'tooLong').refine((s) => /\S/.test(s), 'tooShort'),
+});
+
+export type ChangePasswordResult =
+  | { ok: true }
+  | { ok: false; code: 'INVALID_INPUT'; fieldErrors: Record<string, string[]> }
+  | { ok: false; code: 'INVALID_CREDENTIALS' | 'SERVER_ERROR' };
+
+/**
+ * Verifies the current password, sets a new scrypt hash, clears `mustChangePassword`,
+ * revokes any other active sessions of the user, and audits the event.
+ */
+export async function changePassword(
+  d: AuthDeps & { client: Client },
+  userId: string,
+  input: unknown,
+): Promise<ChangePasswordResult> {
+  const parsed = changePasswordSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      code: 'INVALID_INPUT',
+      fieldErrors: { ...z.flattenError(parsed.error).fieldErrors } as Record<string, string[]>,
+    };
+  }
+
+  try {
+    const authCtx = await d.auth.$context;
+    const [acc] = await d.db
+      .select({ id: schema.authAccounts.id, password: schema.authAccounts.password })
+      .from(schema.authAccounts)
+      .where(and(eq(schema.authAccounts.userId, userId), eq(schema.authAccounts.providerId, 'credential')))
+      .limit(1);
+
+    if (!acc?.password) return { ok: false, code: 'INVALID_CREDENTIALS' };
+    const matches = await authCtx.password.verify({ hash: acc.password, password: parsed.data.currentPassword });
+    if (!matches) return { ok: false, code: 'INVALID_CREDENTIALS' };
+
+    const newHash = await authCtx.password.hash(parsed.data.newPassword);
+    const curSession = await d.auth.api.getSession({ headers: d.headers }).catch(() => null);
+
+    await withWrite(d.client, async (tx) => {
+      await tx
+        .update(schema.authAccounts)
+        .set({ password: newHash, updatedAt: new Date() })
+        .where(eq(schema.authAccounts.id, acc.id));
+      await tx
+        .update(schema.users)
+        .set({ mustChangePassword: false, updatedAt: new Date() })
+        .where(eq(schema.users.id, userId));
+      if (curSession?.session.token) {
+        await tx
+          .delete(schema.sessions)
+          .where(and(eq(schema.sessions.userId, userId), ne(schema.sessions.token, curSession.session.token)));
+      } else {
+        await tx.delete(schema.sessions).where(eq(schema.sessions.userId, userId));
+      }
+    });
+
+    await authEvent(d, userId, 'auth.password.change');
+    return { ok: true };
+  } catch (e) {
+    log('auth.changePassword', e);
+    return { ok: false, code: 'SERVER_ERROR' };
+  }
 }
