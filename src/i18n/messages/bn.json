@@ -136,6 +136,20 @@
     "overdraftNegativeBadge": "ঋণাত্মক জমা",
     "manageOverdraft": "ওভারড্রাফট পরিচালনা করুন"
   },
+  "dashboard": {
+    "monthSummary": "চলতি মাস ({month})",
+    "collectorScope": "চলতি মাসে আপনার আদায়",
+    "monthIncome": "আয়",
+    "monthExpense": "ব্যয়",
+    "alertsTitle": "জরুরি নোটিশ",
+    "pendingTransfers": "{count}টি তহবিল স্থানান্তর অনুমোদনের অপেক্ষায়",
+    "pledgeArrears": "{count}টি বকেয়া প্রতিশ্রুতি বাকি আছে",
+    "fundCash": "নগদ",
+    "fundGoods": "পণ্য",
+    "totalBalance": "মোট",
+    "quickActions": "দ্রুত কাজ",
+    "newEntry": "নতুন এন্ট্রি"
+  },
   "institution": {
     "title": "আপনার প্রতিষ্ঠান খুলুন",
     "intro": "আমরা তিনটি ডিফল্ট তহবিল এবং আয়-ব্যয়ের সাধারণ খাত তৈরি করে দেব। পরে বদলাতে পারবেন।",
