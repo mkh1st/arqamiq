@@ -3,6 +3,7 @@ import { getFormatter, getTranslations } from 'next-intl/server';
 import { SettingsNav } from '@/components/settings/settings-nav';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { EmptyState } from '@/components/ui/states';
 import { AUDIT_PAGE_SIZE } from '@/db/repo';
 import { Link } from '@/i18n/navigation';
 import { isEntryDate } from '@/lib/date';
@@ -53,7 +54,7 @@ export default async function InstitutionAuditPage({ params, searchParams }: {
       <form method="get" className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2">
         <label className="grid min-w-0 gap-1 text-sm font-medium">
           {t('actor')}
-          <select name="actor" defaultValue={actor} className="min-h-11 min-w-0 rounded-lg border border-slate-300 bg-white px-3">
+          <select name="actor" defaultValue={actor} className="min-h-11 min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-base">
             <option value="">{t('allActors')}</option>
             {actor && !members.some((member) => member.userId === actor) && <option value={actor}>{actor}</option>}
             {[...members].sort((a, b) => a.name.localeCompare(b.name)).map((member) => (
@@ -63,7 +64,7 @@ export default async function InstitutionAuditPage({ params, searchParams }: {
         </label>
         <label className="grid min-w-0 gap-1 text-sm font-medium">
           {t('action')}
-          <select name="action" defaultValue={action} className="min-h-11 min-w-0 rounded-lg border border-slate-300 bg-white px-3">
+          <select name="action" defaultValue={action} className="min-h-11 min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-base">
             <option value="">{t('allActions')}</option>
             {action && !actions.includes(action) && <option value={action}>{actionLabel(action)}</option>}
             {actions.map((code) => <option key={code} value={code}>{actionLabel(code)}</option>)}
@@ -83,7 +84,7 @@ export default async function InstitutionAuditPage({ params, searchParams }: {
         </div>
       </form>
       {invalidDates ? <p role="alert" className="text-sm text-rose-700">{t('invalidDates')}</p> : events.length === 0 ? (
-        <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">{t('empty')}</p>
+        <EmptyState title={t('empty')} />
       ) : (
         <ol className="grid gap-3">
           {events.slice(0, AUDIT_PAGE_SIZE).map((event) => {

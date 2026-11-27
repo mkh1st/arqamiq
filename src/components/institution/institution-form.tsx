@@ -78,7 +78,7 @@ export function InstitutionForm({ defaultMobile, profile }: { defaultMobile: str
                 defaultValue={state?.values?.logoAttachmentId ?? ''}
                 aria-invalid={Boolean(err('logoAttachmentId'))}
                 aria-describedby={err('logoAttachmentId') ? `${uid}-logo-error` : undefined}
-                className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm"
+                className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base"
               >
                 <option value="">{t(profile.hasLogo ? 'profile.keepLogo' : 'profile.noLogo')}</option>
                 {profile.hasLogo && <option value="remove">{t('profile.removeLogo')}</option>}
