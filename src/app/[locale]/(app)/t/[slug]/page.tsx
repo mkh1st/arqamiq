@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/ui/states';
 import { tables } from '@/db/repo';
 import { Link } from '@/i18n/navigation';
 import { displayName } from '@/lib/display-name';
+import { can } from '@/server/auth/rbac';
 import { getCtx, tenantDb } from '@/server/auth/ctx';
 
 const LIQUID_TYPES = new Set(['asset_cash', 'asset_bank', 'asset_mobile']);
@@ -56,20 +57,32 @@ export default async function TenantHome({ params }: { params: Promise<{ locale:
             {funds.map((f) => {
               const bal = liquidByFund.get(f.id) ?? 0;
               return (
-                <li key={f.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5">
-                  <span className="min-w-0 truncate font-medium text-slate-900">{displayName({ name: f.name, nameBn: f.nameBn }, lang)}</span>
-                  <div className="flex shrink-0 items-center gap-2">
-                    {bal < 0 && (
-                      <span
-                        data-testid={`fund-negative-badge-${f.code}`}
-                        className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-800"
-                      >
-                        <AlertTriangle aria-hidden="true" className="size-3.5" />
-                        <span>{t('tenant.overdraftNegativeBadge')}</span>
-                      </span>
-                    )}
-                    <Money value={bal} locale={lang} kind={bal < 0 ? 'expense' : 'neutral'} kindLabel={t('ui.moneyKind.neutral')} />
+                <li key={f.id} className="rounded-xl border border-slate-200 bg-white p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="min-w-0 truncate font-medium text-slate-900">{displayName({ name: f.name, nameBn: f.nameBn }, lang)}</span>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {bal < 0 && (
+                        <span
+                          data-testid={`fund-negative-badge-${f.code}`}
+                          className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-800"
+                        >
+                          <AlertTriangle aria-hidden="true" className="size-3.5" />
+                          <span>{t('tenant.overdraftNegativeBadge')}</span>
+                        </span>
+                      )}
+                      <Money value={bal} locale={lang} kind={bal < 0 ? 'expense' : 'neutral'} kindLabel={t('ui.moneyKind.neutral')} />
+                    </div>
                   </div>
+                  {bal < 0 && can(ctx, 'period.manage') && (
+                    <Link
+                      href={`/t/${ctx.tenant.slug}/settings/controls#fund-${encodeURIComponent(f.code)}`}
+                      data-testid={`manage-overdraft-${f.code}`}
+                      className="inline-flex min-h-11 items-center rounded text-sm font-medium text-brand underline underline-offset-4"
+                    >
+                      {t('tenant.manageOverdraft')}
+                      <span className="sr-only"> · {displayName(f, lang)}</span>
+                    </Link>
+                  )}
                 </li>
               );
             })}

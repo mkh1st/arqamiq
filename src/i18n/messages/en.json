@@ -133,7 +133,8 @@
     "noFunds": "No funds yet",
     "suspended": "This institution is suspended. You can view its data, but nothing can be changed.",
     "allInstitutions": "Profile and institutions",
-    "overdraftNegativeBadge": "Overdrawn"
+    "overdraftNegativeBadge": "Overdrawn",
+    "manageOverdraft": "Manage overdraft"
   },
   "institution": {
     "title": "Set up your institution",

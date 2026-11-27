@@ -133,7 +133,8 @@
     "noFunds": "এখনও কোনো তহবিল নেই",
     "suspended": "এই প্রতিষ্ঠানটি সাময়িকভাবে বন্ধ আছে। আপনি তথ্য দেখতে পারবেন, কিন্তু কিছু পরিবর্তন করা যাবে না।",
     "allInstitutions": "প্রোফাইল ও প্রতিষ্ঠান",
-    "overdraftNegativeBadge": "ঋণাত্মক জমা"
+    "overdraftNegativeBadge": "ঋণাত্মক জমা",
+    "manageOverdraft": "ওভারড্রাফট পরিচালনা করুন"
   },
   "institution": {
     "title": "আপনার প্রতিষ্ঠান খুলুন",

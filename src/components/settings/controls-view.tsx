@@ -340,8 +340,10 @@ export function ControlsView({
             return (
               <li
                 key={f.id}
+                id={`fund-${f.code}`}
+                tabIndex={-1}
                 data-testid={`control-fund-${f.code}`}
-                className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                className="flex scroll-mt-20 flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 target:border-brand sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">

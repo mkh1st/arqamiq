@@ -97,7 +97,8 @@ test('admin sets opening balance, toggles overdraft (red negative badge), locks/
   await page.goto(`/bn/t/${info.slug}`);
   await expect(page.getByTestId('fund-negative-badge-GF')).toBeVisible();
 
-  await page.goto(`/bn/t/${info.slug}/settings/controls`);
+  await page.getByTestId('manage-overdraft-GF').click();
+  await expect(page).toHaveURL(/settings\/controls#fund-GF$/);
   await expect(page.getByTestId('control-negative-badge-GF')).toBeVisible();
 
   // 3. Lock current month -> posting fails with PERIOD_LOCKED -> unlock with reason -> posting succeeds
