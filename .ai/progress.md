@@ -52,3 +52,23 @@ Completed P5-S02 improvement (proactive pending-transfer notice) and P5-S03 (per
 - `e2e/controls.spec.ts`
 
 ---
+
+## 2026-11-27 19:58 UTC — Phase P5: Module toggles and parties management
+
+**Status**: 🔄 in progress
+**Next action**: Settings screen for modules (audited); Parties list/add/edit (no hard delete)
+
+### Notes
+Parallel steps P5-S04 polish, P6-S01 (Donors & PIN, 0004 migration), P8-S01 (Inter-fund transfers), and P9-S01 (Live dashboard) merged and verified. Fixed HTTP 404 streaming on /t/[slug] by removing route loading.tsx and fixed single-tenant redirect expectation in transfers E2E. Typecheck 0, lint 0, i18n ok, 105 ledger, 16 Vitest files/177 tests, 81 Playwright Chrome tests (360/375/1280px). Next: P5-S05.
+
+### Files changed
+- `src/server/donors/*`
+- `src/components/donors/*`
+- `src/components/entry/*`
+- `src/server/ledger/transfers*`
+- `src/app/[locale]/(app)/t/[slug]/transfers/*`
+- `src/server/reports/dashboard*`
+- `src/app/[locale]/(app)/t/[slug]/page.tsx`
+- `e2e/*`
+
+---

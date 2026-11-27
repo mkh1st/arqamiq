@@ -59,7 +59,8 @@
       "2026-11-27: P5-S01 done (funds/heads/sub-types/payment methods CRUD, soft deactivation, D13 restricted lock UI+server guard, before/after audit, inst_admin RBAC). Targeted checks: typecheck 0, lint 0, i18n:check ok, vitest 3 files/67 passed, e2e/settings.spec.ts 3/3 passed (360/375/1280px). Next: P5-S02.",
       "2026-11-27: P5-S01 improvements (client validation + fund code badges) & P5-S02 done (users, roles, collector scopes, CR05 password reset, CR06 temp-password + invite consent, ADMIN_CHANGE_BLOCKED + cancel transfer, 0002 migration). Verified: typecheck 0, lint 0, i18n ok, test:ledger 105, vitest 7 files/255 passed, e2e 6/6 passed (360/375/1280px). Next: P5-S03.",
       "2026-11-27: P5-S02 improvement (proactive pending-transfer notice) & P5-S03 done (period locks/unlocks with reason, overdraft toggle + red negative badge on dashboard & controls, one-time opening balance per empty fund, settings.backdateDays). Verified: typecheck 0, lint 0, i18n ok, test:ledger 105, vitest 5 files/87 passed, e2e 6/6 passed (360/375/1280px). Next: P5-S04.",
-      "2026-11-28: P5-S04 complete, including the admin overdraft shortcut. Targeted verification passed (108 Vitest, 105 ledger, 30 Chrome). Next: P5-S05."
+      "2026-11-28: P5-S04 complete, including the admin overdraft shortcut. Targeted verification passed (108 Vitest, 105 ledger, 30 Chrome). Next: P5-S05.",
+      "2026-11-28: Completed parallel batch P6-S01 (Donors & PIN, review_state=pending), P8-S01 (Inter-fund transfers, review_state=pending), P9-S01 (Dashboard), plus P5-S04 polish. Verified: typecheck 0, lint 0, i18n:check ok, 105 ledger, 16 Vitest files/177 tests, 81 Playwright browser tests (360/375/1280px). Next remains P5-S05."
     ]
   },
   "agent_protocol": [
@@ -1879,7 +1880,8 @@
         "2026-11-28: Profile edits are admin-only, reject stale saves, and record before/after in the write transaction. Custom URL names reserve former names for the same institution and redirect signed-in members. The tenant audit viewer filters by user, action, and Dhaka dates, and excludes raw payloads. Logo selection uses tenant uploads and a signed preview.",
         "2026-11-28: Small Controls enhancement: the dashboard gives admins a Manage overdraft link to the affected fund in Controls.",
         "2026-11-28: Typecheck, lint, i18n, 108 targeted Vitest tests, 105 ledger checks, and 30 production Chrome tests across 360/375/1280 px passed. Logo signing was tested with fixture data; live R2 delivery was not tested.",
-        "2026-11-28: Review prompted a signed current-logo link and a tenant-scoped action selector. Logo selection validates tenant-owned attachment metadata and follows the existing upload workflow; it does not check for missing objects in R2."
+        "2026-11-28: Review prompted a signed current-logo link and a tenant-scoped action selector. Logo selection validates tenant-owned attachment metadata and follows the existing upload workflow; it does not check for missing objects in R2.",
+        "2026-11-28: Added profile/audit loading skeletons, EmptyState in audit filters, and profile-audit Vitest (4 tests) + e2e/profile-audit.spec.ts (9/9 across 360/375/1280px)."
       ],
       "pitfalls": [
         "Changing a slug must not orphan receipt share links or let someone take a taken slug"
@@ -1924,9 +1926,9 @@
       "id": "P6-S01",
       "phase": "P6",
       "title": "Donors, quick-add and Donor ID + PIN",
-      "done": false,
+      "done": true,
       "next": false,
-      "status": "todo",
+      "status": "done",
       "depends_on": [
         "P4-S02"
       ],
@@ -1961,9 +1963,16 @@
       "review_focus": [
         "PIN hashing params, lockout, audit"
       ],
-      "verify": [],
-      "completed_at": null,
-      "notes": []
+      "verify": [
+        "Playwright e2e/donors.spec.ts at 360/375/1280px",
+        "Vitest src/server/donors/donors.test.ts"
+      ],
+      "completed_at": "2026-11-27T19:58:44.057Z",
+      "notes": [
+        "2026-11-28: Implemented donors CRUD (soft deactivate), gapless D-0001.. donor codes, scrypt PIN hashing + admin/cashier reset (plain PIN never stored or audited), DonorCombobox + quick-add BottomSheet in /entry, /t/[slug]/donors UI, and 0004 migration.",
+        "2026-11-28: Verified: typecheck 0, lint 0, i18n:check ok, 105 ledger smoke, targeted Vitest green, e2e/donors.spec.ts 3/3 passed (360/375/1280px)."
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P6-S02",
@@ -2146,9 +2155,9 @@
       "id": "P8-S01",
       "phase": "P8",
       "title": "Inter-fund transfers: direct, maker-checker, solo-admin, tamleek",
-      "done": false,
+      "done": true,
       "next": false,
-      "status": "todo",
+      "status": "done",
       "depends_on": [
         "P0-S02",
         "P0-S03",
@@ -2189,9 +2198,16 @@
       "review_focus": [
         "Approval-mode race with membership changes"
       ],
-      "verify": [],
-      "completed_at": null,
-      "notes": []
+      "verify": [
+        "Playwright e2e/transfers.spec.ts at 360/375/1280px",
+        "Vitest src/server/ledger/transfers.test.ts"
+      ],
+      "completed_at": "2026-11-27T19:58:44.057Z",
+      "notes": [
+        "2026-11-28: Implemented inter-fund transfers (direct GF->FF, restricted MF->GF solo_admin vs maker_checker admin_count_at_approval snapshot in tx, requester self-approval blocked, tamleek >= 10 chars, reject/cancel), constraint error mappings, and /t/[slug]/transfers UI.",
+        "2026-11-28: Verified: typecheck 0, lint 0, i18n:check ok, 105 ledger smoke, 8 Vitest transfer tests green, e2e/transfers.spec.ts 3/3 passed (360/375/1280px)."
+      ],
+      "review_state": "pending"
     },
     {
       "done": false,
@@ -2285,9 +2301,9 @@
       "id": "P9-S01",
       "phase": "P9",
       "title": "Dashboard: fund balances, month income vs expense, alerts",
-      "done": false,
+      "done": true,
       "next": false,
-      "status": "todo",
+      "status": "done",
       "depends_on": [
         "P4-S02"
       ],
@@ -2314,9 +2330,15 @@
       "review": "none",
       "pitfalls": [],
       "review_focus": [],
-      "verify": [],
-      "completed_at": null,
-      "notes": []
+      "verify": [
+        "Playwright e2e/dashboard.spec.ts + e2e/tenant.spec.ts at 360/375/1280px",
+        "Vitest src/server/reports/dashboard.test.ts"
+      ],
+      "completed_at": "2026-11-27T19:58:44.057Z",
+      "notes": [
+        "2026-11-28: Implemented getDashboardData (liquid+inventory matching v_fund_balances, Asia/Dhaka month income/expense excluding transfers & opening balances and netting reversals, collector scope, role-gated pending transfers & pledge arrears counts) and live RSC dashboard at /t/[slug]. Kept /t/[slug] non-streaming (no route loading.tsx) so notFound() still returns HTTP 404.",
+        "2026-11-28: Verified: typecheck 0, lint 0, i18n:check ok, 105 ledger smoke, Vitest dashboard test green, e2e/dashboard.spec.ts 3/3 + e2e/tenant.spec.ts 27/27 passed (360/375/1280px)."
+      ]
     },
     {
       "id": "P9-S02",
@@ -2875,6 +2897,6 @@
       ]
     }
   ],
-  "last_saved": "2026-11-27T19:17:16Z",
-  "last_full_progress_save": "2026-11-27T14:56:06Z"
+  "last_saved": "2026-11-27T19:58:44Z",
+  "last_full_progress_save": "2026-11-27T19:58:44Z"
 }

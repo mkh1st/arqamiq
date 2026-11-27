@@ -246,7 +246,7 @@ test('direct GF->FF, restricted MF->GF solo_admin, and 2nd-admin maker_checker t
   await page.locator('input[name=identifier]').fill(admin2Mobile);
   await page.locator('input[name=password]').fill(PW);
   await page.getByRole('button', { name: 'লগইন', exact: true }).click();
-  await expect(page).toHaveURL(/\/bn\/me$/);
+  await expect(page).toHaveURL(new RegExp(`/bn/t/${slug}$`));
 
   await page.goto(`/bn/t/${slug}/transfers`);
   await expect(page.getByTestId(`approve-transfer-${mcId}`)).toBeVisible();
