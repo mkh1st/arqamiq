@@ -352,6 +352,42 @@ export function UsersView({
         </Button>
       </div>
 
+      {pendingTransfers.length > 0 && (
+        <div
+          role="status"
+          data-testid="pending-transfers-notice"
+          className="flex flex-col gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-950"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-700" />
+            <span className="font-medium">{t('blockedBanner.title')}</span>
+          </div>
+          <div className="flex flex-col gap-2">
+            {pendingTransfers.map((pt) => (
+              <div key={pt.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white p-2.5">
+                <div className="text-xs text-slate-700">
+                  <span className="font-semibold">
+                    {displayName({ name: pt.fromFundName, nameBn: pt.fromFundNameBn }, locale)}
+                  </span>{' '}
+                  · <span className="tabular-nums">{formatTaka(pt.amount, locale)}</span>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!writable || cancellingTransferId === pt.id}
+                  data-testid={`proactive-cancel-transfer-${pt.id}`}
+                  onClick={() => handleCancelPendingTransfer(pt.id)}
+                >
+                  {cancellingTransferId === pt.id
+                    ? t('blockedBanner.cancelling')
+                    : t('blockedBanner.cancelBtn', { code: pt.fromFundCode })}
+                </Button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {members.length === 0 ? (
         <EmptyState title={t('empty')} />
       ) : (
