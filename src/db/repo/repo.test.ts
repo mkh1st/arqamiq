@@ -496,4 +496,25 @@ describe('lockedFundIds and syncHeadFunds (tenant-scoped settings helpers)', () 
     await tdb(ctxA).write((w) => w.syncMemberHeadScopes('m-tA-phone', []));
     expect((await rows("SELECT head_id FROM member_head_scopes WHERE tenant_id='tA' AND membership_id='m-tA-phone'"))).toEqual([]);
   });
+
+  it('deletePeriodLock is ledgerWriter-only and tenant-scoped; updateTenantSettings merges settings for THIS tenant only', async () => {
+    await exec("INSERT INTO period_locks (tenant_id,period,locked_by,locked_at) VALUES ('tA','2026-10','u-alice',?),('tB','2026-10','u-bob',?)", [now, now]);
+
+    // Non-ledger caller refused
+    await expect(tdb(ctxA).write((w) => w.deletePeriodLock('2026-10'))).rejects.toMatchObject({ code: 'LEDGER_ONLY' });
+
+    // Ledger caller deletes only tA's lock, leaving tB intact
+    const lA = createTenantDb(ctxA, { db, client }, { ledgerWriter: true });
+    expect(await lA.write((w) => w.deletePeriodLock('2026-10'))).toBe(true);
+    expect(await lA.write((w) => w.deletePeriodLock('2026-10'))).toBe(false);
+    expect((await rows("SELECT period FROM period_locks WHERE tenant_id='tB'"))).toEqual([{ period: '2026-10' }]);
+
+    // updateTenantSettings merges keys and stays tenant-scoped
+    await tdb(ctxA).write((w) => w.updateTenantSettings({ backdateDays: 14 }));
+    await tdb(ctxA).write((w) => w.updateTenantSettings({ voucherRequiredAbove: 200_000 }));
+    const metaA = await tdb(ctxA).tenantMeta();
+    const metaB = await tdb(ctxB).tenantMeta();
+    expect(metaA.settings).toMatchObject({ backdateDays: 14, voucherRequiredAbove: 200_000 });
+    expect(metaB.settings).toEqual({});
+  });
 });

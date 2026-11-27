@@ -30,3 +30,25 @@ Completed P5-S01 improvements (client validation, fund code badges) and P5-S02 (
 - `e2e/users.spec.ts`
 
 ---
+
+## 2026-11-27 14:56 UTC — Phase P5: Institution profile, URL name choice and admin audit view
+
+**Status**: 🔄 in progress
+**Next action**: Ask user before changing institution create/slug flow, then build institution profile editor, slug update, and inst_admin audit log view (P5-S04)
+
+### Notes
+Completed P5-S02 improvement (proactive pending-transfer notice) and P5-S03 (period locks/unlocks with reason, overdraft toggle + red negative badge on dashboard & controls, one-time opening balance per fund, settings.backdateDays; 105 ledger smoke + 87 targeted vitest + 6/6 Chrome e2e)
+
+### Files changed
+- `src/db/repo/tenant-db.ts`
+- `src/server/ledger/opening.ts`
+- `src/server/ledger/periods.ts`
+- `src/server/ledger/error-codes.ts`
+- `src/server/settings/periods.ts`
+- `src/server/settings/period-actions.ts`
+- `src/components/settings/controls-view.tsx`
+- `src/app/[locale]/(app)/t/[slug]/settings/controls/page.tsx`
+- `src/app/[locale]/(app)/t/[slug]/page.tsx`
+- `e2e/controls.spec.ts`
+
+---

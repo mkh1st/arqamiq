@@ -63,6 +63,10 @@ export interface TenantWriter extends TenantReader {
   syncHeadFunds(headId: string, fundIds: readonly string[]): Promise<void>;
   /** Replaces the `member_head_scopes` allow-list for one membership of THIS tenant inside this write transaction. */
   syncMemberHeadScopes(membershipId: string, headIds: readonly string[]): Promise<void>;
+  /** Deletes a `period_locks` row for THIS tenant inside this write transaction. Ledger-writer only. */
+  deletePeriodLock(period: string): Promise<boolean>;
+  /** Merges non-relational preferences into `tenants.settings` for THIS tenant inside this write transaction. */
+  updateTenantSettings(patch: Record<string, unknown>): Promise<Record<string, unknown>>;
   /** Appends an audit row IN THIS transaction (tenant_id forced), so it commits or rolls back with the mutation. */
   audit(row: Omit<AuditRow, 'tenantId'>): Promise<void>;
   /** Resolves or creates a ledger account by (tenant_id, key). Ledger-writer only. */
@@ -239,6 +243,29 @@ export function createTenantDb(ctx: Ctx, { db, client }: TenantDbDeps, opts: { l
       if (unique.length > 0) {
         await d.insert(tables.memberHeadScopes).values(unique.map((headId) => ({ tenantId, membershipId, headId })));
       }
+    },
+    async deletePeriodLock(period) {
+      guardWrite(tables.periodLocks);
+      const deleted = await d
+        .delete(tables.periodLocks)
+        .where(and(eq(tables.periodLocks.tenantId, tenantId), eq(tables.periodLocks.period, period)))
+        .returning({ period: tables.periodLocks.period });
+      return deleted.length > 0;
+    },
+    async updateTenantSettings(patch) {
+      if (!ctx.writable) throw new TenantError('TENANT_SUSPENDED');
+      const [row] = await d
+        .select({ settings: tenants.settings })
+        .from(tenants)
+        .where(eq(tenants.id, tenantId))
+        .limit(1);
+      if (!row) throw new TenantError('NOT_FOUND');
+      const merged = { ...(row.settings ?? {}), ...patch };
+      await d
+        .update(tenants)
+        .set({ settings: merged, updatedAt: new Date() })
+        .where(eq(tenants.id, tenantId));
+      return merged;
     },
     async audit(row) {
       if (!ctx.writable) throw new TenantError('TENANT_SUSPENDED');

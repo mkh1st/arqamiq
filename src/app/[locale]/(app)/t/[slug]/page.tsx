@@ -1,4 +1,4 @@
-import { Paperclip } from 'lucide-react';
+import { AlertTriangle, Paperclip } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import { Button } from '@/components/ui/button';
 import { Money } from '@/components/ui/money';
@@ -8,12 +8,24 @@ import { Link } from '@/i18n/navigation';
 import { displayName } from '@/lib/display-name';
 import { getCtx, tenantDb } from '@/server/auth/ctx';
 
-// Minimal tenant home: proves request context, tenant-scoped repo, and shared UI primitives end to end.
-// Full live balances arrive in P9-S01.
+const LIQUID_TYPES = new Set(['asset_cash', 'asset_bank', 'asset_mobile']);
+
+// Tenant home: fund liquid balances + overdraft negative badge. Full reports arrive in P9-S01.
 export default async function TenantHome({ params }: { params: Promise<{ locale: string; slug: string }> }) {
   const { locale, slug } = await params;
   const ctx = await getCtx(slug); // sign-in redirect, or 404 for anyone who is not an active member
-  const funds = (await tenantDb(ctx).select(tables.funds)).sort((a, b) => a.sortOrder - b.sortOrder || a.code.localeCompare(b.code));
+  const tdb = tenantDb(ctx);
+  const [rawFunds, rawAccounts] = await Promise.all([
+    tdb.select(tables.funds),
+    tdb.select(tables.ledgerAccounts),
+  ]);
+  const funds = rawFunds.sort((a, b) => a.sortOrder - b.sortOrder || a.code.localeCompare(b.code));
+  const liquidByFund = new Map<string, number>();
+  for (const acc of rawAccounts) {
+    if (LIQUID_TYPES.has(acc.type)) {
+      liquidByFund.set(acc.fundId, (liquidByFund.get(acc.fundId) ?? 0) + acc.balance);
+    }
+  }
   const t = await getTranslations();
   const lang = locale === 'en' ? 'en' : 'bn';
 
@@ -41,12 +53,26 @@ export default async function TenantHome({ params }: { params: Promise<{ locale:
           <EmptyState title={t('tenant.noFunds')} />
         ) : (
           <ul data-testid="fund-list" className="flex flex-col gap-2">
-            {funds.map((f) => (
-              <li key={f.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5">
-                <span className="min-w-0 truncate font-medium text-slate-900">{displayName({ name: f.name, nameBn: f.nameBn }, lang)}</span>
-                <Money value={0} locale={lang} kind="neutral" kindLabel={t('ui.moneyKind.neutral')} />
-              </li>
-            ))}
+            {funds.map((f) => {
+              const bal = liquidByFund.get(f.id) ?? 0;
+              return (
+                <li key={f.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5">
+                  <span className="min-w-0 truncate font-medium text-slate-900">{displayName({ name: f.name, nameBn: f.nameBn }, lang)}</span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {bal < 0 && (
+                      <span
+                        data-testid={`fund-negative-badge-${f.code}`}
+                        className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-800"
+                      >
+                        <AlertTriangle aria-hidden="true" className="size-3.5" />
+                        <span>{t('tenant.overdraftNegativeBadge')}</span>
+                      </span>
+                    )}
+                    <Money value={bal} locale={lang} kind={bal < 0 ? 'expense' : 'neutral'} kindLabel={t('ui.moneyKind.neutral')} />
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

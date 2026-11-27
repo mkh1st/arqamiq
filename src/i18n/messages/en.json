@@ -132,7 +132,8 @@
     "funds": "Funds",
     "noFunds": "No funds yet",
     "suspended": "This institution is suspended. You can view its data, but nothing can be changed.",
-    "allInstitutions": "Profile and institutions"
+    "allInstitutions": "Profile and institutions",
+    "overdraftNegativeBadge": "Overdrawn"
   },
   "institution": {
     "title": "Set up your institution",
@@ -262,6 +263,8 @@
       "FUTURE_DATE": "Entries cannot be dated in the future.",
       "BACKDATE_EXCEEDED": "This date is older than the allowed back-dating limit.",
       "ALREADY_REVERSED": "This entry has already been reversed.",
+      "OPENING_BALANCE_EXISTS": "An opening balance can only be recorded once while the fund has no entries.",
+      "PERIOD_ALREADY_LOCKED": "This month is already locked.",
       "SERVER_ERROR": "Could not save the entry. Please try again in a moment."
     }
   },
@@ -612,7 +615,65 @@
     },
     "nav": {
       "masterData": "Funds & heads",
-      "users": "Users & roles"
+      "users": "Users & roles",
+      "controls": "Controls"
+    },
+    "controls": {
+      "title": "Accounting controls & opening balances",
+      "subtitle": "Lock closed months, allow fund overdrafts when needed, record initial opening balances, and set the back-dating window.",
+      "periods": {
+        "title": "Period locks (monthly)",
+        "hint": "Once a month is locked, no entries or reversals can be posted into it until unlocked with a reason.",
+        "monthLabel": "Month (YYYY-MM)",
+        "lockBtn": "Lock month",
+        "locking": "Locking...",
+        "empty": "No months are locked yet.",
+        "unlockBtn": "Unlock",
+        "unlockSheetTitle": "Unlock month {period}",
+        "unlockReasonLabel": "Reason for unlocking",
+        "unlockReasonPlaceholder": "e.g. Missed utility voucher for November",
+        "unlockConfirm": "Confirm unlock",
+        "lockedSuccess": "Month {period} locked.",
+        "unlockedSuccess": "Month {period} unlocked."
+      },
+      "funds": {
+        "title": "Fund overdraft & opening balances",
+        "hint": "Opening balances can be entered once per fund before any other entries exist. Overdraft lets a fund spend below zero (marked with a red badge).",
+        "overdraftAllowed": "Overdraft ON",
+        "overdraftBlocked": "Overdraft OFF",
+        "negativeBadge": "Negative balance",
+        "toggleOverdraftBtn": "Overdraft",
+        "openingBtn": "Opening balance",
+        "openingRecorded": "Has entries",
+        "overdraftSheetTitle": "Overdraft setting — {fund}",
+        "overdraftActionEnable": "Enable overdraft",
+        "overdraftActionDisable": "Disable overdraft",
+        "overdraftReasonLabel": "Reason (required for audit)",
+        "overdraftReasonPlaceholder": "e.g. Temporary advance covered next week",
+        "overdraftSaved": "Overdraft setting updated.",
+        "openingSheetTitle": "Opening balance — {fund}",
+        "openingAmountLabel": "Opening cash balance (৳)",
+        "openingDateLabel": "As-of date",
+        "openingMemoLabel": "Note (optional)",
+        "openingSubmit": "Post opening balance",
+        "openingSaved": "Opening balance posted."
+      },
+      "backdate": {
+        "title": "Back-dating window",
+        "hint": "How many days back cashiers and admins can date entries within open months (collectors always use today).",
+        "daysLabel": "Allowed back-date days (0–365)",
+        "reasonLabel": "Reason for change",
+        "reasonPlaceholder": "e.g. Allow entering weekly cash book on Friday",
+        "saveBtn": "Save back-date rule",
+        "saved": "Back-dating limit updated to {days} days."
+      },
+      "fieldErrors": {
+        "reasonTooShort": "Enter a reason of at least 5 characters",
+        "invalidPeriod": "Choose a valid month (YYYY-MM)",
+        "invalidRange": "Enter a whole number between 0 and 365",
+        "invalidAmount": "Enter a positive Taka amount",
+        "invalidDate": "Choose a valid date"
+      }
     },
     "users": {
       "title": "Users, roles & collector scopes",
