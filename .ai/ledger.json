@@ -1,15 +1,15 @@
 {
   "project": "ArqamiQ — Intelligent Ledger for Modern Institutions",
   "stack": "Next.js 15 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
-  "current_phase": "P9",
+  "current_phase": "P11",
   "current_task": {
-    "id": "P9-S03",
-    "title": "Excel and PDF exports in Bangla",
-    "details": "Every report exports to Excel (exceljs, server) and PDF (pdfmake, client, lazy).",
-    "next_action": "Implement streamed ExcelJS exports under src/lib/xlsx/* and lazy client pdfmake exports with Bangla font under src/lib/pdf/* wired to /t/[slug]/reports",
+    "id": "P11-S01",
+    "title": "Super Admin console: tenants, suspend, health",
+    "details": "Platform owner sees tenants, suspends/unsuspends and reads integrity alerts.",
+    "next_action": "Implement src/server/admin/* cross-tenant tenant list, suspend/unsuspend, and integrity_alerts health view with audited cross-tenant reads",
     "files": [
-      "src/lib/xlsx/*",
-      "src/lib/pdf/*"
+      "src/app/[locale]/(admin)/admin/*",
+      "src/server/admin/*"
     ],
     "notes": []
   },
@@ -65,7 +65,8 @@
       "2026-11-28: Fixed P6-S01 & P8-S01 review findings (backdateDays enforcement, restricted transfer idempotency 0005 migration, collector PIN gating). Both marked review_state=fixed. Verified: typecheck 0, lint 0, 105 ledger, 26 targeted Vitest, 15 Chrome Playwright tests (360/375/1280px).",
       "2026-11-28: Completed 4-branch parallel batch — P2-S05 (institution signup presets, 0006 migration, unblocks P5-S05), P6-S02 (pledges FIFO/advance/pause/reversal), P7-S01 (goods receive valued & unvalued memo + /goods), and P12-S01 (PWA manifest/icons/sw/offline/install prompt). Verified: typecheck 0, lint 0, i18n ok, 105 ledger smoke, 12 Vitest files/208 tests, 90 Playwright tests (360/375/1280px). Next: P5-S05.",
       "2026-11-28: Completed 4-branch parallel batch — P0-S06 (loan/cash_move schema 0007 + triggers + 125 smoke, review_state=pending), P5-S05 (modules & parties settings, closes Phase P5), P6-S03 (donor portal + matrix + receipts, closes Phase P6, review_state=pending), P7-S02 (goods sell/distribute/write-off, closes Phase P7, review_state=pending), and P10-S01 (bKash tokenized checkout & verified webhooks, review_state=pending). Full gate green: typecheck 0, lint 0, 40 Vitest files/633 tests, i18n ok, 125 ledger smoke, 279 Playwright Chrome tests (360/375/1280px). Next: P8-S02.",
-      "2026-11-28: Completed 4-branch parallel batch — P8-S02 (loans borrow/lend/repay/collect, loan_payments 0008 migration, reversals, receipts, dashboard due widget, review_state=pending), P8-S03 (intra-fund cash_move + /bank + optional slip, review_state=pending), P9-S02 (all 7 reports + range presets + collector SQL isolation + hideReversed, review_state=pending), and P10-S02 (static Bangla QR on /payments, receipts & donor portal + bank slip pending intents + single-use cashier reconcile with separate GATEWAY_FEE, review_state=pending), closing Mother Phases P8 and P10. Full gate green: typecheck 0, lint 0 errors, 44 Vitest files/667 tests, i18n ok, 125 ledger smoke, 297 Playwright Chrome tests (360/375/1280px). Next: P9-S03."
+      "2026-11-28: Completed 4-branch parallel batch — P8-S02 (loans borrow/lend/repay/collect, loan_payments 0008 migration, reversals, receipts, dashboard due widget, review_state=pending), P8-S03 (intra-fund cash_move + /bank + optional slip, review_state=pending), P9-S02 (all 7 reports + range presets + collector SQL isolation + hideReversed, review_state=pending), and P10-S02 (static Bangla QR on /payments, receipts & donor portal + bank slip pending intents + single-use cashier reconcile with separate GATEWAY_FEE, review_state=pending), closing Mother Phases P8 and P10. Full gate green: typecheck 0, lint 0 errors, 44 Vitest files/667 tests, i18n ok, 125 ledger smoke, 297 Playwright Chrome tests (360/375/1280px). Next: P9-S03.",
+      "2026-11-28: Completed parallel batch — P9-S03 (server ExcelJS .xlsx + lazy client pdfmake Bangla PDF exports incl. pnl/position, audited even in read-only impersonation; dashboard 40.3 KB / entry 58.6 KB gz), P9-S04 (integrity_alerts 0009 migration, batched 4-check job, timingSafeEqual CRON_SECRET /api/cron/integrity + vercel.json, review_state=pending), and P9-S05 (P&L excluding loans/cash_move/transfers + Balance Position matching v_fund_balances & trial balance, review_state=pending), closing Mother Phase P9. Full gate green: typecheck 0, lint 0 errors/0 warnings, 48 Vitest files/686 tests, i18n ok, 125 ledger smoke, 300 Playwright Chrome tests (360/375/1280px). Next: P11-S01."
     ]
   },
   "agent_protocol": [
@@ -2457,9 +2458,9 @@
       "id": "P9-S03",
       "phase": "P9",
       "title": "Excel and PDF exports in Bangla",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P9-S02"
       ],
@@ -2487,18 +2488,22 @@
       "pitfalls": [],
       "review_focus": [],
       "verify": [
-        "next build output: route sizes"
+        "npm run build: route client chunks t/[slug] 40.3 KB gz, entry 58.6 KB gz (< 150 KB gz)",
+        "Vitest src/lib/xlsx/report-xlsx.test.ts (4/4), src/app/api/reports/export/route.test.ts (1/1)",
+        "Playwright e2e/reports-export.spec.ts (3/3 across 360/375/1280px)"
       ],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-11-28T17:30:02Z",
+      "notes": [
+        "2026-11-28: Added exceljs (4.4.0) server workbook builder src/lib/xlsx/report-xlsx.ts + GET /api/reports/export route reusing loadReportsWorkspace & auditExport (works in read-only impersonation), lazy client pdfmake builder src/lib/pdf/report-pdf.ts with NotoSansBengali-Regular.ttf + recordReportExportAuditAction, dedicated pnl & position tables, and toolbar Export buttons on /t/[slug]/reports. Verified with full Phase P9 gate (typecheck 0, lint 0, 48 Vitest files/686 tests, 125 ledger smoke, 300 Chrome Playwright tests)."
+      ]
     },
     {
       "id": "P9-S04",
       "phase": "P9",
       "title": "Nightly integrity cron",
-      "done": false,
+      "done": true,
       "next": false,
-      "status": "todo",
+      "status": "done",
       "depends_on": [
         "P9-S02"
       ],
@@ -2531,14 +2536,20 @@
       "review_focus": [
         "Secret check and query cost"
       ],
-      "verify": [],
-      "completed_at": null,
-      "notes": []
+      "verify": [
+        "Vitest src/server/admin/integrity.test.ts (11/11), repo.test.ts (60/60), lint-guard.test.ts (28/28)",
+        "npm run test:ledger (125/125)"
+      ],
+      "completed_at": "2026-11-28T17:30:02Z",
+      "notes": [
+        "2026-11-28: Added integrity_alerts non-tenant table (drizzle/0009_zippy_jackal.sql + EXEMPT_TABLES entry), src/db/repo/integrity.ts repo queries, batched runIntegrityChecks covering all 4 invariants (balance_drift, trial_balance, interfund_nonzero, receipt_gap) without PII, constant-time CRON_SECRET GET/POST /api/cron/integrity route, and vercel.json schedule ('0 20 * * *' = 02:00 Dhaka). Verified in full Phase P9 gate."
+      ],
+      "review_state": "pending"
     },
     {
-      "done": false,
+      "done": true,
       "next": false,
-      "status": "todo",
+      "status": "done",
       "refs": [
         "CR07"
       ],
@@ -2549,9 +2560,15 @@
       "review_focus": [
         "Reversed entries excluded correctly"
       ],
-      "verify": [],
-      "completed_at": null,
-      "notes": [],
+      "verify": [
+        "Vitest src/server/reports/pnl.test.ts (3/3), reports.test.ts (9/9)",
+        "Playwright e2e/reports.spec.ts (3/3 across 360/375/1280px)"
+      ],
+      "completed_at": "2026-11-28T17:30:02Z",
+      "notes": [
+        "2026-11-28: Added src/server/reports/pnl.ts (getProfitAndLossReport summing income/expense only and excluding loans/cash_move/transfer/opening_balance; getPositionSummaryReport reconciling cash/bank/mobile/inventory/receivable/payable/netWorth with v_fund_balances & trial balance = 0), wired pnl & position into ReportKind (collector FORBIDDEN) and ReportsView, and verified via e2e/reports.spec.ts and full Phase P9 gate, closing Phase P9."
+      ],
+      "review_state": "pending",
       "id": "P9-S05",
       "phase": "P9",
       "title": "Profit-loss and balance summary reports",
@@ -2682,7 +2699,7 @@
       "phase": "P11",
       "title": "Super Admin console: tenants, suspend, health",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P9-S04"
@@ -2979,6 +2996,6 @@
       ]
     }
   ],
-  "last_saved": "2026-11-28T08:07:09Z",
+  "last_saved": "2026-11-28T18:27:07Z",
   "last_full_progress_save": "2026-11-28T02:50:38Z"
 }
