@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeftRight, BarChart3, Building2, CalendarCheck, Ellipsis, HandCoins, Home, Landmark, ListOrdered, Package, Paperclip, Plus, QrCode, Settings, User, Users } from 'lucide-react';
+import { ArrowLeftRight, BarChart3, Building2, CalendarCheck, Ellipsis, HandCoins, Home, Landmark, ListOrdered, MessageSquare, Package, Paperclip, Plus, QrCode, Settings, User, Users } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Link, usePathname } from '@/i18n/navigation';
@@ -89,6 +89,7 @@ export function BottomNav({
                 (activeModules.goods && pathname.startsWith(`${base}/goods`)) ||
                 (canManageLoans && pathname.startsWith(`${base}/loans`)) ||
                 (isCashierOrAdmin && pathname.startsWith(`${base}/bank`)) ||
+                (isCashierOrAdmin && isActive('/feedback')) ||
                 (activeModules.online_pay && pathname.startsWith(`${base}/payments`)) ||
                 pathname.startsWith(`${base}/uploads`) ||
                 (activeModules.transfers && pathname.startsWith(`${base}/transfers`)) ||
@@ -257,6 +258,20 @@ export function BottomNav({
             <span>{t('shell.transfers')}</span>
           </Link>
         )}
+        {isCashierOrAdmin && (
+          <Link
+            href={`${base}/feedback`}
+            aria-current={isActive('/feedback') ? 'page' : undefined}
+            data-testid="side-feedback"
+            className={cn(
+              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+              isActive('/feedback') ? 'border border-brand/20 bg-brand-soft font-semibold text-brand' : 'text-slate-700 hover:bg-slate-100',
+            )}
+          >
+            <MessageSquare aria-hidden="true" className="size-5 shrink-0" />
+            <span>{t('feedback.title')}</span>
+          </Link>
+        )}
         {isAdmin && (
           <Link
             href={`${base}/settings`}
@@ -341,6 +356,14 @@ export function BottomNav({
               <Link href={`${base}/transfers`} onClick={() => setMorePath(null)} data-testid="more-transfers" className={sheetLink}>
                 <ArrowLeftRight aria-hidden="true" className="size-5 text-brand" />
                 <span>{t('shell.transfers')}</span>
+              </Link>
+            </li>
+          )}
+          {isCashierOrAdmin && (
+            <li>
+              <Link href={`${base}/feedback`} onClick={() => setMorePath(null)} data-testid="more-feedback" className={sheetLink}>
+                <MessageSquare aria-hidden="true" className="size-5 text-brand" />
+                <span>{t('feedback.title')}</span>
               </Link>
             </li>
           )}

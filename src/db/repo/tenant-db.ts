@@ -6,6 +6,7 @@ import { impersonationSessions, memberships, sessions, tenants, users, type ACCO
 import { withWrite, type Db } from '../write';
 import { insertAuditRow, listTenantAudit, listTenantAuditActions, type AuditRow, type AuditFilters, type TenantAuditEvent } from './audit';
 import { readProfile, writeProfile, type InstitutionProfile } from './institution';
+import { insertFeedbackVote, listTenantFeedback } from './feedback';
 import { LEDGER_OWNED, tables, type TenantTable } from './tables';
 import { TenantError, type Ctx, type TenantMeta } from './types';
 
@@ -50,6 +51,7 @@ export interface TenantReader {
   institutionProfile(): Promise<InstitutionProfile>;
   listAuditActions(): Promise<string[]>;
   listAudit(filters: AuditFilters): Promise<TenantAuditEvent[]>;
+  listFeedback(): ReturnType<typeof listTenantFeedback>;
   /**
    * Distinct fund IDs of THIS tenant whose `is_restricted` flag is frozen by `fund_restriction_frozen`
    * (any journal line or a pending outgoing interfund transfer).
@@ -74,6 +76,7 @@ export interface TenantWriter extends TenantReader {
   updateInstitutionProfile(profile: InstitutionProfile, previousSlug: string): Promise<boolean>;
   /** Merges non-relational preferences into `tenants.settings` for THIS tenant inside this write transaction. */
   updateTenantSettings(patch: Record<string, unknown>): Promise<Record<string, unknown>>;
+  voteForFeedback(id: string): Promise<boolean>;
   /** Appends an audit row IN THIS transaction (tenant_id forced), so it commits or rolls back with the mutation. */
   audit(row: Omit<AuditRow, 'tenantId'>): Promise<void>;
   /** Resolves or creates a ledger account by (tenant_id, key). Ledger-writer only. */
@@ -147,6 +150,7 @@ export function createTenantDb(ctx: Ctx, { db, client }: TenantDbDeps, opts: { l
         if (ctx.role !== 'inst_admin') throw new TenantError('FORBIDDEN_FIELD');
         return listTenantAudit(d, tenantId, filters);
       },
+      listFeedback: () => listTenantFeedback(d, tenantId, ctx.user.id),
       async tenantMeta() {
         const [row] = await d
           .select({
@@ -253,6 +257,11 @@ export function createTenantDb(ctx: Ctx, { db, client }: TenantDbDeps, opts: { l
       if (unique.length > 0) {
         await d.insert(tables.headFunds).values(unique.map((fundId) => ({ tenantId, headId, fundId })));
       }
+    },
+    async voteForFeedback(id) {
+      guardWrite(tables.feedback);
+      await reader(d).require(tables.feedback, id);
+      return insertFeedbackVote(d, id, ctx.user.id);
     },
     async syncMemberHeadScopes(membershipId, headIds) {
       guardWrite(tables.memberHeadScopes);

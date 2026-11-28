@@ -4,7 +4,9 @@ import { requireSuperAdminPage } from '@/server/admin/auth';
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   await requireSuperAdminPage();
-  const [t, access] = await Promise.all([getTranslations('adminConsole'), getTranslations('adminAccess')]);
+  const [t, access, feedback] = await Promise.all([
+    getTranslations('adminConsole'), getTranslations('adminAccess'), getTranslations('feedback'),
+  ]);
   const linkClass = 'inline-flex min-h-12 items-center rounded-lg px-3 font-medium text-emerald-950 hover:bg-emerald-100';
   return (
     <>
@@ -14,6 +16,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <nav aria-label={t('title')} className="flex flex-wrap gap-1">
             <Link href="/admin" prefetch={false} className={linkClass}>{t('tenants')}</Link>
             <Link href="/admin/health" prefetch={false} className={linkClass}>{t('health')}</Link>
+            <Link href="/admin/feedback" prefetch={false} className={linkClass}>{feedback('title')}</Link>
             <Link href="/admin/access" className={linkClass}>{access('title')}</Link>
             <Link href="/me" className={linkClass}>{t('account')}</Link>
           </nav>
