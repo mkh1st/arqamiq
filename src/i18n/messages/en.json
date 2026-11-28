@@ -237,6 +237,7 @@
     "close": "Close",
     "moreTitle": "More options",
     "donors": "Donors",
+    "pledges": "Pledges",
     "uploads": "Attachments & uploads",
     "transfers": "Inter-fund transfers",
     "settings": "Settings",
@@ -328,6 +329,8 @@
       "ALREADY_REVERSED": "This entry has already been reversed.",
       "OPENING_BALANCE_EXISTS": "An opening balance can only be recorded once while the fund has no entries.",
       "PERIOD_ALREADY_LOCKED": "This month is already locked.",
+      "PLEDGE_NOT_ACTIVE": "This pledge is paused, cancelled, or completed and cannot accept this action.",
+      "PLEDGE_FUND_HEAD_MISMATCH": "Pledge payments must use the pledge's assigned fund and head.",
       "SERVER_ERROR": "Could not save the entry. Please try again in a moment."
     }
   },
@@ -450,6 +453,8 @@
       "amount": "Amount",
       "inWords": "In words",
       "collector": "Collector",
+      "pledgePeriods": "Pledge periods",
+      "extraDonation": "Extra donation",
       "memo": "Note",
       "verifyScan": "Scan QR to verify"
     },
@@ -1059,5 +1064,155 @@
     "installDesc": "Add ArqamiQ to your home screen for quick one-tap access.",
     "installButton": "Install",
     "dismiss": "Dismiss"
+  },
+  "pledges": {
+    "title": "Pledges",
+    "subtitle": "Track recurring donor commitments, monthly/yearly status matrices, FIFO & advance payments, and arrears.",
+    "newPledgeBtn": "New pledge",
+    "readOnlyNotice": "Pledges cannot be created or updated in your current read-only mode.",
+    "searchPlaceholder": "Search by donor name or Donor ID...",
+    "yearLabel": "Year",
+    "prevYear": "Previous year",
+    "nextYear": "Next year",
+    "statusFilterLabel": "Filter by status",
+    "filterAll": "All",
+    "summaryActive": "{count} active",
+    "summaryArrears": "{count} overdue periods",
+    "empty": "No pledges created yet.",
+    "emptyFiltered": "No pledges match your filters.",
+    "needDonorHint": "Add at least one active donor first before creating a pledge.",
+    "goToDonors": "Go to donors",
+    "frequency": {
+      "monthly": "Monthly",
+      "yearly": "Yearly"
+    },
+    "status": {
+      "active": "Active",
+      "paused": "Paused",
+      "cancelled": "Cancelled",
+      "completed": "Completed"
+    },
+    "cellStatus": {
+      "paid": "Paid",
+      "partial": "Partial",
+      "unpaid": "Unpaid",
+      "waived": "Waived",
+      "not_yet": "Not due yet"
+    },
+    "cellAria": "{period}: {status} ({paid} / {due})",
+    "perPeriod": "{amount} / {freq}",
+    "periodRange": "From {start}",
+    "periodRangeEnd": "From {start} to {end}",
+    "arrearsBadge": "{count} overdue ({amount})",
+    "noArrears": "No arrears",
+    "totalPaidLabel": "Total paid: {amount}",
+    "recentPaymentsTitle": "Recent payments",
+    "extraDonationBadge": "Extra donation: {amount}",
+    "viewReceipt": "Receipt",
+    "voidedBadge": "Voided",
+    "reversePaymentBtn": "Reverse",
+    "actions": {
+      "recordPayment": "Record payment",
+      "updateAmount": "Change amount",
+      "pause": "Pause",
+      "resume": "Resume",
+      "cancel": "Cancel pledge"
+    },
+    "createSheet": {
+      "title": "Create pledge",
+      "desc": "Commitments stay off-ledger until a cash or bank payment is recorded.",
+      "donorLabel": "Donor",
+      "selectDonor": "Choose a donor",
+      "fundLabel": "Fund",
+      "headLabel": "Income head",
+      "noHeads": "No active income heads for this fund.",
+      "subtypeLabel": "Sub-type (optional)",
+      "noSubtype": "None",
+      "frequencyLabel": "Frequency",
+      "amountLabel": "Commitment amount per period (৳)",
+      "amountPlaceholder": "e.g. 500 or ৫০০",
+      "startPeriodLabel": "Start period",
+      "startPeriodHintMonthly": "Format: YYYY-MM (e.g. 2026-01)",
+      "startPeriodHintYearly": "Format: YYYY (e.g. 2026)",
+      "endPeriodLabel": "End period (optional)",
+      "endPeriodHint": "Leave blank for open-ended commitment.",
+      "notesLabel": "Notes (optional)",
+      "notesPlaceholder": "e.g. Monthly Madrasa support",
+      "submit": "Create pledge",
+      "submitting": "Creating..."
+    },
+    "paymentSheet": {
+      "title": "Record pledge payment",
+      "desc": "Posts a real income entry, issues a receipt, and allocates across pledge periods.",
+      "pledgeSummary": "{donor} · {fund} · {head}",
+      "modeLabel": "Allocation mode",
+      "modeFifo": "Auto (FIFO + Advance)",
+      "modePick": "Pick specific periods",
+      "pickPeriodsLabel": "Select unpaid/partial periods (in order)",
+      "noPickablePeriods": "No existing unpaid or partial periods. Use Auto (FIFO + Advance) to pay ahead.",
+      "periodRemaining": "Due: {amount}",
+      "amountLabel": "Amount received (৳)",
+      "amountPlaceholder": "e.g. 1000 or ১০০০",
+      "paymentMethodLabel": "Payment method",
+      "dateLabel": "Date",
+      "memoLabel": "Note (optional)",
+      "memoPlaceholder": "Short note",
+      "submit": "Save payment & issue receipt",
+      "submitting": "Saving..."
+    },
+    "paymentResult": {
+      "title": "Pledge payment recorded",
+      "replayTitle": "Payment already saved (duplicate prevented)",
+      "receiptNo": "Receipt {receiptNo}",
+      "allocated": "Allocated to periods: {amount}",
+      "extraDonation": "Extra donation (অতিরিক্ত দান): {amount}",
+      "openReceipt": "View receipt",
+      "dismiss": "Dismiss"
+    },
+    "amountSheet": {
+      "title": "Update pledge amount",
+      "desc": "New amount applies only to future periods; existing period dues stay unchanged.",
+      "currentAmount": "Current amount: {amount}",
+      "newAmountLabel": "New amount per period (৳)",
+      "submit": "Save new amount",
+      "submitting": "Saving..."
+    },
+    "statusSheet": {
+      "pauseTitle": "Pause pledge?",
+      "pauseDesc": "Current and future unpaid periods will be marked waived. Already paid or partial periods stay untouched.",
+      "pauseConfirm": "Confirm pause",
+      "resumeTitle": "Resume pledge?",
+      "resumeDesc": "Resumes the pledge from the current period onward. Past paused periods remain waived.",
+      "resumeConfirm": "Confirm resume",
+      "cancelTitle": "Cancel pledge?",
+      "cancelDesc": "This cannot be undone. Remaining unpaid periods will be waived; paid or partial periods stay untouched.",
+      "cancelConfirm": "Confirm cancellation",
+      "submitting": "Updating..."
+    },
+    "reverseSheet": {
+      "title": "Reverse pledge payment",
+      "desc": "Posts a mirrored reversal entry, voids the receipt, and restores the pledge periods' unpaid/partial status.",
+      "reasonLabel": "Reason for reversal",
+      "reasonPlaceholder": "e.g. Wrong payment recorded",
+      "submit": "Confirm reversal",
+      "submitting": "Reversing..."
+    },
+    "messages": {
+      "created": "Pledge created.",
+      "amountUpdated": "Pledge amount updated for future periods.",
+      "paused": "Pledge paused.",
+      "resumed": "Pledge resumed.",
+      "cancelled": "Pledge cancelled.",
+      "reversed": "Payment reversed and period status restored."
+    },
+    "fieldErrors": {
+      "required": "Please fill in this field.",
+      "tooLong": "Text is too long.",
+      "invalidPeriod": "Enter a valid period (YYYY-MM for monthly, YYYY for yearly).",
+      "endBeforeStart": "End period cannot be earlier than start period.",
+      "invalidAmount": "Enter a positive Taka amount.",
+      "pickPeriodRequired": "Select at least one period or switch to Auto (FIFO + Advance).",
+      "reasonRequired": "Enter a reason for reversal."
+    }
   }
 }

@@ -137,6 +137,23 @@ export async function reverseEntry(
         voidedReceipt = await w.update(tables.receipts, origReceipt.id, { voidedByEntryId: posted.id });
       }
 
+      // Mirror positive pledge allocations as negative un-allocations so `pa_after_insert`
+      // decrements `pledge_periods.paid_amount` and restores `paid` -> `partial` -> `unpaid` (LEDGER_RULES §5.5).
+      const origAllocations = await w.select(tables.pledgeAllocations, eq(tables.pledgeAllocations.entryId, target.id));
+      let reversedAllocationsCount = 0;
+      for (const alloc of origAllocations) {
+        if (alloc.amount > 0) {
+          await w.insert(tables.pledgeAllocations, {
+            id: ulid(),
+            pledgePeriodId: alloc.pledgePeriodId,
+            entryId: posted.id,
+            amount: -alloc.amount,
+            createdAt: now,
+          });
+          reversedAllocationsCount++;
+        }
+      }
+
       await audit(w, ctx, {
         action: 'entry.reverse',
         entityType: 'journal_entry',
@@ -157,6 +174,7 @@ export async function reverseEntry(
           receiptNo: voidedReceipt?.receiptNo ?? null,
           voidedByEntryId: voidedReceipt?.voidedByEntryId ?? null,
           idempotencyKey: posted.idempotencyKey,
+          ...(reversedAllocationsCount > 0 ? { reversedAllocationsCount } : {}),
         },
         ipAddress: opts.ipAddress ?? null,
         userAgent: opts.userAgent ?? null,

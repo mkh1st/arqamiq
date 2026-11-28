@@ -34,6 +34,8 @@ export interface PublicReceiptDto {
   donorName: string | null;
   donorCode: string | null;
   collectorName: string;
+  pledgePeriods?: string[];
+  extraDonationAmount?: number;
 }
 
 /** Authenticated staff DTO adds internal receipt/entry IDs, donor mobile, and staff memo for `/t/[slug]/receipts/[id]`. */
@@ -63,7 +65,7 @@ async function hydrateReceiptRow(
     .limit(1);
   if (!entry) return null;
 
-  const [[tenant], fundRows, headRows, subtypeRows, pmRows, donorRows, [collector]] = await Promise.all([
+  const [[tenant], fundRows, headRows, subtypeRows, pmRows, donorRows, [collector], allocRows] = await Promise.all([
     db
       .select({ name: schema.tenants.name, nameBn: schema.tenants.nameBn, address: schema.tenants.address })
       .from(schema.tenants)
@@ -105,6 +107,11 @@ async function hydrateReceiptRow(
           .limit(1)
       : Promise.resolve([]),
     db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, entry.createdBy)).limit(1),
+    db
+      .select({ period: schema.pledgePeriods.period, amount: schema.pledgeAllocations.amount })
+      .from(schema.pledgeAllocations)
+      .innerJoin(schema.pledgePeriods, eq(schema.pledgePeriods.id, schema.pledgeAllocations.pledgePeriodId))
+      .where(and(eq(schema.pledgeAllocations.entryId, entry.id), eq(schema.pledgeAllocations.tenantId, receipt.tenantId))),
   ]);
 
   if (!tenant) return null;
@@ -113,6 +120,12 @@ async function hydrateReceiptRow(
   const subtype = subtypeRows[0];
   const pm = pmRows[0];
   const donor = donorRows[0];
+
+  const positiveAllocs = allocRows.filter((a) => a.amount > 0);
+  const pledgePeriods = positiveAllocs.length > 0 ? [...new Set(positiveAllocs.map((a) => a.period))].sort() : undefined;
+  const allocatedTotal = positiveAllocs.reduce((sum, a) => sum + a.amount, 0);
+  const extraDonationAmount =
+    positiveAllocs.length > 0 && entry.amount > allocatedTotal ? entry.amount - allocatedTotal : undefined;
 
   const dto: PublicReceiptDto = {
     shareToken: receipt.shareToken,
@@ -137,6 +150,8 @@ async function hydrateReceiptRow(
     donorName: donor?.name ?? null,
     donorCode: donor?.donorCode ?? null,
     collectorName: collector?.name ?? '',
+    ...(pledgePeriods ? { pledgePeriods } : {}),
+    ...(extraDonationAmount !== undefined ? { extraDonationAmount } : {}),
   };
 
   return {

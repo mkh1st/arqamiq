@@ -3,6 +3,7 @@ import { getTranslations } from 'next-intl/server';
 import { Money } from '@/components/ui/money';
 import { amountInWords } from '@/lib/bn-words';
 import { displayName } from '@/lib/display-name';
+import { formatTaka } from '@/lib/money';
 import { buildQrSvgPath } from '@/lib/qr';
 import type { PublicReceiptDto } from '@/server/ledger/receipts';
 import { ReceiptActions } from './receipt-actions';
@@ -136,6 +137,24 @@ export async function ReceiptView({
 
           <dt className="text-slate-500">{t('labels.collector')}</dt>
           <dd className="text-right font-medium text-slate-900">{receipt.collectorName || '—'}</dd>
+
+          {receipt.pledgePeriods && receipt.pledgePeriods.length > 0 && (
+            <>
+              <dt className="text-slate-500">{t('labels.pledgePeriods')}</dt>
+              <dd data-testid="receipt-pledge-periods" className="text-right font-medium tabular-nums text-slate-900">
+                {receipt.pledgePeriods.join(', ')}
+              </dd>
+            </>
+          )}
+
+          {receipt.extraDonationAmount !== undefined && receipt.extraDonationAmount > 0 && (
+            <>
+              <dt className="text-slate-500">{t('labels.extraDonation')}</dt>
+              <dd data-testid="receipt-extra-donation" className="text-right font-semibold tabular-nums text-brand">
+                {formatTaka(receipt.extraDonationAmount, locale)}
+              </dd>
+            </>
+          )}
 
           {staffMemo && (
             <>
