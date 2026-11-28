@@ -1,14 +1,16 @@
 {
   "project": "ArqamiQ — Intelligent Ledger for Modern Institutions",
   "stack": "Next.js 15 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
-  "current_phase": "P5",
+  "current_phase": "P8",
   "current_task": {
-    "id": "P5-S05",
-    "title": "Module toggles and parties management",
-    "details": "Admin can turn modules on or off after signup and manage loan parties.",
-    "next_action": "Settings screen for modules (audited); Parties list/add/edit (no hard delete)",
+    "id": "P8-S02",
+    "title": "Loans: borrow, lend, part repayments, outstanding per party",
+    "details": "A fund records debt taken or given, repays or collects in parts, and sees the outstanding balance and history per party and per loan.",
+    "next_action": "Implement src/server/ledger/loan.ts (receive/repay/give/collect on postEntryTx), /t/[slug]/loans UI, dashboard due-date widget, and e2e/loans.spec.ts",
     "files": [
-      "src/app/[locale]/(app)/t/[slug]/settings/*"
+      "src/server/ledger/loan.ts",
+      "src/app/[locale]/(app)/t/[slug]/loans/*",
+      "e2e/loans.spec.ts"
     ],
     "notes": []
   },
@@ -62,7 +64,8 @@
       "2026-11-28: P5-S04 complete, including the admin overdraft shortcut. Targeted verification passed (108 Vitest, 105 ledger, 30 Chrome). Next: P5-S05.",
       "2026-11-28: Completed parallel batch P6-S01 (Donors & PIN, review_state=pending), P8-S01 (Inter-fund transfers, review_state=pending), P9-S01 (Dashboard), plus P5-S04 polish. Verified: typecheck 0, lint 0, i18n:check ok, 105 ledger, 16 Vitest files/177 tests, 81 Playwright browser tests (360/375/1280px). Next remains P5-S05.",
       "2026-11-28: Fixed P6-S01 & P8-S01 review findings (backdateDays enforcement, restricted transfer idempotency 0005 migration, collector PIN gating). Both marked review_state=fixed. Verified: typecheck 0, lint 0, 105 ledger, 26 targeted Vitest, 15 Chrome Playwright tests (360/375/1280px).",
-      "2026-11-28: Completed 4-branch parallel batch — P2-S05 (institution signup presets, 0006 migration, unblocks P5-S05), P6-S02 (pledges FIFO/advance/pause/reversal), P7-S01 (goods receive valued & unvalued memo + /goods), and P12-S01 (PWA manifest/icons/sw/offline/install prompt). Verified: typecheck 0, lint 0, i18n ok, 105 ledger smoke, 12 Vitest files/208 tests, 90 Playwright tests (360/375/1280px). Next: P5-S05."
+      "2026-11-28: Completed 4-branch parallel batch — P2-S05 (institution signup presets, 0006 migration, unblocks P5-S05), P6-S02 (pledges FIFO/advance/pause/reversal), P7-S01 (goods receive valued & unvalued memo + /goods), and P12-S01 (PWA manifest/icons/sw/offline/install prompt). Verified: typecheck 0, lint 0, i18n ok, 105 ledger smoke, 12 Vitest files/208 tests, 90 Playwright tests (360/375/1280px). Next: P5-S05.",
+      "2026-11-28: Completed 4-branch parallel batch — P0-S06 (loan/cash_move schema 0007 + triggers + 125 smoke, review_state=pending), P5-S05 (modules & parties settings, closes Phase P5), P6-S03 (donor portal + matrix + receipts, closes Phase P6, review_state=pending), P7-S02 (goods sell/distribute/write-off, closes Phase P7, review_state=pending), and P10-S01 (bKash tokenized checkout & verified webhooks, review_state=pending). Full gate green: typecheck 0, lint 0, 40 Vitest files/633 tests, i18n ok, 125 ledger smoke, 279 Playwright Chrome tests (360/375/1280px). Next: P8-S02."
     ]
   },
   "agent_protocol": [
@@ -613,9 +616,9 @@
       ]
     },
     {
-      "done": false,
+      "done": true,
       "next": false,
-      "status": "todo",
+      "status": "done",
       "refs": [
         "CR07"
       ],
@@ -628,9 +631,14 @@
         "Sign conventions and balance guards",
         "Tenant isolation of parties"
       ],
-      "verify": [],
-      "completed_at": null,
-      "notes": [],
+      "verify": [
+        "npm run test:ledger (125 passed)",
+        "Vitest src/db/repo/repo.test.ts (60 passed)"
+      ],
+      "completed_at": "2026-11-28T02:50:38.561Z",
+      "notes": [
+        "2026-11-28: Added liability_loan and asset_receivable account types, 5 entry types (loan_receive, loan_repay, loan_give, loan_collect, cash_move), parties & loans tables + party_id on ledger_accounts, extended v_fund_balances (liquid, inventory, payable, receivable), migration drizzle/0007_new_old_lace.sql (DROP/CREATE VIEW around ledger_accounts rebuild), SQLite triggers (LOAN_OVERCOLLECTED, LOAN_OVERREPAID, CASH_MOVE_INVALID), error mappings, LEDGER_RULES §5.9/§5.10, and ledger-smoke coverage (125/125 passed)."
+      ],
       "id": "P0-S06",
       "phase": "P0",
       "title": "Ledger accounts for loans and intra-fund cash/bank moves",
@@ -658,7 +666,8 @@
         "Over-repayment and over-collection fail in the DB",
         "Fund balance report: liquid - payable + receivable is correct",
         "Smoke test covers all five recipes and reversals"
-      ]
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P1-S01",
@@ -1898,18 +1907,23 @@
       "review_state": "fixed"
     },
     {
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "refs": [
         "CR07"
       ],
       "security": [],
       "pitfalls": [],
       "review_focus": [],
-      "verify": [],
-      "completed_at": null,
-      "notes": [],
+      "verify": [
+        "Vitest src/server/settings/modules-parties.test.ts (3 passed)",
+        "Playwright e2e/modules-parties.spec.ts (9/9 across 360/375/1280px)"
+      ],
+      "completed_at": "2026-11-28T02:50:38.561Z",
+      "notes": [
+        "2026-11-28: Added /t/[slug]/settings/modules page (audited module toggles updating tenants.settings.modules and hiding/restoring nav links, plus parties CRUD + soft deactivate/reactivate). Verified with full Phase P5 gate: typecheck 0, lint 0, 40 Vitest files/633 tests, i18n ok, 125 ledger smoke, and 279 Playwright Chrome tests across 360/375/1280px (closing Mother Phases P0, P5, P6, and P7)."
+      ],
       "id": "P5-S05",
       "phase": "P5",
       "title": "Module toggles and parties management",
@@ -2041,9 +2055,9 @@
       "id": "P6-S03",
       "phase": "P6",
       "title": "Donor portal: login, history, pledge matrix, receipts",
-      "done": false,
+      "done": true,
       "next": false,
-      "status": "todo",
+      "status": "done",
       "depends_on": [
         "P6-S02",
         "P4-S03"
@@ -2076,9 +2090,15 @@
       "review_focus": [
         "Session separation and IDOR on receipt download"
       ],
-      "verify": [],
-      "completed_at": null,
-      "notes": []
+      "verify": [
+        "Vitest src/server/donors/portal.test.ts (5 passed)",
+        "Playwright e2e/donor-portal.spec.ts (3/3 across 360/375/1280px)"
+      ],
+      "completed_at": "2026-11-28T02:50:38.561Z",
+      "notes": [
+        "2026-11-28: Added separate aq.donor_session auth & /d donor portal (SHA-256 token_hash in donor_sessions, IP rate limit 30/15min, 5-attempt 15-min lockout with single audit row, tenant resolved strictly from donor row, 12-cell pledge matrix + posted donation history & receipt links, strict separation from staff sessions)."
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P7-S01",
@@ -2135,9 +2155,9 @@
       "id": "P7-S02",
       "phase": "P7",
       "title": "Goods sell, distribute and write-off with pro-rata book value",
-      "done": false,
+      "done": true,
       "next": false,
-      "status": "todo",
+      "status": "done",
       "depends_on": [
         "P7-S01"
       ],
@@ -2169,9 +2189,15 @@
       "review_focus": [
         "Line sets per case match LEDGER_RULES table exactly"
       ],
-      "verify": [],
-      "completed_at": null,
-      "notes": []
+      "verify": [
+        "Vitest src/server/ledger/goods.test.ts (11 passed)",
+        "Playwright e2e/goods.spec.ts (6/6 across 360/375/1280px)"
+      ],
+      "completed_at": "2026-11-28T02:50:38.561Z",
+      "notes": [
+        "2026-11-28: Added BigInt half-up pro-rata calculateProRataBookValue (last disposal takes full remaining bookValue with zero dust), sellGoodsItem (gain/loss/book & unvalued GOODS_GAIN), distributeGoodsItem (GOODS_DIST), admin-only writeOffGoodsItem (GOODS_LOSS + >=5 char reason), and /goods disposal BottomSheets."
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P8-S01",
@@ -2234,7 +2260,7 @@
     },
     {
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "refs": [
         "CR07"
@@ -2536,9 +2562,9 @@
       "id": "P10-S01",
       "phase": "P10",
       "title": "bKash tokenized checkout with verified webhooks",
-      "done": false,
+      "done": true,
       "next": false,
-      "status": "todo",
+      "status": "done",
       "depends_on": [
         "P3-S01",
         "P5-S01"
@@ -2576,10 +2602,13 @@
         "Replay, race, secret handling"
       ],
       "verify": [
-        "bKash sandbox only; never production credentials in tests"
+        "Vitest src/server/payments/bkash.test.ts (12 passed) & src/lib/csp.test.ts (16 passed)"
       ],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-11-28T02:50:38.561Z",
+      "notes": [
+        "2026-11-28: Added AES-256-GCM provider config crypto (src/server/payments/crypto.ts), bKash tokenized checkout & execute+query confirmation (src/server/payments/bkash.ts, pi:<intentId> & GATEWAY_FEE, strict replay/out-of-order no-op), HMAC-verified POST /api/webhooks/bkash route, and CSP formActionOrigins option."
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P10-S02",
@@ -2926,6 +2955,6 @@
       ]
     }
   ],
-  "last_saved": "2026-11-28T00:57:07Z",
-  "last_full_progress_save": "2026-11-28T00:57:07Z"
+  "last_saved": "2026-11-28T02:50:38Z",
+  "last_full_progress_save": "2026-11-28T02:50:38Z"
 }

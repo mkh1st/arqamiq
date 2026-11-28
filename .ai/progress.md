@@ -93,3 +93,25 @@ Fixed P6-S01/P8-S01 review gaps (0005 migration) and merged/verified 4 parallel 
 - `e2e/*`
 
 ---
+
+## 2026-11-28 02:50 UTC — Phase P8: Loans: borrow, lend, part repayments, outstanding per party
+
+**Status**: 🔄 in progress
+**Next action**: Implement src/server/ledger/loan.ts (receive/repay/give/collect on postEntryTx), /t/[slug]/loans UI, dashboard due-date widget, and e2e/loans.spec.ts
+
+### Notes
+Merged & verified 4 parallel branches: P0-S06 (loan accounts/parties/loans + 0007 migration + triggers), P5-S05 (module toggles & parties CRUD, closing Phase P5), P6-S03 (donor portal + 12-cell matrix + receipts, closing P6), P7-S02 (goods sell/distribute/write-off with pro-rata BigInt math, closing P7), and P10-S01 (bKash AES-GCM crypto, execute+query checkout & verified webhook). Full Phase P5 verify green: typecheck 0, lint 0, 40 Vitest files/633 tests, i18n ok, 125 ledger smoke, 279 Chrome Playwright tests (360/375/1280px). Next: P8-S02.
+
+### Files changed
+- `src/db/schema.ts`
+- `drizzle/0007_new_old_lace.sql`
+- `src/db/triggers.sql`
+- `.ai/LEDGER_RULES.md`
+- `scripts/ledger-smoke.ts`
+- `src/server/settings/modules-parties*`
+- `src/server/donors/portal*`
+- `src/app/[locale]/(donor)/d/*`
+- `src/server/ledger/goods*`
+- `src/server/payments/*`
+
+---
