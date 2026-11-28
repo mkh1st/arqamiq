@@ -14,3 +14,11 @@ export { findSlugOwner } from './institution';
 export type { InstitutionProfile } from './institution';
 export type { AuditFilters } from './audit';
 export { AUDIT_PAGE_SIZE } from './audit';
+export {
+  SYSTEM_GOODS_UNITS,
+  ensureSystemGoodsUnits,
+  listGoodsUnits,
+  requireGoodsUnit,
+  requireGoodsUnitInTx,
+} from './goods-units';
+export type { GoodsUnitRow } from './goods-units';

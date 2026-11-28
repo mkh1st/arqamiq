@@ -1,6 +1,7 @@
 import type { Content, TDocumentDefinitions } from 'pdfmake/interfaces';
 import { amountInWords } from '@/lib/bn-words';
 import { displayName } from '@/lib/display-name';
+import { formatQuantity } from '@/lib/goods';
 import { formatTaka } from '@/lib/money';
 import type { PublicReceiptDto } from '@/server/ledger/receipts';
 
@@ -18,6 +19,9 @@ export interface ReceiptPdfLabels {
   inWordsLabel: string;
   collectorLabel: string;
   verifyScanLabel: string;
+  goodsItemLabel?: string;
+  goodsQuantityLabel?: string;
+  unvaluedMemoLabel?: string;
 }
 
 /** Builds the pure `pdfmake` document definition using embedded `NotoSansBengali` (no bold/italic duplicate font needed). */
@@ -31,8 +35,13 @@ export function buildReceiptDocDefinition(
   const fund = displayName({ name: receipt.fundName, nameBn: receipt.fundNameBn }, locale);
   const head = displayName({ name: receipt.headName, nameBn: receipt.headNameBn }, locale);
   const subtype = receipt.subtypeName ? displayName({ name: receipt.subtypeName, nameBn: receipt.subtypeNameBn }, locale) : null;
+  const goods = receipt.goods;
+  const isUnvaluedGoods = receipt.type === 'goods_receipt' && goods !== null && !goods.isValued;
+  const goodsQtyDisplay = goods
+    ? `${formatQuantity(goods.quantityMilli, locale)} ${displayName({ name: goods.unitName, nameBn: goods.unitNameBn }, locale)}`
+    : '';
   const amountText = formatTaka(receipt.amount, locale);
-  const words = amountInWords(receipt.amount, locale);
+  const words = !isUnvaluedGoods ? amountInWords(receipt.amount, locale) : '';
   const donorDisplay = receipt.donorName ?? receipt.payerName ?? '—';
 
   const rows: Content[][] = [
@@ -53,6 +62,19 @@ export function buildReceiptDocDefinition(
       { text: subtype ? `${head} · ${subtype}` : head, alignment: 'right' },
     ],
   ];
+
+  if (goods) {
+    rows.push(
+      [
+        { text: labels.goodsItemLabel ?? (locale === 'bn' ? 'পণ্য' : 'Goods'), color: '#475569' },
+        { text: goods.description, alignment: 'right' },
+      ],
+      [
+        { text: labels.goodsQuantityLabel ?? (locale === 'bn' ? 'পরিমাণ' : 'Quantity'), color: '#475569' },
+        { text: goodsQtyDisplay, alignment: 'right' },
+      ],
+    );
+  }
 
   if (receipt.paymentMethodLabel) {
     rows.push([
@@ -100,21 +122,48 @@ export function buildReceiptDocDefinition(
     });
   }
 
-  content.push(
-    {
-      table: {
-        widths: ['*', 'auto'],
-        body: [
-          [
-            { text: labels.amountLabel, fontSize: 10, color: '#475569' },
-            { text: amountText, fontSize: 14, alignment: 'right', color: '#134e35' },
+  if (isUnvaluedGoods && goods) {
+    content.push(
+      {
+        table: {
+          widths: ['*', 'auto'],
+          body: [
+            [
+              { text: goods.description, fontSize: 11, color: '#475569' },
+              { text: goodsQtyDisplay, fontSize: 13, alignment: 'right', color: '#7c2d12' },
+            ],
           ],
-        ],
+        },
+        layout: 'lightHorizontalLines',
+        margin: [0, 0, 0, 4],
       },
-      layout: 'lightHorizontalLines',
-      margin: [0, 0, 0, 4],
-    },
-    { text: `${labels.inWordsLabel}: ${words}`, fontSize: 9, color: '#334155', margin: [0, 0, 0, 10] },
+      {
+        text: labels.unvaluedMemoLabel ?? (locale === 'bn' ? 'অমূল্যায়িত পণ্য মেমো রসিদ' : 'Unvalued goods memo receipt'),
+        fontSize: 9,
+        color: '#475569',
+        margin: [0, 0, 0, 10],
+      },
+    );
+  } else {
+    content.push(
+      {
+        table: {
+          widths: ['*', 'auto'],
+          body: [
+            [
+              { text: labels.amountLabel, fontSize: 10, color: '#475569' },
+              { text: amountText, fontSize: 14, alignment: 'right', color: '#134e35' },
+            ],
+          ],
+        },
+        layout: 'lightHorizontalLines',
+        margin: [0, 0, 0, 4],
+      },
+      { text: `${labels.inWordsLabel}: ${words}`, fontSize: 9, color: '#334155', margin: [0, 0, 0, 10] },
+    );
+  }
+
+  content.push(
     {
       table: { widths: ['auto', '*'], body: rows },
       layout: 'lightHorizontalLines',

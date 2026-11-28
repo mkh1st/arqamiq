@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isEntryDate } from '@/lib/date';
+import { MAX_MILLI_UNITS, QuantityError, toMilliUnits } from '@/lib/goods';
 import { MAX_POISHA, MoneyError, toPoisha } from '@/lib/money';
 import { trimText } from '@/lib/text';
 
@@ -135,3 +136,80 @@ export const transactionsFilterSchema = z.object({
 
 export type TransactionCursor = z.infer<typeof transactionCursorSchema>;
 export type TransactionsFilterInput = z.infer<typeof transactionsFilterSchema>;
+
+export const milliUnitsSchema = z.number().int().min(1, 'mustBePositive').max(MAX_MILLI_UNITS, 'tooLarge');
+
+export const quantityStringSchema = z.string().transform((raw, ctx): number => {
+  try {
+    const milli = toMilliUnits(raw);
+    if (milli < 1) {
+      ctx.addIssue({ code: 'custom', message: 'mustBePositive' });
+      return 0;
+    }
+    return milli;
+  } catch (e) {
+    if (e instanceof QuantityError) {
+      const msgMap = {
+        EMPTY: 'required',
+        TOO_MANY_DECIMALS: 'tooManyDecimals',
+        TOO_LARGE: 'tooLarge',
+        INVALID: 'invalid',
+        NOT_INTEGER: 'invalid',
+      } as const;
+      ctx.addIssue({ code: 'custom', message: msgMap[e.code] });
+    } else {
+      ctx.addIssue({ code: 'custom', message: 'invalid' });
+    }
+    return 0;
+  }
+});
+
+export const receiveGoodsSchema = z
+  .object({
+    fundId: requiredId,
+    headId: requiredId,
+    subtypeId: optionalNullableText(64),
+    description: z
+      .string()
+      .transform(trimText)
+      .refine((v) => v.length >= 1, 'required')
+      .refine((v) => v.length <= 200, 'tooLong'),
+    unitId: requiredId,
+    quantity: quantityStringSchema.optional(),
+    quantityMilli: milliUnitsSchema.optional(),
+    estimatedValue: z.union([z.null(), poishaAmountSchema]).optional().default(null),
+    location: optionalNullableText(200),
+    donorId: optionalNullableText(64),
+    payerName: optionalNullableText(120),
+    entryDate: entryDateSchema.optional(),
+    memo: optionalNullableText(500),
+    idempotencyKey: idempotencyKeySchema,
+    attachments: z.array(attachmentInputSchema).max(5, 'tooMany').default([]),
+  })
+  .superRefine((val, ctx) => {
+    if (val.quantity === undefined && val.quantityMilli === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['quantity'], message: 'required' });
+      return;
+    }
+    if (val.quantity !== undefined && val.quantityMilli !== undefined && val.quantity !== val.quantityMilli) {
+      ctx.addIssue({ code: 'custom', path: ['quantity'], message: 'invalid' });
+    }
+  })
+  .transform(({ quantity, quantityMilli, ...rest }) => ({
+    ...rest,
+    quantityMilli: (quantityMilli ?? quantity)!,
+  }));
+
+export type ReceiveGoodsInput = z.infer<typeof receiveGoodsSchema>;
+
+export const storeGoodsSchema = z.object({
+  itemId: requiredId,
+  location: z
+    .string()
+    .transform(trimText)
+    .refine((v) => v.length >= 1, 'required')
+    .refine((v) => v.length <= 200, 'tooLong'),
+  note: optionalNullableText(500),
+});
+
+export type StoreGoodsInput = z.infer<typeof storeGoodsSchema>;

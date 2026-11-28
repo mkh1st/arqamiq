@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowDownLeft, ArrowUpRight, Calendar, ChevronDown, Loader2, Lock } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Calendar, ChevronDown, Loader2, Lock, Package } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useId, useMemo, useState } from 'react';
 import { FundPills, ModeToggle, type EntryMode } from '@/components/fund/fund-pills';
@@ -11,11 +11,14 @@ import { Money } from '@/components/ui/money';
 import { ErrorState } from '@/components/ui/states';
 import { AttachmentPicker, type UploadedAttachment } from '@/components/upload/attachment-picker';
 import { displayName } from '@/lib/display-name';
+import { formatQuantity, parseQuantitySafe } from '@/lib/goods';
 import { formatTaka } from '@/lib/money';
+import { trimText } from '@/lib/text';
 import { cn } from '@/lib/utils';
 import type { DonorDto } from '@/server/donors/service';
 import { postEntryAction } from '@/server/ledger/actions';
 import { LEDGER_ERROR_CODES, type LedgerErrorCode } from '@/server/ledger/error-codes';
+import { receiveGoodsAction } from '@/server/ledger/goods-actions';
 import type { EntryFormOptions } from '@/server/reports/entry-options';
 import { ChipGrid } from './chip-grid';
 import { DonorCombobox } from './donor-combobox';
@@ -26,25 +29,42 @@ const KNOWN_LEDGER_ERRORS: ReadonlySet<string> = new Set(LEDGER_ERROR_CODES);
 const QUICK_AMOUNTS = [100, 500, 1000, 5000] as const;
 
 /**
- * 3-step income/expense entry flow (CONTEXT §8):
+ * 3-step income/expense and in-kind goods receive flow (CONTEXT §8):
  * 1. FundPills + Cash/Goods ModeToggle + Income/Expense toggle
- * 2. ChipGrid Heads -> Sub-types + numeric keypad / quick pills + Voucher (expenses >= threshold)
- * 3. Confirm BottomSheet -> postEntryAction (no optimistic UI) -> Receipt card
+ * 2. ChipGrid Heads -> Sub-types + Cash keypad OR Goods item/qty/unit/optional value/location
+ * 3. Confirm BottomSheet -> postEntryAction / receiveGoodsAction -> Receipt card
  */
-export function EntryForm({ options }: { options: EntryFormOptions }) {
+export function EntryForm({
+  options,
+  initialMode = 'money',
+}: {
+  options: EntryFormOptions;
+  initialMode?: EntryMode;
+}) {
   const t = useTranslations('entry');
+  const tRcpt = useTranslations('receipt');
   const tLedgerErr = useTranslations('errors.ledger');
   const tUi = useTranslations('ui');
 
   const amountInputId = useId();
   const dateInputId = useId();
   const memoInputId = useId();
+  const goodsDescInputId = useId();
+  const goodsQtyInputId = useId();
+  const goodsUnitSelectId = useId();
+  const goodsEstInputId = useId();
+  const goodsLocationInputId = useId();
 
-  const [mode, setMode] = useState<EntryMode>('money');
+  const [mode, setMode] = useState<EntryMode>(initialMode);
   const [kind, setKind] = useState<'income' | 'expense'>('income');
   const [fundId, setFundId] = useState<string>(() => options.funds[0]?.id ?? '');
 
-  const availableHeads = useMemo(() => filterHeadsForFund(options.heads, kind, fundId), [options.heads, kind, fundId]);
+  const effectiveKind: 'income' | 'expense' = mode === 'goods' ? 'income' : kind;
+
+  const availableHeads = useMemo(
+    () => filterHeadsForFund(options.heads, effectiveKind, fundId),
+    [options.heads, effectiveKind, fundId],
+  );
   const [headId, setHeadId] = useState<string>(() => availableHeads[0]?.id ?? '');
   const resolvedHeadId = useMemo(
     () => (availableHeads.some((h) => h.id === headId) ? headId : (availableHeads[0]?.id ?? '')),
@@ -70,6 +90,13 @@ export function EntryForm({ options }: { options: EntryFormOptions }) {
   const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
+  // Goods receive fields
+  const [goodsDescription, setGoodsDescription] = useState('');
+  const [goodsQuantityRaw, setGoodsQuantityRaw] = useState('');
+  const [goodsUnitId, setGoodsUnitId] = useState<string>(() => options.goodsUnits[0]?.id ?? '');
+  const [goodsEstimatedRaw, setGoodsEstimatedRaw] = useState('');
+  const [goodsLocation, setGoodsLocation] = useState('');
+
   const [idempotencyKey, setIdempotencyKey] = useState(() => newIdempotencyKey());
   const [formErr, setFormErr] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -79,16 +106,32 @@ export function EntryForm({ options }: { options: EntryFormOptions }) {
 
   const parsedAmount = useMemo(() => parseAmountSafe(amountRaw), [amountRaw]);
   const amountPoisha = parsedAmount.poisha;
+
+  const parsedQty = useMemo(() => parseQuantitySafe(goodsQuantityRaw), [goodsQuantityRaw]);
+  const goodsQtyMilli = parsedQty.milli;
+  const parsedEstimated = useMemo(() => parseAmountSafe(goodsEstimatedRaw), [goodsEstimatedRaw]);
+  const goodsEstimatedPoisha = parsedEstimated.poisha;
+
   const needsVoucher =
-    kind === 'expense' && amountPoisha !== null && amountPoisha >= options.voucherRequiredAbove;
+    mode === 'money' &&
+    kind === 'expense' &&
+    amountPoisha !== null &&
+    amountPoisha >= options.voucherRequiredAbove;
 
   const selectedFund = options.funds.find((f) => f.id === fundId);
   const selectedHead = availableHeads.find((h) => h.id === resolvedHeadId);
   const selectedSubtype = availableSubtypes.find((s) => s.id === resolvedSubtypeId);
   const selectedMethod = options.paymentMethods.find((pm) => pm.id === paymentMethodId);
+  const selectedUnit = options.goodsUnits.find((u) => u.id === goodsUnitId) ?? options.goodsUnits[0];
 
   function mapServerError(code: LedgerErrorCode): string {
     return KNOWN_LEDGER_ERRORS.has(code) ? tLedgerErr(code) : tLedgerErr('SERVER_ERROR');
+  }
+
+  function handleSelectMode(nextMode: EntryMode) {
+    setMode(nextMode);
+    setFormErr(null);
+    setServerErr(null);
   }
 
   function handleSelectKind(next: 'income' | 'expense') {
@@ -114,12 +157,38 @@ export function EntryForm({ options }: { options: EntryFormOptions }) {
   function handleReviewClick() {
     setFormErr(null);
     setServerErr(null);
-    if (!options.writable || mode === 'goods') return;
+    if (!options.writable) return;
 
     if (!resolvedHeadId) {
       setFormErr(t('noHeads'));
       return;
     }
+
+    if (mode === 'goods') {
+      if (trimText(goodsDescription).length < 1) {
+        setFormErr(t('goodsErrors.descriptionRequired'));
+        return;
+      }
+      if (!selectedUnit) {
+        setFormErr(t('goodsErrors.unitRequired'));
+        return;
+      }
+      if (parsedQty.error) {
+        setFormErr(t(`quantityErrors.${parsedQty.error}`));
+        return;
+      }
+      if (goodsQtyMilli === null) {
+        setFormErr(t('quantityErrors.required'));
+        return;
+      }
+      if (goodsEstimatedRaw.trim() !== '' && parsedEstimated.error) {
+        setFormErr(t(`amountErrors.${parsedEstimated.error}`));
+        return;
+      }
+      setConfirmOpen(true);
+      return;
+    }
+
     if (parsedAmount.error) {
       setFormErr(t(`amountErrors.${parsedAmount.error}`));
       return;
@@ -136,7 +205,82 @@ export function EntryForm({ options }: { options: EntryFormOptions }) {
   }
 
   async function handleConfirmSubmit() {
-    if (submitting || amountPoisha === null || !selectedFund || !selectedHead || !selectedMethod) return;
+    if (submitting || !selectedFund || !selectedHead) return;
+
+    if (mode === 'goods') {
+      if (goodsQtyMilli === null || !selectedUnit) return;
+      setSubmitting(true);
+      setServerErr(null);
+
+      const trimmedLoc = trimText(goodsLocation);
+      const payload = {
+        fundId: selectedFund.id,
+        headId: selectedHead.id,
+        subtypeId: resolvedSubtypeId,
+        description: trimText(goodsDescription),
+        unitId: selectedUnit.id,
+        quantityMilli: goodsQtyMilli,
+        estimatedValue: goodsEstimatedPoisha,
+        location: trimmedLoc.length > 0 ? trimmedLoc : null,
+        donorId: selectedDonor?.id ?? null,
+        payerName: selectedDonor ? null : trimText(payerName) || null,
+        entryDate: options.isCollector ? options.today : entryDate,
+        memo: trimText(memo) || null,
+        attachments: [],
+        idempotencyKey,
+      };
+
+      try {
+        const res = await receiveGoodsAction(options.slug, payload);
+        if (!res.ok) {
+          setServerErr(mapServerError(res.code));
+          return;
+        }
+
+        const payerSummary = selectedDonor
+          ? `${displayName({ name: selectedDonor.name, nameBn: selectedDonor.nameBn }, options.locale)} (${selectedDonor.donorCode})`
+          : res.data.entry.payerName;
+
+        const unitLabel = displayName(
+          { name: res.data.unit.name, nameBn: res.data.unit.nameBn },
+          options.locale,
+        );
+        const qtyDisplay = `${formatQuantity(res.data.item.quantityMilli, options.locale)} ${unitLabel}`;
+
+        setConfirmOpen(false);
+        setReceipt({
+          slug: options.slug,
+          locale: options.locale,
+          type: 'goods_receipt',
+          amount: res.data.entry.amount,
+          entryId: res.data.entry.id,
+          receiptId: res.data.receipt.id,
+          receiptNo: res.data.receipt.receiptNo,
+          entryDate: res.data.entry.entryDate,
+          fundLabel: displayName({ name: selectedFund.name, nameBn: selectedFund.nameBn }, options.locale),
+          headLabel: displayName({ name: selectedHead.name, nameBn: selectedHead.nameBn }, options.locale),
+          subtypeLabel: selectedSubtype
+            ? displayName({ name: selectedSubtype.name, nameBn: selectedSubtype.nameBn }, options.locale)
+            : null,
+          methodLabel: null,
+          payerName: payerSummary,
+          replay: res.data.replay,
+          goods: {
+            description: res.data.item.description,
+            quantityDisplay: qtyDisplay,
+            isValued: res.data.item.estimatedValue !== null && res.data.item.estimatedValue > 0,
+            location: res.data.item.location,
+          },
+        });
+      } catch {
+        setServerErr(tLedgerErr('SERVER_ERROR'));
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    if (amountPoisha === null || !selectedMethod) return;
     setSubmitting(true);
     setServerErr(null);
 
@@ -210,8 +354,12 @@ export function EntryForm({ options }: { options: EntryFormOptions }) {
   }
 
   function handleAnotherEntry() {
-    // Preserves fundId, kind, headId, subtypeId, paymentMethodId; generates fresh idempotency key!
+    // Preserves mode, fundId, kind, headId, subtypeId, paymentMethodId, goodsUnitId; generates fresh key!
     setAmountRaw('');
+    setGoodsDescription('');
+    setGoodsQuantityRaw('');
+    setGoodsEstimatedRaw('');
+    setGoodsLocation('');
     setSelectedDonor(null);
     setPayerName('');
     setMemo('');
@@ -228,6 +376,13 @@ export function EntryForm({ options }: { options: EntryFormOptions }) {
   }
 
   const thresholdFormatted = formatTaka(options.voucherRequiredAbove, options.locale);
+  const goodsConfirmQtyDisplay =
+    goodsQtyMilli !== null && selectedUnit
+      ? `${formatQuantity(goodsQtyMilli, options.locale)} ${displayName(
+          { name: selectedUnit.name, nameBn: selectedUnit.nameBn },
+          options.locale,
+        )}`
+      : '';
 
   return (
     <div className="flex flex-col gap-5">
@@ -248,9 +403,17 @@ export function EntryForm({ options }: { options: EntryFormOptions }) {
         />
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          <ModeToggle value={mode} onChange={setMode} />
+          <ModeToggle value={mode} onChange={handleSelectMode} />
 
-          {options.canExpense ? (
+          {mode === 'goods' ? (
+            <div
+              data-testid="entry-goods-mode-badge"
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-amber-200 bg-accent-soft px-3 text-sm font-semibold text-goods"
+            >
+              <Package aria-hidden="true" className="size-4" />
+              <span>{t('types.goodsReceive')}</span>
+            </div>
+          ) : options.canExpense ? (
             <div
               role="radiogroup"
               aria-label={t('typeLabel')}
@@ -295,39 +458,142 @@ export function EntryForm({ options }: { options: EntryFormOptions }) {
         </div>
       </section>
 
-      {mode === 'goods' ? (
-        <div role="status" data-testid="entry-goods-notice" className="rounded-2xl border border-amber-200 bg-accent-soft p-4 text-sm font-medium text-amber-950">
-          {t('goodsComingSoon')}
-        </div>
-      ) : (
-        <>
-          {/* Step 2: Head -> Sub-type + Decimal keypad amount + Payment method */}
-          <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4">
-            <h2 className="text-sm font-semibold text-slate-600">{t('step2Title')}</h2>
+      {/* Step 2: Head -> Sub-type + Cash OR Goods fields */}
+      <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4">
+        <h2 className="text-sm font-semibold text-slate-600">
+          {mode === 'goods' ? t('goodsStep2Title') : t('step2Title')}
+        </h2>
 
-            <ChipGrid
-              items={availableHeads}
-              value={resolvedHeadId}
-              onChange={handleSelectHead}
-              locale={options.locale}
-              label={t('headLabel')}
-              searchPlaceholder={t('searchChipPlaceholder')}
-              emptyText={t('noHeads')}
-              testIdPrefix="head-chip"
-            />
+        <ChipGrid
+          items={availableHeads}
+          value={resolvedHeadId}
+          onChange={handleSelectHead}
+          locale={options.locale}
+          label={t('headLabel')}
+          searchPlaceholder={t('searchChipPlaceholder')}
+          emptyText={t('noHeads')}
+          testIdPrefix="head-chip"
+        />
 
-            {availableSubtypes.length > 0 && (
-              <ChipGrid
-                items={availableSubtypes}
-                value={resolvedSubtypeId}
-                onChange={(id) => setSubtypeId((cur) => (cur === id ? null : id))}
-                locale={options.locale}
-                label={t('subtypeLabel')}
-                searchPlaceholder={t('searchChipPlaceholder')}
-                testIdPrefix="subtype-chip"
+        {availableSubtypes.length > 0 && (
+          <ChipGrid
+            items={availableSubtypes}
+            value={resolvedSubtypeId}
+            onChange={(id) => setSubtypeId((cur) => (cur === id ? null : id))}
+            locale={options.locale}
+            label={t('subtypeLabel')}
+            searchPlaceholder={t('searchChipPlaceholder')}
+            testIdPrefix="subtype-chip"
+          />
+        )}
+
+        {mode === 'goods' ? (
+          <div data-testid="goods-receive-panel" className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor={goodsDescInputId} className="text-sm font-medium text-slate-800">
+                {t('goodsDescriptionLabel')}
+              </label>
+              <input
+                id={goodsDescInputId}
+                data-testid="goods-description-input"
+                type="text"
+                maxLength={200}
+                value={goodsDescription}
+                onChange={(e) => {
+                  setGoodsDescription(e.target.value);
+                  setFormErr(null);
+                }}
+                placeholder={t('goodsDescriptionPlaceholder')}
+                className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
               />
-            )}
+            </div>
 
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor={goodsQtyInputId} className="text-sm font-medium text-slate-800">
+                  {t('goodsQuantityLabel')}
+                </label>
+                <input
+                  id={goodsQtyInputId}
+                  data-testid="goods-quantity-input"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={goodsQuantityRaw}
+                  onChange={(e) => {
+                    setGoodsQuantityRaw(e.target.value);
+                    setFormErr(null);
+                  }}
+                  placeholder={t('goodsQuantityPlaceholder')}
+                  className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base font-semibold tabular-nums text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor={goodsUnitSelectId} className="text-sm font-medium text-slate-800">
+                  {t('goodsUnitLabel')}
+                </label>
+                <select
+                  id={goodsUnitSelectId}
+                  data-testid="goods-unit-select"
+                  value={selectedUnit?.id ?? ''}
+                  onChange={(e) => {
+                    setGoodsUnitId(e.target.value);
+                    setFormErr(null);
+                  }}
+                  className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                >
+                  {options.goodsUnits.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {displayName({ name: u.name, nameBn: u.nameBn }, options.locale)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor={goodsEstInputId} className="text-sm font-medium text-slate-800">
+                {t('goodsEstimatedValueLabel')}
+              </label>
+              <input
+                id={goodsEstInputId}
+                data-testid="goods-estimated-value-input"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                value={goodsEstimatedRaw}
+                onChange={(e) => {
+                  setGoodsEstimatedRaw(e.target.value);
+                  setFormErr(null);
+                }}
+                placeholder={t('goodsEstimatedValuePlaceholder')}
+                className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base font-semibold tabular-nums text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              />
+              <p className="text-xs text-slate-600">{t('goodsEstimatedValueHint')}</p>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor={goodsLocationInputId} className="text-sm font-medium text-slate-800">
+                {t('goodsLocationLabel')}
+              </label>
+              <input
+                id={goodsLocationInputId}
+                data-testid="goods-location-input"
+                type="text"
+                maxLength={200}
+                value={goodsLocation}
+                onChange={(e) => {
+                  setGoodsLocation(e.target.value);
+                  setFormErr(null);
+                }}
+                placeholder={t('goodsLocationPlaceholder')}
+                className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              />
+            </div>
+          </div>
+        ) : (
+          <>
             <div className="flex flex-col gap-2">
               <label htmlFor={amountInputId} className="text-sm font-medium text-slate-800">
                 {t('amountLabel')}
@@ -413,119 +679,138 @@ export function EntryForm({ options }: { options: EntryFormOptions }) {
                 />
               </div>
             )}
-          </section>
+          </>
+        )}
+      </section>
 
-          {/* Expandable extra details: date, payer name, memo */}
-          <section className="rounded-2xl border border-slate-200 bg-white">
-            <button
-              type="button"
-              aria-expanded={detailsOpen}
-              data-testid="entry-details-toggle"
-              onClick={() => setDetailsOpen((o) => !o)}
-              className="flex min-h-12 w-full items-center justify-between px-4 text-left text-sm font-medium text-slate-800 active:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
-            >
-              <span>{t('detailsToggle')}</span>
-              <ChevronDown aria-hidden="true" className={cn('size-5 text-slate-500 transition-transform', detailsOpen && 'rotate-180')} />
-            </button>
-            {detailsOpen && (
-              <div className="flex flex-col gap-4 border-t border-slate-100 p-4">
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor={dateInputId} className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-800">
-                    <Calendar aria-hidden="true" className="size-4 text-slate-500" />
-                    <span>{t('dateLabel')}</span>
-                  </label>
-                  {options.isCollector ? (
-                    <div
-                      data-testid="entry-date-locked"
-                      className="flex min-h-12 items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-base font-medium tabular-nums text-slate-700"
-                    >
-                      <span>{options.today}</span>
-                      <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-                        <Lock aria-hidden="true" className="size-3.5" />
-                        {t('dateLockedToday')}
-                      </span>
-                    </div>
-                  ) : (
-                    <input
-                      id={dateInputId}
-                      data-testid="entry-date-input"
-                      type="date"
-                      value={entryDate}
-                      min={options.minDate}
-                      max={options.today}
-                      onChange={(e) => setEntryDate(e.target.value)}
-                      className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base tabular-nums text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-                    />
-                  )}
+      {/* Expandable extra details: date, payer name, memo */}
+      <section className="rounded-2xl border border-slate-200 bg-white">
+        <button
+          type="button"
+          aria-expanded={detailsOpen}
+          data-testid="entry-details-toggle"
+          onClick={() => setDetailsOpen((o) => !o)}
+          className="flex min-h-12 w-full items-center justify-between px-4 text-left text-sm font-medium text-slate-800 active:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+        >
+          <span>{t('detailsToggle')}</span>
+          <ChevronDown aria-hidden="true" className={cn('size-5 text-slate-500 transition-transform', detailsOpen && 'rotate-180')} />
+        </button>
+        {detailsOpen && (
+          <div className="flex flex-col gap-4 border-t border-slate-100 p-4">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor={dateInputId} className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-800">
+                <Calendar aria-hidden="true" className="size-4 text-slate-500" />
+                <span>{t('dateLabel')}</span>
+              </label>
+              {options.isCollector ? (
+                <div
+                  data-testid="entry-date-locked"
+                  className="flex min-h-12 items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-base font-medium tabular-nums text-slate-700"
+                >
+                  <span>{options.today}</span>
+                  <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                    <Lock aria-hidden="true" className="size-3.5" />
+                    {t('dateLockedToday')}
+                  </span>
                 </div>
+              ) : (
+                <input
+                  id={dateInputId}
+                  data-testid="entry-date-input"
+                  type="date"
+                  value={entryDate}
+                  min={options.minDate}
+                  max={options.today}
+                  onChange={(e) => setEntryDate(e.target.value)}
+                  className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base tabular-nums text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                />
+              )}
+            </div>
 
-                {kind === 'income' && (
-                  <DonorCombobox
-                    slug={options.slug}
-                    locale={options.locale}
-                    writable={options.writable}
-                    canIssuePin={options.canIssuePin}
-                    selectedDonor={selectedDonor}
-                    payerName={payerName}
-                    onSelectDonor={setSelectedDonor}
-                    onPayerNameChange={setPayerName}
-                  />
-                )}
-
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor={memoInputId} className="text-sm font-medium text-slate-800">
-                    {t('memoLabel')}
-                  </label>
-                  <input
-                    id={memoInputId}
-                    type="text"
-                    maxLength={500}
-                    value={memo}
-                    onChange={(e) => setMemo(e.target.value)}
-                    placeholder={t('memoPlaceholder')}
-                    className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-                  />
-                </div>
-              </div>
+            {effectiveKind === 'income' && (
+              <DonorCombobox
+                slug={options.slug}
+                locale={options.locale}
+                writable={options.writable}
+                canIssuePin={options.canIssuePin}
+                selectedDonor={selectedDonor}
+                payerName={payerName}
+                onSelectDonor={setSelectedDonor}
+                onPayerNameChange={setPayerName}
+              />
             )}
-          </section>
 
-          {formErr && <ErrorState title={formErr} />}
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor={memoInputId} className="text-sm font-medium text-slate-800">
+                {t('memoLabel')}
+              </label>
+              <input
+                id={memoInputId}
+                type="text"
+                maxLength={500}
+                value={memo}
+                onChange={(e) => setMemo(e.target.value)}
+                placeholder={t('memoPlaceholder')}
+                className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              />
+            </div>
+          </div>
+        )}
+      </section>
 
-          <StickyActionBar>
-            <Button
-              type="button"
-              size="lg"
-              data-testid="entry-review-btn"
-              disabled={!options.writable || availableHeads.length === 0}
-              onClick={handleReviewClick}
-              className="w-full"
-            >
-              {t('reviewSubmit')}
-            </Button>
-          </StickyActionBar>
-        </>
-      )}
+      {formErr && <ErrorState title={formErr} />}
+
+      <StickyActionBar>
+        <Button
+          type="button"
+          size="lg"
+          data-testid="entry-review-btn"
+          disabled={!options.writable || availableHeads.length === 0}
+          onClick={handleReviewClick}
+          className="w-full"
+        >
+          {t('reviewSubmit')}
+        </Button>
+      </StickyActionBar>
 
       <BottomSheet
         open={confirmOpen}
         onClose={() => {
           if (!submitting) setConfirmOpen(false);
         }}
-        title={t('confirmTitle')}
-        description={t('confirmDesc')}
+        title={mode === 'goods' ? t('goodsConfirmTitle') : t('confirmTitle')}
+        description={mode === 'goods' ? t('goodsConfirmDesc') : t('confirmDesc')}
         closeLabel={t('closeConfirm')}
       >
         <div className="flex flex-col gap-4 pb-2">
-          <div className="flex flex-col items-center rounded-xl bg-slate-50 px-4 py-3">
-            {amountPoisha !== null && (
-              <Money
-                value={amountPoisha}
-                locale={options.locale}
-                kind={kind}
-                kindLabel={tUi(`moneyKind.${kind}`)}
-                className="text-2xl"
-              />
+          <div className="flex flex-col items-center gap-1 rounded-xl bg-slate-50 px-4 py-3 text-center">
+            {mode === 'goods' ? (
+              <>
+                <span data-testid="confirm-goods-summary" className="text-base font-bold text-goods">
+                  {trimText(goodsDescription)} · {goodsConfirmQtyDisplay}
+                </span>
+                {goodsEstimatedPoisha !== null ? (
+                  <Money
+                    value={goodsEstimatedPoisha}
+                    locale={options.locale}
+                    kind="goods"
+                    kindLabel={tUi('moneyKind.goods')}
+                    className="text-xl"
+                  />
+                ) : (
+                  <span className="text-xs font-medium text-slate-600">{t('receipt.unvaluedNote')}</span>
+                )}
+              </>
+            ) : (
+              amountPoisha !== null && (
+                <Money
+                  value={amountPoisha}
+                  locale={options.locale}
+                  kind={kind}
+                  kindLabel={tUi(`moneyKind.${kind}`)}
+                  className="text-2xl"
+                />
+              )
             )}
           </div>
 
@@ -535,19 +820,38 @@ export function EntryForm({ options }: { options: EntryFormOptions }) {
               {selectedFund ? displayName({ name: selectedFund.name, nameBn: selectedFund.nameBn }, options.locale) : '—'}
             </dd>
             <dt className="text-slate-500">{t('confirmFields.type')}</dt>
-            <dd className="text-right font-medium text-slate-900">{t(`types.${kind}`)}</dd>
+            <dd className="text-right font-medium text-slate-900">
+              {mode === 'goods' ? t('types.goodsReceive') : t(`types.${kind}`)}
+            </dd>
             <dt className="text-slate-500">{t('confirmFields.head')}</dt>
             <dd className="text-right font-medium text-slate-900">
               {selectedHead ? displayName({ name: selectedHead.name, nameBn: selectedHead.nameBn }, options.locale) : '—'}
               {selectedSubtype ? ` · ${displayName({ name: selectedSubtype.name, nameBn: selectedSubtype.nameBn }, options.locale)}` : ''}
             </dd>
-            <dt className="text-slate-500">{t('confirmFields.method')}</dt>
-            <dd className="text-right font-medium text-slate-900">{selectedMethod?.label ?? '—'}</dd>
+            {mode === 'goods' ? (
+              <>
+                <dt className="text-slate-500">{tRcpt('labels.goodsItem')}</dt>
+                <dd className="text-right font-medium text-slate-900">{trimText(goodsDescription)}</dd>
+                <dt className="text-slate-500">{tRcpt('labels.goodsQuantity')}</dt>
+                <dd className="text-right font-medium tabular-nums text-slate-900">{goodsConfirmQtyDisplay}</dd>
+                {trimText(goodsLocation) && (
+                  <>
+                    <dt className="text-slate-500">{tRcpt('labels.location')}</dt>
+                    <dd className="text-right font-medium text-slate-900">{trimText(goodsLocation)}</dd>
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                <dt className="text-slate-500">{t('confirmFields.method')}</dt>
+                <dd className="text-right font-medium text-slate-900">{selectedMethod?.label ?? '—'}</dd>
+              </>
+            )}
             <dt className="text-slate-500">{t('confirmFields.date')}</dt>
             <dd className="text-right font-medium tabular-nums text-slate-900">
               {options.isCollector ? options.today : entryDate}
             </dd>
-            {kind === 'income' && (selectedDonor || payerName.trim()) && (
+            {effectiveKind === 'income' && (selectedDonor || payerName.trim()) && (
               <>
                 <dt className="text-slate-500">{t('confirmFields.payer')}</dt>
                 <dd className="text-right font-medium text-slate-900">
@@ -557,7 +861,7 @@ export function EntryForm({ options }: { options: EntryFormOptions }) {
                 </dd>
               </>
             )}
-            {attachments.length > 0 && (
+            {mode === 'money' && attachments.length > 0 && (
               <>
                 <dt className="text-slate-500">{t('confirmFields.attachments')}</dt>
                 <dd className="text-right font-medium tabular-nums text-slate-900">{attachments.length}</dd>

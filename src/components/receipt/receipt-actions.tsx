@@ -7,6 +7,7 @@ import { WhatsAppShareSheet } from '@/components/share/whatsapp-share-sheet';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/states';
 import { displayName } from '@/lib/display-name';
+import { formatQuantity } from '@/lib/goods';
 import { formatTaka } from '@/lib/money';
 import { buildWhatsappLink } from '@/lib/whatsapp';
 import type { PublicReceiptDto } from '@/server/ledger/receipts';
@@ -32,7 +33,18 @@ export function ReceiptActions({ receipt, locale, shareUrl, tenantSlug, receiptI
   const [shareSheetOpen, setShareSheetOpen] = useState(false);
 
   const instLabel = displayName({ name: receipt.institutionName, nameBn: receipt.institutionNameBn }, locale);
-  const amountLabel = formatTaka(receipt.amount, locale);
+  const goodsLabel = receipt.goods
+    ? `${receipt.goods.description} (${formatQuantity(receipt.goods.quantityMilli, locale)} ${displayName(
+        { name: receipt.goods.unitName, nameBn: receipt.goods.unitNameBn },
+        locale,
+      )})`
+    : null;
+  const amountLabel =
+    receipt.goods && !receipt.goods.isValued
+      ? goodsLabel!
+      : goodsLabel
+        ? `${formatTaka(receipt.amount, locale)} · ${goodsLabel}`
+        : formatTaka(receipt.amount, locale);
   const shareText = t('whatsappGreeting', {
     institution: instLabel,
     receiptNo: receipt.receiptNo,
@@ -52,12 +64,15 @@ export function ReceiptActions({ receipt, locale, shareUrl, tenantSlug, receiptI
       methodLabel: t('labels.method'),
       payerLabel: t('labels.payer'),
       donorIdLabel: t('labels.donorId'),
-      amountLabel: t('labels.amount'),
+      amountLabel: receipt.goods?.isValued ? t('labels.estimatedValue') : t('labels.amount'),
       inWordsLabel: t('labels.inWords'),
       collectorLabel: t('labels.collector'),
       verifyScanLabel: t('labels.verifyScan'),
+      goodsItemLabel: t('labels.goodsItem'),
+      goodsQuantityLabel: t('labels.goodsQuantity'),
+      unvaluedMemoLabel: t('labels.unvaluedMemo'),
     }),
-    [t],
+    [t, receipt.goods?.isValued],
   );
 
   async function handlePreparePdfFile(): Promise<{ file: File; blob: Blob }> {
