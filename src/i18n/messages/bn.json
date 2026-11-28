@@ -1785,7 +1785,9 @@
       "collector": "আদায়কারী",
       "pledge": "প্রতিশ্রুতি",
       "goods": "পণ্য",
-      "transfer": "স্থানান্তর"
+      "transfer": "স্থানান্তর",
+      "pnl": "লাভ-ক্ষতি / উদ্বৃত্ত",
+      "position": "আর্থিক অবস্থা"
     },
     "ranges": {
       "today": "আজ",
@@ -1974,6 +1976,68 @@
       "approver": "অনুমোদনকারী",
       "reason": "কারণ",
       "empty": "এই সময়সীমায় কোনো তহবিল স্থানান্তর নেই।"
+    },
+    "pnl": {
+      "totalIncome": "মোট আয়",
+      "totalExpense": "মোট ব্যয়",
+      "netSurplus": "নিট উদ্বৃত্ত",
+      "netDeficit": "নিট ঘাটতি",
+      "surplusOrDeficit": "উদ্বৃত্ত / ঘাটতি (লাভ-ক্ষতি)",
+      "excludedNote": "ঋণ লেনদেন, তহবিল স্থানান্তর, প্রারম্ভিক জের ও নগদ/ব্যাংক রূপান্তর লাভ-ক্ষতি হিসাবে অন্তর্ভুক্ত হয় না।",
+      "byFundTitle": "তহবিলভিত্তিক লাভ-ক্ষতি",
+      "incomeHeadsTitle": "আয় খাতসমূহ",
+      "expenseHeadsTitle": "ব্যয় খাতসমূহ",
+      "emptyIncome": "এই সময়সীমায় কোনো আয় নেই।",
+      "emptyExpense": "এই সময়সীমায় কোনো ব্যয় নেই।",
+      "columns": {
+        "fund": "তহবিল",
+        "income": "আয়",
+        "expense": "ব্যয়",
+        "net": "উদ্বৃত্ত / ঘাটতি"
+      }
+    },
+    "position": {
+      "asOfNote": "সকল সংরক্ষিত হিসাবের বর্তমান ক্রমপুঞ্জিত আর্থিক অবস্থান (তহবিল বাছাই করলে শুধু সেই তহবিলের)।",
+      "cash": "নগদ জমা",
+      "bank": "ব্যাংক জমা",
+      "mobile": "মোবাইল ওয়ালেট",
+      "liquidTotal": "মোট নগদ ও ব্যাংক",
+      "inventory": "মজুদ পণ্য",
+      "receivable": "প্রাপ্য ঋণ",
+      "totalAssets": "মোট সম্পদ",
+      "payable": "পরিশোধযোগ্য ঋণ",
+      "netWorth": "নিট সম্পদ (নেট ওয়ার্থ)",
+      "assetsTitle": "সম্পদ ও দায়",
+      "equityTitle": "মূলধন ও ট্রায়াল ব্যালেন্স সমন্বয়",
+      "equityOpening": "প্রারম্ভিক জের মূলধন",
+      "cumulativeIncome": "সর্বমোট আয়",
+      "cumulativeExpense": "সর্বমোট ব্যয়",
+      "cumulativeSurplus": "সঞ্চিত উদ্বৃত্ত / ঘাটতি",
+      "equityInterfund": "নিট আন্তঃতহবিল স্থানান্তর",
+      "totalEquity": "মোট মূলধন ও উদ্বৃত্ত",
+      "reconciledBadge": "সমন্বিত (ট্রায়াল ব্যালেন্স = ০)",
+      "byFundTitle": "তহবিলভিত্তিক আর্থিক অবস্থা",
+      "liquidAccountsTitle": "নগদ, ব্যাংক ও মোবাইল অ্যাকাউন্ট",
+      "partyLoansTitle": "পক্ষভিত্তিক ঋণ ও পাওনা",
+      "noPartyLoans": "কোনো বকেয়া ঋণ বা পাওনা নেই।",
+      "columns": {
+        "fund": "তহবিল",
+        "cash": "নগদ",
+        "bank": "ব্যাংক",
+        "mobile": "মোবাইল",
+        "inventory": "পণ্য",
+        "receivable": "পাওনা",
+        "payable": "দেনা",
+        "netWorth": "নিট সম্পদ",
+        "party": "পক্ষ",
+        "account": "অ্যাকাউন্ট",
+        "balance": "ব্যালেন্স"
+      },
+      "partyTypes": {
+        "person": "ব্যক্তি",
+        "bank": "ব্যাংক",
+        "org": "প্রতিষ্ঠান"
+      }
     }
   },
   "reconcilePayments": {

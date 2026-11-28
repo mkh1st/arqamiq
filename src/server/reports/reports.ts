@@ -6,8 +6,29 @@ import { trimText } from '@/lib/text';
 import { can, requireCan } from '@/server/auth/rbac';
 import { LedgerError, mapLedgerError, type ActionResult } from '@/server/ledger/errors';
 import { getIntlMonthLabels, type MatrixCellStatus, type PledgeFrequency, type PledgeStatus } from '@/server/ledger/pledge';
+import {
+  getPositionSummaryReport,
+  getProfitAndLossReport,
+  type PositionFundRowDto,
+  type PositionLiquidAccountDto,
+  type PositionPartyLoanDto,
+  type PositionSummaryReportDto,
+  type ProfitAndLossFundRowDto,
+  type ProfitAndLossHeadRowDto,
+  type ProfitAndLossReportDto,
+} from './pnl';
 
-export const REPORT_KINDS = ['fund', 'head', 'cashbook', 'collector', 'pledge', 'goods', 'transfer'] as const;
+export type {
+  PositionFundRowDto,
+  PositionLiquidAccountDto,
+  PositionPartyLoanDto,
+  PositionSummaryReportDto,
+  ProfitAndLossFundRowDto,
+  ProfitAndLossHeadRowDto,
+  ProfitAndLossReportDto,
+};
+
+export const REPORT_KINDS = ['fund', 'head', 'cashbook', 'collector', 'pledge', 'goods', 'transfer', 'pnl', 'position'] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 export const RANGE_PRESETS = ['today', 'month', 'year', 'custom'] as const;
@@ -377,7 +398,9 @@ export type ReportPayload =
   | { kind: 'collector'; data: CollectorReportDto }
   | { kind: 'pledge'; data: PledgeMatrixReportDto }
   | { kind: 'goods'; data: GoodsRegisterReportDto }
-  | { kind: 'transfer'; data: TransferRegisterReportDto };
+  | { kind: 'transfer'; data: TransferRegisterReportDto }
+  | { kind: 'pnl'; data: ProfitAndLossReportDto }
+  | { kind: 'position'; data: PositionSummaryReportDto };
 
 export interface ReportsWorkspaceDto {
   isCollectorScoped: boolean;
@@ -575,6 +598,25 @@ export async function loadReportsWorkspace(
         break;
       case 'transfer':
         payload = { kind: 'transfer', data: await buildTransferReport(tdb, rawFunds, filters) };
+        break;
+      case 'pnl':
+        payload = {
+          kind: 'pnl',
+          data: await getProfitAndLossReport(tdb, {
+            dateFrom: filters.dateFrom,
+            dateTo: filters.dateTo,
+            fundId: filters.fundId,
+            hideReversed: filters.hideReversed,
+          }),
+        };
+        break;
+      case 'position':
+        payload = {
+          kind: 'position',
+          data: await getPositionSummaryReport(tdb, {
+            fundId: filters.fundId,
+          }),
+        };
         break;
     }
 

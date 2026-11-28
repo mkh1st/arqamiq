@@ -35,6 +35,8 @@ import type {
   HeadSummaryReportDto,
   HeadSummaryRowDto,
   PledgeMatrixReportDto,
+  PositionSummaryReportDto,
+  ProfitAndLossReportDto,
   RangePreset,
   ReportKind,
   ReportPledgeCellStatus,
@@ -470,6 +472,12 @@ export function ReportsView({
           )}
           {data.payload.kind === 'transfer' && (
             <TransferRegisterSection report={data.payload.data} locale={locale} formatNum={formatNum} t={t} tUi={tUi} />
+          )}
+          {data.payload.kind === 'pnl' && (
+            <PnlSection report={data.payload.data} locale={locale} formatNum={formatNum} t={t} tUi={tUi} />
+          )}
+          {data.payload.kind === 'position' && (
+            <PositionSummarySection report={data.payload.data} locale={locale} t={t} tUi={tUi} />
           )}
         </div>
       )}
@@ -1527,6 +1535,524 @@ function SummaryCard({
     <div data-testid={testId} className="flex flex-col gap-1 rounded-xl border border-slate-200 bg-white p-3.5">
       <span className="text-xs font-medium text-slate-600">{label}</span>
       <Money value={value} locale={locale} kind={kind} kindLabel={kindLabel} showSign={false} className="text-base sm:text-lg" />
+    </div>
+  );
+}
+
+// ═══════════════════════ 8. PROFIT & LOSS (SURPLUS / DEFICIT) ═══════════════════════
+function PnlSection({
+  report,
+  locale,
+  formatNum,
+  t,
+  tUi,
+}: {
+  report: ProfitAndLossReportDto;
+  locale: 'bn' | 'en';
+  formatNum: (n: number) => string;
+  t: ReturnType<typeof useTranslations<'reports'>>;
+  tUi: ReturnType<typeof useTranslations<'ui'>>;
+}) {
+  const isDeficit = report.netSurplusOrDeficit < 0;
+  const netLabel = isDeficit ? t('pnl.netDeficit') : t('pnl.netSurplus');
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <SummaryCard
+          testId="pnl-total-income"
+          label={t('pnl.totalIncome')}
+          value={report.totalIncome}
+          locale={locale}
+          kind="income"
+          kindLabel={tUi('moneyKind.income')}
+        />
+        <SummaryCard
+          testId="pnl-total-expense"
+          label={t('pnl.totalExpense')}
+          value={report.totalExpense}
+          locale={locale}
+          kind="expense"
+          kindLabel={tUi('moneyKind.expense')}
+        />
+        <SummaryCard
+          testId="pnl-net-surplus"
+          label={netLabel}
+          value={report.netSurplusOrDeficit}
+          locale={locale}
+          kind={isDeficit ? 'expense' : 'income'}
+          kindLabel={tUi('moneyKind.neutral')}
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+        <span>{t('pnl.excludedNote')}</span>
+        {report.hiddenPairsCount > 0 && (
+          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-700">
+            {t('common.hiddenPairsNote', { count: formatNum(report.hiddenPairsCount) })}
+          </span>
+        )}
+      </div>
+
+      {/* Per-fund P&L Breakdown */}
+      {report.byFund.length > 0 && (
+        <section className="flex flex-col gap-2.5">
+          <h2 className="text-base font-semibold text-slate-900">{t('pnl.byFundTitle')}</h2>
+
+          <ul data-testid="report-pnl-fund-mobile" className="flex flex-col gap-2.5 lg:hidden">
+            {report.byFund.map((f) => (
+              <li
+                key={f.fundId}
+                data-testid={`pnl-fund-row-${f.code}`}
+                className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate font-semibold text-slate-900">
+                    {displayName({ name: f.name, nameBn: f.nameBn }, locale)}
+                  </span>
+                  <Money
+                    value={f.netSurplusOrDeficit}
+                    locale={locale}
+                    kind={f.netSurplusOrDeficit < 0 ? 'expense' : 'income'}
+                    kindLabel={tUi('moneyKind.neutral')}
+                  />
+                </div>
+                <dl className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-2 text-xs">
+                  <div className="flex justify-between gap-1">
+                    <dt className="text-slate-500">{t('pnl.columns.income')}</dt>
+                    <dd className="font-medium text-income tabular-nums">{formatTaka(f.income, locale)}</dd>
+                  </div>
+                  <div className="flex justify-between gap-1">
+                    <dt className="text-slate-500">{t('pnl.columns.expense')}</dt>
+                    <dd className="font-medium text-expense tabular-nums">{formatTaka(f.expense, locale)}</dd>
+                  </div>
+                </dl>
+              </li>
+            ))}
+          </ul>
+
+          <div
+            data-testid="report-pnl-fund-table"
+            className="hidden overflow-x-auto rounded-2xl border border-slate-200 bg-white lg:block"
+          >
+            <table className="w-full border-collapse text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-600">
+                <tr>
+                  <th className="px-4 py-3">{t('pnl.columns.fund')}</th>
+                  <th className="px-4 py-3 text-right">{t('pnl.columns.income')}</th>
+                  <th className="px-4 py-3 text-right">{t('pnl.columns.expense')}</th>
+                  <th className="px-4 py-3 text-right">{t('pnl.columns.net')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {report.byFund.map((f) => (
+                  <tr key={f.fundId} data-testid={`pnl-fund-table-row-${f.code}`} className="hover:bg-slate-50/60">
+                    <td className="px-4 py-3 font-medium text-slate-900">
+                      {displayName({ name: f.name, nameBn: f.nameBn }, locale)}
+                    </td>
+                    <td className="px-4 py-3 text-right text-income tabular-nums">{formatTaka(f.income, locale)}</td>
+                    <td className="px-4 py-3 text-right text-expense tabular-nums">{formatTaka(f.expense, locale)}</td>
+                    <td
+                      className={cn(
+                        'px-4 py-3 text-right font-semibold tabular-nums',
+                        f.netSurplusOrDeficit < 0 ? 'text-expense' : 'text-income',
+                      )}
+                    >
+                      {formatTaka(f.netSurplusOrDeficit, locale)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-semibold text-slate-900">
+                <tr>
+                  <td className="px-4 py-3">{t('common.total')}</td>
+                  <td className="px-4 py-3 text-right text-income tabular-nums">
+                    {formatTaka(report.totalIncome, locale)}
+                  </td>
+                  <td className="px-4 py-3 text-right text-expense tabular-nums">
+                    {formatTaka(report.totalExpense, locale)}
+                  </td>
+                  <td
+                    className={cn(
+                      'px-4 py-3 text-right tabular-nums',
+                      isDeficit ? 'text-expense' : 'text-income',
+                    )}
+                  >
+                    {formatTaka(report.netSurplusOrDeficit, locale)}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* Itemized Income & Expense Heads */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <section data-testid="report-pnl-income-heads" className="flex flex-col gap-2.5">
+          <h2 className="text-base font-semibold text-slate-900">{t('pnl.incomeHeadsTitle')}</h2>
+          {report.incomeHeads.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+              {t('pnl.emptyIncome')}
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {report.incomeHeads.map((h) => (
+                <li
+                  key={h.headId}
+                  data-testid={`pnl-income-head-${h.code}`}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-slate-900">
+                      {displayName({ name: h.name, nameBn: h.nameBn }, locale)}
+                    </p>
+                    <p className="text-xs text-slate-500 tabular-nums">
+                      {t('common.entriesCount', { count: formatNum(h.entryCount) })}
+                    </p>
+                  </div>
+                  <Money value={h.totalAmount} locale={locale} kind="income" kindLabel={tUi('moneyKind.income')} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section data-testid="report-pnl-expense-heads" className="flex flex-col gap-2.5">
+          <h2 className="text-base font-semibold text-slate-900">{t('pnl.expenseHeadsTitle')}</h2>
+          {report.expenseHeads.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+              {t('pnl.emptyExpense')}
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {report.expenseHeads.map((h) => (
+                <li
+                  key={h.headId}
+                  data-testid={`pnl-expense-head-${h.code}`}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-slate-900">
+                      {displayName({ name: h.name, nameBn: h.nameBn }, locale)}
+                    </p>
+                    <p className="text-xs text-slate-500 tabular-nums">
+                      {t('common.entriesCount', { count: formatNum(h.entryCount) })}
+                    </p>
+                  </div>
+                  <Money value={h.totalAmount} locale={locale} kind="expense" kindLabel={tUi('moneyKind.expense')} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════ 9. BALANCE POSITION (BALANCE SHEET) ═══════════════════════
+function PositionSummarySection({
+  report,
+  locale,
+  t,
+  tUi,
+}: {
+  report: PositionSummaryReportDto;
+  locale: 'bn' | 'en';
+  t: ReturnType<typeof useTranslations<'reports'>>;
+  tUi: ReturnType<typeof useTranslations<'ui'>>;
+}) {
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <SummaryCard
+          testId="position-net-worth"
+          label={t('position.netWorth')}
+          value={report.netWorth}
+          locale={locale}
+          kind={report.netWorth < 0 ? 'expense' : 'neutral'}
+          kindLabel={tUi('moneyKind.neutral')}
+        />
+        <SummaryCard
+          testId="position-liquid-total"
+          label={t('position.liquidTotal')}
+          value={report.liquidTotal}
+          locale={locale}
+          kind={report.liquidTotal < 0 ? 'expense' : 'neutral'}
+          kindLabel={tUi('moneyKind.neutral')}
+        />
+        <SummaryCard
+          testId="position-receivable"
+          label={t('position.receivable')}
+          value={report.receivable}
+          locale={locale}
+          kind="neutral"
+          kindLabel={tUi('moneyKind.neutral')}
+        />
+        <SummaryCard
+          testId="position-payable"
+          label={t('position.payable')}
+          value={report.payable}
+          locale={locale}
+          kind={report.payable > 0 ? 'expense' : 'neutral'}
+          kindLabel={tUi('moneyKind.neutral')}
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+        <span>{t('position.asOfNote')}</span>
+        {report.isBalanced && (
+          <span
+            data-testid="position-reconciled-badge"
+            className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-medium text-emerald-900"
+          >
+            <Check aria-hidden="true" className="size-3.5" />
+            <span>{t('position.reconciledBadge')}</span>
+          </span>
+        )}
+      </div>
+
+      {/* Assets & Liabilities vs Equity Reconciliation */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <section
+          data-testid="position-assets-card"
+          className="flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white p-4"
+        >
+          <h2 className="text-base font-semibold text-slate-900">{t('position.assetsTitle')}</h2>
+          <dl className="flex flex-col gap-2 text-sm">
+            <PositionLine label={t('position.cash')} value={report.cash} locale={locale} />
+            <PositionLine label={t('position.bank')} value={report.bank} locale={locale} />
+            <PositionLine label={t('position.mobile')} value={report.mobile} locale={locale} />
+            <PositionLine label={t('position.liquidTotal')} value={report.liquidTotal} locale={locale} emphasize />
+            <PositionLine label={t('position.inventory')} value={report.inventory} locale={locale} />
+            <PositionLine label={t('position.receivable')} value={report.receivable} locale={locale} />
+            <PositionLine label={t('position.totalAssets')} value={report.totalAssets} locale={locale} emphasize />
+            <PositionLine label={t('position.payable')} value={report.payable} locale={locale} negativeTone />
+            <div className="flex items-center justify-between gap-2 border-t-2 border-slate-200 pt-2 font-semibold text-slate-900">
+              <dt>{t('position.netWorth')}</dt>
+              <dd className="tabular-nums">{formatTaka(report.netWorth, locale)}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section
+          data-testid="position-equity-card"
+          className="flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white p-4"
+        >
+          <h2 className="text-base font-semibold text-slate-900">{t('position.equityTitle')}</h2>
+          <dl className="flex flex-col gap-2 text-sm">
+            <PositionLine label={t('position.equityOpening')} value={report.equityOpening} locale={locale} />
+            <PositionLine label={t('position.cumulativeIncome')} value={report.cumulativeIncome} locale={locale} />
+            <PositionLine label={t('position.cumulativeExpense')} value={report.cumulativeExpense} locale={locale} negativeTone />
+            <PositionLine label={t('position.cumulativeSurplus')} value={report.cumulativeSurplus} locale={locale} emphasize />
+            {report.equityInterfund !== 0 && (
+              <PositionLine label={t('position.equityInterfund')} value={report.equityInterfund} locale={locale} />
+            )}
+            <div className="flex items-center justify-between gap-2 border-t-2 border-slate-200 pt-2 font-semibold text-slate-900">
+              <dt>{t('position.totalEquity')}</dt>
+              <dd className="tabular-nums">{formatTaka(report.totalEquity, locale)}</dd>
+            </div>
+          </dl>
+        </section>
+      </div>
+
+      {/* Position by Fund */}
+      {report.byFund.length > 0 && (
+        <section className="flex flex-col gap-2.5">
+          <h2 className="text-base font-semibold text-slate-900">{t('position.byFundTitle')}</h2>
+
+          <ul data-testid="report-position-fund-mobile" className="flex flex-col gap-2.5 lg:hidden">
+            {report.byFund.map((f) => (
+              <li
+                key={f.fundId}
+                data-testid={`position-fund-row-${f.code}`}
+                className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate font-semibold text-slate-900">
+                    {displayName({ name: f.name, nameBn: f.nameBn }, locale)}
+                  </span>
+                  <Money
+                    value={f.netWorth}
+                    locale={locale}
+                    kind={f.netWorth < 0 ? 'expense' : 'neutral'}
+                    kindLabel={tUi('moneyKind.neutral')}
+                  />
+                </div>
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 border-t border-slate-100 pt-2 text-xs">
+                  <div className="flex justify-between gap-1">
+                    <dt className="text-slate-500">{t('position.columns.cash')}</dt>
+                    <dd className="font-medium tabular-nums">{formatTaka(f.cash, locale)}</dd>
+                  </div>
+                  <div className="flex justify-between gap-1">
+                    <dt className="text-slate-500">{t('position.columns.bank')}</dt>
+                    <dd className="font-medium tabular-nums">{formatTaka(f.bank, locale)}</dd>
+                  </div>
+                  <div className="flex justify-between gap-1">
+                    <dt className="text-slate-500">{t('position.columns.mobile')}</dt>
+                    <dd className="font-medium tabular-nums">{formatTaka(f.mobile, locale)}</dd>
+                  </div>
+                  <div className="flex justify-between gap-1">
+                    <dt className="text-slate-500">{t('position.columns.inventory')}</dt>
+                    <dd className="font-medium tabular-nums">{formatTaka(f.inventory, locale)}</dd>
+                  </div>
+                  <div className="flex justify-between gap-1">
+                    <dt className="text-slate-500">{t('position.columns.receivable')}</dt>
+                    <dd className="font-medium tabular-nums">{formatTaka(f.receivable, locale)}</dd>
+                  </div>
+                  <div className="flex justify-between gap-1">
+                    <dt className="text-slate-500">{t('position.columns.payable')}</dt>
+                    <dd className="font-medium text-expense tabular-nums">{formatTaka(f.payable, locale)}</dd>
+                  </div>
+                </dl>
+              </li>
+            ))}
+          </ul>
+
+          <div
+            data-testid="report-position-fund-table"
+            className="hidden overflow-x-auto rounded-2xl border border-slate-200 bg-white lg:block"
+          >
+            <table className="w-full border-collapse text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold text-slate-600">
+                <tr>
+                  <th className="px-3 py-3">{t('position.columns.fund')}</th>
+                  <th className="px-3 py-3 text-right">{t('position.columns.cash')}</th>
+                  <th className="px-3 py-3 text-right">{t('position.columns.bank')}</th>
+                  <th className="px-3 py-3 text-right">{t('position.columns.mobile')}</th>
+                  <th className="px-3 py-3 text-right">{t('position.columns.inventory')}</th>
+                  <th className="px-3 py-3 text-right">{t('position.columns.receivable')}</th>
+                  <th className="px-3 py-3 text-right">{t('position.columns.payable')}</th>
+                  <th className="px-3 py-3 text-right">{t('position.columns.netWorth')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {report.byFund.map((f) => (
+                  <tr key={f.fundId} data-testid={`position-fund-table-row-${f.code}`} className="hover:bg-slate-50/60">
+                    <td className="px-3 py-3 font-medium text-slate-900">
+                      {displayName({ name: f.name, nameBn: f.nameBn }, locale)}
+                    </td>
+                    <td className="px-3 py-3 text-right tabular-nums">{formatTaka(f.cash, locale)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{formatTaka(f.bank, locale)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{formatTaka(f.mobile, locale)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{formatTaka(f.inventory, locale)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{formatTaka(f.receivable, locale)}</td>
+                    <td className="px-3 py-3 text-right text-expense tabular-nums">{formatTaka(f.payable, locale)}</td>
+                    <td className="px-3 py-3 text-right font-semibold tabular-nums">{formatTaka(f.netWorth, locale)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-semibold text-slate-900">
+                <tr>
+                  <td className="px-3 py-3">{t('common.total')}</td>
+                  <td className="px-3 py-3 text-right tabular-nums">{formatTaka(report.cash, locale)}</td>
+                  <td className="px-3 py-3 text-right tabular-nums">{formatTaka(report.bank, locale)}</td>
+                  <td className="px-3 py-3 text-right tabular-nums">{formatTaka(report.mobile, locale)}</td>
+                  <td className="px-3 py-3 text-right tabular-nums">{formatTaka(report.inventory, locale)}</td>
+                  <td className="px-3 py-3 text-right tabular-nums">{formatTaka(report.receivable, locale)}</td>
+                  <td className="px-3 py-3 text-right text-expense tabular-nums">{formatTaka(report.payable, locale)}</td>
+                  <td className="px-3 py-3 text-right tabular-nums">{formatTaka(report.netWorth, locale)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* Liquid accounts & Party loans */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {report.liquidAccounts.length > 0 && (
+          <section data-testid="position-liquid-accounts" className="flex flex-col gap-2.5">
+            <h2 className="text-base font-semibold text-slate-900">{t('position.liquidAccountsTitle')}</h2>
+            <ul className="flex flex-col gap-2">
+              {report.liquidAccounts.map((acc) => (
+                <li
+                  key={acc.accountId}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-slate-900">{acc.label}</p>
+                    <p className="text-xs text-slate-500">
+                      {displayName({ name: acc.fundName, nameBn: acc.fundNameBn }, locale)}
+                    </p>
+                  </div>
+                  <span className="shrink-0 font-semibold tabular-nums text-slate-900">
+                    {formatTaka(acc.balance, locale)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <section data-testid="position-party-loans" className="flex flex-col gap-2.5">
+          <h2 className="text-base font-semibold text-slate-900">{t('position.partyLoansTitle')}</h2>
+          {report.partyLoans.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+              {t('position.noPartyLoans')}
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {report.partyLoans.map((p) => (
+                <li
+                  key={p.partyId}
+                  className="flex flex-col gap-1 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-medium text-slate-900">
+                      {displayName({ name: p.name, nameBn: p.nameBn }, locale)}
+                    </span>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                      {t(`position.partyTypes.${p.partyType}`)}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    {p.receivable !== 0 && (
+                      <span className="text-slate-700 tabular-nums">
+                        {t('position.columns.receivable')}: <strong>{formatTaka(p.receivable, locale)}</strong>
+                      </span>
+                    )}
+                    {p.payable !== 0 && (
+                      <span className="text-expense tabular-nums">
+                        {t('position.columns.payable')}: <strong>{formatTaka(p.payable, locale)}</strong>
+                      </span>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function PositionLine({
+  label,
+  value,
+  locale,
+  emphasize = false,
+  negativeTone = false,
+}: {
+  label: string;
+  value: number;
+  locale: 'bn' | 'en';
+  emphasize?: boolean;
+  negativeTone?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        'flex items-center justify-between gap-2',
+        emphasize && 'border-t border-slate-100 pt-1.5 font-semibold text-slate-900',
+      )}
+    >
+      <dt className={emphasize ? 'text-slate-900' : 'text-slate-600'}>{label}</dt>
+      <dd className={cn('tabular-nums', negativeTone && value > 0 ? 'text-expense' : 'text-slate-900')}>
+        {formatTaka(value, locale)}
+      </dd>
     </div>
   );
 }
