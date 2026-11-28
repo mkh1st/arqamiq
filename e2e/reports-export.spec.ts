@@ -215,7 +215,7 @@ test('Excel (.xlsx) and lazy Bangla PDF exports work at 360px with zero CSP/cons
     .toBeGreaterThanOrEqual(2);
 
   // 4. Zero CSP violations & zero console/page errors
-  expect(getCsp()).toEqual([]);
+  expect(await getCsp()).toEqual([]);
   expect(consoleErrors).toEqual([]);
   expect(pageErrors).toEqual([]);
 });

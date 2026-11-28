@@ -146,6 +146,40 @@ export interface ReportExportDictionary {
     statuses: Record<string, string>;
     approvalModes: Record<string, string>;
   };
+  pnl: {
+    totalIncome: string;
+    totalExpense: string;
+    netSurplusOrDeficit: string;
+    fundSection: string;
+    incomeHeadsSection: string;
+    expenseHeadsSection: string;
+    fund: string;
+    code: string;
+    head: string;
+    income: string;
+    expense: string;
+    net: string;
+    entries: string;
+    excludedNote: string;
+  };
+  position: {
+    cash: string;
+    bank: string;
+    mobile: string;
+    liquidTotal: string;
+    inventory: string;
+    receivable: string;
+    payable: string;
+    netWorth: string;
+    equityOpening: string;
+    cumulativeSurplus: string;
+    equityInterfund: string;
+    trialBalance: string;
+    balancedYes: string;
+    balancedNo: string;
+    fundSection: string;
+    fund: string;
+  };
   generic: {
     key: string;
     value: string;
@@ -360,6 +394,40 @@ const BN_DICT: ReportExportDictionary = {
       solo_admin: 'একক অ্যাডমিন',
     },
   },
+  pnl: {
+    totalIncome: 'মোট আয় (৳)',
+    totalExpense: 'মোট ব্যয় (৳)',
+    netSurplusOrDeficit: 'নিট উদ্বৃত্ত / ঘাটতি (৳)',
+    fundSection: 'তহবিলভিত্তিক লাভ-ক্ষতি',
+    incomeHeadsSection: 'আয়ের খাতসমূহ',
+    expenseHeadsSection: 'ব্যয়ের খাতসমূহ',
+    fund: 'তহবিল',
+    code: 'কোড',
+    head: 'খাত',
+    income: 'আয় (৳)',
+    expense: 'ব্যয় (৳)',
+    net: 'উদ্বৃত্ত / ঘাটতি (৳)',
+    entries: 'এন্ট্রি',
+    excludedNote: 'ঋণ লেনদেন, নগদ/ব্যাংক রূপান্তর, তহবিল স্থানান্তর এবং প্রারম্ভিক জের লাভ-ক্ষতির হিসাবে যুক্ত হয় না।',
+  },
+  position: {
+    cash: 'হাতে নগদ (৳)',
+    bank: 'ব্যাংক জমা (৳)',
+    mobile: 'মোবাইল ওয়ালেট (৳)',
+    liquidTotal: 'মোট নগদ ও ব্যাংক (৳)',
+    inventory: 'পণ্য মজুদ (৳)',
+    receivable: 'প্রাপ্য / প্রদত্ত ঋণ (৳)',
+    payable: 'দেয় / গৃহীত ঋণ (৳)',
+    netWorth: 'নিট সম্পদ (৳)',
+    equityOpening: 'প্রারম্ভিক মূলধন (৳)',
+    cumulativeSurplus: 'ক্রমপুঞ্জিত উদ্বৃত্ত (৳)',
+    equityInterfund: 'তহবিল স্থানান্তর জের (৳)',
+    trialBalance: 'ট্রায়াল ব্যালেন্স যাচাই',
+    balancedYes: 'মিলেছে (০)',
+    balancedNo: 'গরমিল',
+    fundSection: 'তহবিলভিত্তিক আর্থিক অবস্থান',
+    fund: 'তহবিল',
+  },
   generic: {
     key: 'বিবরণ',
     value: 'মান',
@@ -573,6 +641,40 @@ const EN_DICT: ReportExportDictionary = {
       maker_checker: 'Maker-Checker',
       solo_admin: 'Solo Admin',
     },
+  },
+  pnl: {
+    totalIncome: 'Total Income (৳)',
+    totalExpense: 'Total Expense (৳)',
+    netSurplusOrDeficit: 'Net Surplus / Deficit (৳)',
+    fundSection: 'Profit & Loss by Fund',
+    incomeHeadsSection: 'Income Heads',
+    expenseHeadsSection: 'Expense Heads',
+    fund: 'Fund',
+    code: 'Code',
+    head: 'Head',
+    income: 'Income (৳)',
+    expense: 'Expense (৳)',
+    net: 'Net Surplus (৳)',
+    entries: 'Entries',
+    excludedNote: 'Loans, cash/bank moves, inter-fund transfers, and opening balances are excluded from Profit & Loss.',
+  },
+  position: {
+    cash: 'Cash in Hand (৳)',
+    bank: 'Bank Balance (৳)',
+    mobile: 'Mobile Wallets (৳)',
+    liquidTotal: 'Total Liquid (৳)',
+    inventory: 'Inventory / Goods (৳)',
+    receivable: 'Receivable / Loans Given (৳)',
+    payable: 'Payable / Loans Taken (৳)',
+    netWorth: 'Net Worth (৳)',
+    equityOpening: 'Opening Equity (৳)',
+    cumulativeSurplus: 'Cumulative Surplus (৳)',
+    equityInterfund: 'Interfund Equity (৳)',
+    trialBalance: 'Trial Balance',
+    balancedYes: 'Balanced (0)',
+    balancedNo: 'Mismatch',
+    fundSection: 'Position by Fund',
+    fund: 'Fund',
   },
   generic: {
     key: 'Item',

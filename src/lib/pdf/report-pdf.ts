@@ -8,6 +8,7 @@ import {
   resolveFundFilterLabel,
   resolveReportTitle,
 } from '@/lib/reports/export-labels';
+import type { ProfitAndLossReportDto, PositionSummaryReportDto } from '@/server/reports/pnl';
 import type {
   CashBookReportDto,
   CollectorReportDto,
@@ -21,7 +22,7 @@ import type {
 } from '@/server/reports/reports';
 import { triggerBlobDownload } from './receipt-pdf';
 
-const LANDSCAPE_REPORTS = new Set(['fund', 'cashbook', 'pledge', 'goods', 'transfer']);
+const LANDSCAPE_REPORTS = new Set(['fund', 'cashbook', 'pledge', 'goods', 'transfer', 'position']);
 
 function fmtNum(n: number, locale: Locale): string {
   return locale === 'en' ? new Intl.NumberFormat('en-IN').format(n) : new Intl.NumberFormat('bn-BD').format(n);
@@ -598,6 +599,151 @@ function buildTransferContent(
   return content;
 }
 
+function buildPnlContent(
+  report: ProfitAndLossReportDto,
+  locale: Locale,
+  dict: ReturnType<typeof getReportExportDict>,
+): Content[] {
+  const money = (v: number) => formatTaka(v, locale);
+  const content: Content[] = [
+    buildSummaryStrip([
+      { label: dict.pnl.totalIncome, value: money(report.totalIncome) },
+      { label: dict.pnl.totalExpense, value: money(report.totalExpense) },
+      { label: dict.pnl.netSurplusOrDeficit, value: money(report.netSurplusOrDeficit) },
+    ]),
+    { text: dict.pnl.excludedNote, fontSize: 8, italics: true, color: '#475569', margin: [0, 0, 0, 8] },
+  ];
+
+  const byFund = report.byFund ?? [];
+  const incomeHeads = report.incomeHeads ?? [];
+  const expenseHeads = report.expenseHeads ?? [];
+
+  if (byFund.length > 0) {
+    content.push(
+      { text: dict.pnl.fundSection, fontSize: 10, bold: true, margin: [0, 4, 0, 4] },
+      {
+        table: {
+          headerRows: 1,
+          widths: ['auto', '*', 'auto', 'auto', 'auto'],
+          body: [
+            [
+              headerCell(dict.pnl.code),
+              headerCell(dict.pnl.fund),
+              headerCell(dict.pnl.income, 'right'),
+              headerCell(dict.pnl.expense, 'right'),
+              headerCell(dict.pnl.net, 'right'),
+            ],
+            ...byFund.map((f): TableCell[] => [
+              { text: f.code, fontSize: 8 },
+              { text: displayName({ name: f.name, nameBn: f.nameBn }, locale), fontSize: 8 },
+              { text: money(f.income), fontSize: 8, alignment: 'right' },
+              { text: money(f.expense), fontSize: 8, alignment: 'right' },
+              { text: money(f.netSurplusOrDeficit), fontSize: 8, bold: true, alignment: 'right' },
+            ]),
+          ],
+        },
+        layout: 'lightHorizontalLines',
+        margin: [0, 0, 0, 10],
+      },
+    );
+  }
+
+  for (const [title, heads] of [
+    [dict.pnl.incomeHeadsSection, incomeHeads],
+    [dict.pnl.expenseHeadsSection, expenseHeads],
+  ] as const) {
+    if (heads.length === 0) continue;
+    content.push(
+      { text: title, fontSize: 10, bold: true, margin: [0, 4, 0, 4] },
+      {
+        table: {
+          headerRows: 1,
+          widths: ['auto', '*', 'auto', 'auto'],
+          body: [
+            [
+              headerCell(dict.pnl.code),
+              headerCell(dict.pnl.head),
+              headerCell(dict.pnl.entries, 'right'),
+              headerCell(dict.pnl.net, 'right'),
+            ],
+            ...heads.map((h): TableCell[] => [
+              { text: h.code, fontSize: 8 },
+              { text: displayName({ name: h.name, nameBn: h.nameBn }, locale), fontSize: 8 },
+              { text: fmtNum(h.entryCount, locale), fontSize: 8, alignment: 'right' },
+              { text: money(h.totalAmount), fontSize: 8, alignment: 'right' },
+            ]),
+          ],
+        },
+        layout: 'lightHorizontalLines',
+        margin: [0, 0, 0, 10],
+      },
+    );
+  }
+  return content;
+}
+
+function buildPositionContent(
+  report: PositionSummaryReportDto,
+  locale: Locale,
+  dict: ReturnType<typeof getReportExportDict>,
+): Content[] {
+  const money = (v: number) => formatTaka(v, locale);
+  const content: Content[] = [
+    buildSummaryStrip([
+      { label: dict.position.liquidTotal, value: money(report.liquidTotal) },
+      { label: dict.position.inventory, value: money(report.inventory) },
+      { label: dict.position.receivable, value: money(report.receivable) },
+      { label: dict.position.payable, value: money(report.payable) },
+      { label: dict.position.netWorth, value: money(report.netWorth) },
+    ]),
+    {
+      text: `${dict.position.cash}: ${money(report.cash)}   |   ${dict.position.bank}: ${money(report.bank)}   |   ${dict.position.mobile}: ${money(report.mobile)}   |   ${dict.position.trialBalance}: ${report.isBalanced ? dict.position.balancedYes : dict.position.balancedNo}`,
+      fontSize: 8,
+      color: '#475569',
+      margin: [0, 0, 0, 8],
+    },
+  ];
+
+  const posFunds = report.byFund ?? [];
+  if (posFunds.length > 0) {
+    content.push(
+      { text: dict.position.fundSection, fontSize: 10, bold: true, margin: [0, 2, 0, 4] },
+      {
+        table: {
+          headerRows: 1,
+          widths: ['auto', '*', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto'],
+          body: [
+            [
+              headerCell(dict.pnl.code),
+              headerCell(dict.position.fund),
+              headerCell(dict.position.cash, 'right'),
+              headerCell(dict.position.bank, 'right'),
+              headerCell(dict.position.mobile, 'right'),
+              headerCell(dict.position.inventory, 'right'),
+              headerCell(dict.position.receivable, 'right'),
+              headerCell(dict.position.payable, 'right'),
+              headerCell(dict.position.netWorth, 'right'),
+            ],
+            ...posFunds.map((f): TableCell[] => [
+              { text: f.code, fontSize: 8 },
+              { text: displayName({ name: f.name, nameBn: f.nameBn }, locale), fontSize: 8 },
+              { text: money(f.cash), fontSize: 8, alignment: 'right' },
+              { text: money(f.bank), fontSize: 8, alignment: 'right' },
+              { text: money(f.mobile), fontSize: 8, alignment: 'right' },
+              { text: money(f.inventory), fontSize: 8, alignment: 'right' },
+              { text: money(f.receivable), fontSize: 8, alignment: 'right' },
+              { text: money(f.payable), fontSize: 8, alignment: 'right' },
+              { text: money(f.netWorth), fontSize: 8, bold: true, alignment: 'right' },
+            ]),
+          ],
+        },
+        layout: 'lightHorizontalLines',
+      },
+    );
+  }
+  return content;
+}
+
 function buildGenericFallbackContent(
   rawData: unknown,
   dict: ReturnType<typeof getReportExportDict>,
@@ -664,6 +810,12 @@ export function buildReportPdfDocDefinition(
       break;
     case 'transfer':
       bodyContent = buildTransferContent(data.payload.data, locale, dict);
+      break;
+    case 'pnl':
+      bodyContent = buildPnlContent(data.payload.data, locale, dict);
+      break;
+    case 'position':
+      bodyContent = buildPositionContent(data.payload.data, locale, dict);
       break;
     default:
       bodyContent = buildGenericFallbackContent((data.payload as { data?: unknown }).data, dict);

@@ -427,18 +427,81 @@ describe('buildReportWorkbookBuffer & buildReportPdfDocDefinition', () => {
     expect(trRes.rows.flat().join(' ')).toContain('তামলীক সম্পন্ন');
   });
 
-  it('gracefully exports unknown future report kinds (e.g. pnl/position) without crashing', async () => {
+  it('exports structured pnl and position reports plus unknown future fallback without crashing', async () => {
+    const pnlWs = baseWorkspace({
+      kind: 'pnl',
+      data: {
+        dateFrom: '2026-11-01',
+        dateTo: '2026-11-30',
+        fundId: null,
+        totalIncome: 500000,
+        totalExpense: 250000,
+        netSurplusOrDeficit: 250000,
+        byFund: [
+          {
+            fundId: 'f1',
+            code: 'GF',
+            name: 'General',
+            nameBn: 'সাধারণ',
+            isRestricted: false,
+            isActive: true,
+            income: 500000,
+            expense: 250000,
+            netSurplusOrDeficit: 250000,
+          },
+        ],
+        incomeHeads: [],
+        expenseHeads: [],
+        hiddenPairsCount: 0,
+      },
+    });
+
+    const pnlBuf = await buildReportWorkbookBuffer(pnlWs, { locale: 'bn', institutionName: 'জামিয়া' });
+    const pnlParsed = await loadSheetRows(pnlBuf);
+    expect(pnlParsed.sheetName).toContain('লাভ-ক্ষতি');
+    expect(pnlParsed.rows.flat().join(' ')).toContain('সাধারণ');
+
+    const pnlPdfDef = buildReportPdfDocDefinition(pnlWs, { locale: 'bn', institutionName: 'জামিয়া' });
+    expect(pnlPdfDef.defaultStyle?.font).toBe('NotoSansBengali');
+
+    const posWs = baseWorkspace({
+      kind: 'position',
+      data: {
+        fundId: null,
+        cash: 250000,
+        bank: 100000,
+        mobile: 50000,
+        liquidTotal: 400000,
+        inventory: 0,
+        receivable: 20000,
+        payable: 10000,
+        totalAssets: 420000,
+        totalLiabilities: 10000,
+        netWorth: 410000,
+        equityOpening: 160000,
+        cumulativeIncome: 500000,
+        cumulativeExpense: 250000,
+        cumulativeSurplus: 250000,
+        equityInterfund: 0,
+        totalEquity: 410000,
+        trialBalanceSum: 0,
+        isBalanced: true,
+        byFund: [],
+        liquidAccounts: [],
+        partyLoans: [],
+      },
+    });
+    const posBuf = await buildReportWorkbookBuffer(posWs, { locale: 'bn', institutionName: 'জামিয়া' });
+    const posParsed = await loadSheetRows(posBuf);
+    expect(posParsed.sheetName).toContain('আর্থিক অবস্থা');
+
     const futureWs = baseWorkspace({
-      kind: 'pnl' as unknown as ReportsWorkspaceDto['payload']['kind'],
-      data: { netSurplus: 250000, totalIncome: 500000, totalExpense: 250000 },
+      kind: 'future_custom' as unknown as ReportsWorkspaceDto['payload']['kind'],
+      data: { customMetric: 12345 },
     } as unknown as ReportsWorkspaceDto['payload']);
-
-    const buf = await buildReportWorkbookBuffer(futureWs, { locale: 'bn', institutionName: 'জামিয়া' });
-    const { sheetName, rows } = await loadSheetRows(buf);
-    expect(sheetName).toContain('লাভ-ক্ষতি');
-    expect(rows.flat().join(' ')).toContain('netSurplus');
-
-    const pdfDef = buildReportPdfDocDefinition(futureWs, { locale: 'bn', institutionName: 'জামিয়া' });
-    expect(pdfDef.defaultStyle?.font).toBe('NotoSansBengali');
+    const futureParsed = await loadSheetRows(
+      await buildReportWorkbookBuffer(futureWs, { locale: 'bn', institutionName: 'জামিয়া' }),
+    );
+    expect(futureParsed.rows.flat().join(' ')).toContain('customMetric');
   });
 });

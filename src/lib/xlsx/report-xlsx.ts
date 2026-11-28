@@ -9,6 +9,7 @@ import {
   resolveReportTitle,
   type ReportExportDictionary,
 } from '@/lib/reports/export-labels';
+import type { ProfitAndLossReportDto, PositionSummaryReportDto } from '@/server/reports/pnl';
 import type {
   CashBookReportDto,
   CollectorReportDto,
@@ -577,6 +578,125 @@ function populateTransferSheet(
   }
 }
 
+function populatePnlSheet(
+  sheet: ExcelJS.Worksheet,
+  report: ProfitAndLossReportDto,
+  locale: Locale,
+  dict: ReportExportDictionary,
+): void {
+  const noteRow = sheet.addRow([dict.pnl.excludedNote]);
+  noteRow.font = { italic: true, size: 9, color: { argb: 'FF475569' } };
+  const s1 = sheet.addRow([dict.pnl.totalIncome, poishaToTakaNumber(report.totalIncome)]);
+  const s2 = sheet.addRow([dict.pnl.totalExpense, poishaToTakaNumber(report.totalExpense)]);
+  const s3 = sheet.addRow([dict.pnl.netSurplusOrDeficit, poishaToTakaNumber(report.netSurplusOrDeficit)]);
+  applyMoneyFormat(s1, [2]);
+  applyMoneyFormat(s2, [2]);
+  applyMoneyFormat(s3, [2]);
+  sheet.addRow([]);
+
+  const fundSectionRow = sheet.addRow([dict.pnl.fundSection]);
+  fundSectionRow.font = { bold: true, size: 11 };
+  const fHead = sheet.addRow([dict.pnl.code, dict.pnl.fund, dict.pnl.income, dict.pnl.expense, dict.pnl.net]);
+  styleHeaderRow(fHead);
+  for (const f of report.byFund ?? []) {
+    const row = sheet.addRow([
+      f.code,
+      displayName({ name: f.name, nameBn: f.nameBn }, locale),
+      poishaToTakaNumber(f.income),
+      poishaToTakaNumber(f.expense),
+      poishaToTakaNumber(f.netSurplusOrDeficit),
+    ]);
+    applyMoneyFormat(row, [3, 4, 5]);
+  }
+  sheet.addRow([]);
+
+  const incTitle = sheet.addRow([dict.pnl.incomeHeadsSection]);
+  incTitle.font = { bold: true, size: 11 };
+  const incHead = sheet.addRow([dict.pnl.code, dict.pnl.head, dict.pnl.entries, dict.pnl.income]);
+  styleHeaderRow(incHead);
+  for (const h of report.incomeHeads ?? []) {
+    const row = sheet.addRow([
+      h.code,
+      displayName({ name: h.name, nameBn: h.nameBn }, locale),
+      h.entryCount,
+      poishaToTakaNumber(h.totalAmount),
+    ]);
+    applyMoneyFormat(row, [4]);
+  }
+  sheet.addRow([]);
+
+  const expTitle = sheet.addRow([dict.pnl.expenseHeadsSection]);
+  expTitle.font = { bold: true, size: 11 };
+  const expHead = sheet.addRow([dict.pnl.code, dict.pnl.head, dict.pnl.entries, dict.pnl.expense]);
+  styleHeaderRow(expHead);
+  for (const h of report.expenseHeads ?? []) {
+    const row = sheet.addRow([
+      h.code,
+      displayName({ name: h.name, nameBn: h.nameBn }, locale),
+      h.entryCount,
+      poishaToTakaNumber(h.totalAmount),
+    ]);
+    applyMoneyFormat(row, [4]);
+  }
+}
+
+function populatePositionSheet(
+  sheet: ExcelJS.Worksheet,
+  report: PositionSummaryReportDto,
+  locale: Locale,
+  dict: ReportExportDictionary,
+): void {
+  const summaryRows: [string, number][] = [
+    [dict.position.cash, report.cash],
+    [dict.position.bank, report.bank],
+    [dict.position.mobile, report.mobile],
+    [dict.position.liquidTotal, report.liquidTotal],
+    [dict.position.inventory, report.inventory],
+    [dict.position.receivable, report.receivable],
+    [dict.position.payable, report.payable],
+    [dict.position.netWorth, report.netWorth],
+    [dict.position.equityOpening, report.equityOpening],
+    [dict.position.cumulativeSurplus, report.cumulativeSurplus],
+  ];
+  for (const [label, val] of summaryRows) {
+    const row = sheet.addRow([label, poishaToTakaNumber(val)]);
+    applyMoneyFormat(row, [2]);
+  }
+  sheet.addRow([dict.position.trialBalance, report.isBalanced ? dict.position.balancedYes : dict.position.balancedNo]);
+  sheet.addRow([]);
+
+  const fundTitle = sheet.addRow([dict.position.fundSection]);
+  fundTitle.font = { bold: true, size: 11 };
+  const header = sheet.addRow([
+    dict.pnl.code,
+    dict.position.fund,
+    dict.position.cash,
+    dict.position.bank,
+    dict.position.mobile,
+    dict.position.liquidTotal,
+    dict.position.inventory,
+    dict.position.receivable,
+    dict.position.payable,
+    dict.position.netWorth,
+  ]);
+  styleHeaderRow(header);
+  for (const f of report.byFund ?? []) {
+    const row = sheet.addRow([
+      f.code,
+      displayName({ name: f.name, nameBn: f.nameBn }, locale),
+      poishaToTakaNumber(f.cash),
+      poishaToTakaNumber(f.bank),
+      poishaToTakaNumber(f.mobile),
+      poishaToTakaNumber(f.liquidTotal),
+      poishaToTakaNumber(f.inventory),
+      poishaToTakaNumber(f.receivable),
+      poishaToTakaNumber(f.payable),
+      poishaToTakaNumber(f.netWorth),
+    ]);
+    applyMoneyFormat(row, [3, 4, 5, 6, 7, 8, 9, 10]);
+  }
+}
+
 function populateGenericFallbackSheet(
   sheet: ExcelJS.Worksheet,
   rawData: unknown,
@@ -638,6 +758,12 @@ export async function buildReportWorkbookBuffer(
       break;
     case 'transfer':
       populateTransferSheet(sheet, data.payload.data, opts.locale, dict);
+      break;
+    case 'pnl':
+      populatePnlSheet(sheet, data.payload.data, opts.locale, dict);
+      break;
+    case 'position':
+      populatePositionSheet(sheet, data.payload.data, opts.locale, dict);
       break;
     default:
       populateGenericFallbackSheet(sheet, (data.payload as { data?: unknown }).data, dict);
