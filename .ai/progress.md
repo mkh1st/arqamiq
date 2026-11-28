@@ -115,3 +115,28 @@ Merged & verified 4 parallel branches: P0-S06 (loan accounts/parties/loans + 000
 - `src/server/payments/*`
 
 ---
+
+## 2026-11-28 18:36 UTC — Phase P11: Super Admin console: tenants, suspend, health
+
+**Status**: 🔄 in progress
+**Next action**: Implement src/server/admin/* cross-tenant tenant list, suspend/unsuspend, and integrity_alerts health view with audited cross-tenant reads
+
+### Notes
+Completed Phases P8, P9, and P10 (45/51 done; 6 remaining, next P11-S01): P8-S02 loans (borrow/lend/repay/collect, loan_payments 0008 migration, reversals, receipts, dashboard due widget), P8-S03 intra-fund cash/bank moves (/bank + slip upload), P9-S02 all 7 reports + collector SQL isolation + hideReversed toggle, P9-S03 ExcelJS server export + lazy pdfmake Bangla PDF export (dashboard 40.3 KB / entry 58.6 KB gz), P9-S04 integrity_alerts (0009 migration) + batched 4-check nightly cron (/api/cron/integrity + vercel.json), P9-S05 P&L and Balance Position reports, and P10-S02 static Bangla QR (/payments, receipts, donor portal) + single-use cashier manual reconciliation with separate GATEWAY_FEE. Full gate green: typecheck 0, lint 0, 48 Vitest files/686 tests, i18n:check ok, 125 ledger smoke, 300 Chrome Playwright tests (360/375/1280px).
+
+### Files changed
+- `src/server/ledger/loan.ts`
+- `src/server/ledger/cashMove.ts`
+- `src/server/reports/reports.ts`
+- `src/server/reports/pnl.ts`
+- `src/lib/xlsx/report-xlsx.ts`
+- `src/lib/pdf/report-pdf.ts`
+- `src/server/admin/integrity.ts`
+- `src/app/api/cron/integrity/route.ts`
+- `src/server/payments/banglaqr.ts`
+- `src/server/payments/reconcile.ts`
+- `drizzle/0008_sharp_slayback.sql`
+- `drizzle/0009_zippy_jackal.sql`
+- `.ai/ledger.json`
+
+---
