@@ -10,8 +10,10 @@ import {
   type Ctx,
   type GoodsUnitRow,
   type TenantDbDeps,
+  type TenantWriter,
 } from '@/db/repo';
 import { fiscalYear, todayDhaka } from '@/lib/date';
+import { calculateProRataBookValue, QuantityError } from '@/lib/goods';
 import { ulid } from '@/lib/ulid';
 import { audit } from '@/server/audit';
 import { assertWritable, can, requireCan, requireRole } from '@/server/auth/rbac';
@@ -21,19 +23,23 @@ import {
   DEFAULT_BACKDATE_DAYS,
   formatReceiptNo,
   isValidTenantR2Key,
+  liquidAccountType,
   type JournalEntryRow,
   type LedgerDeps,
   type PostEntryOpts,
   type ReceiptRow,
 } from './post';
 import {
+  distributeGoodsSchema,
   receiveGoodsSchema,
+  sellGoodsSchema,
   storeGoodsSchema,
+  writeOffGoodsSchema,
   type AttachmentInput,
   type ReceiveGoodsInput,
 } from './schemas';
 
-export { receiveGoodsSchema, storeGoodsSchema };
+export { distributeGoodsSchema, receiveGoodsSchema, sellGoodsSchema, storeGoodsSchema, writeOffGoodsSchema };
 
 const MS_PER_DAY = 86_400_000;
 
@@ -53,10 +59,31 @@ export interface StoreGoodsResultData {
   movement: InventoryMovementRow;
 }
 
+export interface DisposeGoodsResultData {
+  entry: JournalEntryRow | null;
+  item: InventoryItemRow;
+  movement: InventoryMovementRow;
+  bookValueOut: number;
+  replay: boolean;
+}
+
+export interface SellGoodsResultData extends DisposeGoodsResultData {
+  entry: JournalEntryRow;
+}
+
+export interface GoodsPaymentMethodDto {
+  id: string;
+  type: 'cash' | 'bank' | 'bkash' | 'nagad' | 'bangla_qr';
+  label: string;
+}
+
 export interface GoodsMovementDto {
   id: string;
   type: 'store' | 'sell' | 'distribute' | 'write_off';
   quantityMilli: number;
+  bookValueOut: number;
+  proceeds: number;
+  entryId: string | null;
   note: string | null;
   createdAtIso: string;
 }
@@ -95,6 +122,9 @@ export interface GoodsPageDataDto {
   writable: boolean;
   canReceive: boolean;
   canStore: boolean;
+  canDispose: boolean;
+  canWriteOff: boolean;
+  paymentMethods: GoodsPaymentMethodDto[];
   items: GoodsItemDto[];
   summary: {
     totalItems: number;
@@ -102,6 +132,23 @@ export interface GoodsPageDataDto {
     unvaluedCount: number;
     storedCount: number;
   };
+}
+
+/**
+ * Exact BigInt half-up pro-rata book value out (`LEDGER_RULES` §5.4).
+ * When `quantityMilli === remainingMilli`, returns `bookValue` so rounding never leaves dust.
+ */
+export function computeProRataBookValueOut(
+  bookValue: number,
+  quantityMilli: number,
+  remainingMilli: number,
+): number {
+  try {
+    return calculateProRataBookValue(bookValue, quantityMilli, remainingMilli);
+  } catch (err) {
+    if (err instanceof QuantityError) throw new LedgerError('INVALID_INPUT');
+    throw err;
+  }
 }
 
 function parseUtcDayMs(ymd: string): number {
@@ -546,6 +593,658 @@ export async function storeGoodsItem(
   }
 }
 
+type DisposalEntryType = 'goods_sale' | 'goods_distribution' | 'goods_writeoff';
+type DisposalMovementType = 'sell' | 'distribute' | 'write_off';
+type TerminalDisposalStatus = 'sold' | 'distributed' | 'written_off';
+type SystemGoodsHeadCode = 'GOODS_GAIN' | 'GOODS_LOSS' | 'GOODS_DIST';
+
+interface DisposalLineSpec {
+  account: { id: string; fundId: string; headId: string | null };
+  debit: number;
+  credit: number;
+}
+
+async function resolveSystemHead(
+  w: TenantWriter,
+  code: SystemGoodsHeadCode,
+): Promise<InferSelectModel<typeof tables.heads>> {
+  const [head] = await w.select(tables.heads, eq(tables.heads.code, code));
+  if (!head) throw new LedgerError('NOT_FOUND');
+  if (!head.isActive) throw new LedgerError('HEAD_INACTIVE');
+  return head;
+}
+
+async function validateDisposalDateAndLock(
+  w: TenantWriter,
+  today: string,
+  entryDate: string,
+  settings: Readonly<Record<string, unknown>>,
+): Promise<void> {
+  const diffDays = (parseUtcDayMs(today) - parseUtcDayMs(entryDate)) / MS_PER_DAY;
+  if (diffDays < 0) throw new LedgerError('FUTURE_DATE');
+  const backdateDays = readIntSetting(settings, 'backdateDays', DEFAULT_BACKDATE_DAYS);
+  if (diffDays > backdateDays) throw new LedgerError('BACKDATE_EXCEEDED');
+
+  const [locked] = await w.select(tables.periodLocks, eq(tables.periodLocks.period, entryDate.slice(0, 7)));
+  if (locked) throw new LedgerError('PERIOD_LOCKED');
+}
+
+async function checkDisposalIdempotency(
+  w: TenantWriter,
+  ctx: Ctx,
+  idempotencyKey: string,
+  expectedType: DisposalEntryType,
+  matches: (entry: JournalEntryRow, movement: InventoryMovementRow) => boolean,
+): Promise<DisposeGoodsResultData | null> {
+  const [existing] = await w.select(tables.journalEntries, eq(tables.journalEntries.idempotencyKey, idempotencyKey));
+  if (!existing) return null;
+
+  if (
+    existing.createdBy !== ctx.user.id ||
+    existing.actorUserId !== ctx.actor.id ||
+    existing.status !== 'posted' ||
+    existing.type !== expectedType
+  ) {
+    throw new LedgerError('IDEMPOTENCY_CONFLICT');
+  }
+  const [existingMv] = await w.select(tables.inventoryMovements, eq(tables.inventoryMovements.entryId, existing.id));
+  if (!existingMv || !matches(existing, existingMv)) {
+    throw new LedgerError('IDEMPOTENCY_CONFLICT');
+  }
+  const existingItem = await w.require(tables.inventoryItems, existingMv.itemId);
+  return {
+    entry: existing,
+    item: existingItem,
+    movement: existingMv,
+    bookValueOut: existingMv.bookValueOut,
+    replay: true,
+  };
+}
+
+async function postDisposalJournalEntry(
+  w: TenantWriter,
+  ctx: Ctx,
+  now: Date,
+  params: {
+    type: DisposalEntryType;
+    entryDate: string;
+    fundId: string;
+    headId: string | null;
+    paymentMethodId: string | null;
+    amount: number;
+    memo: string | null;
+    idempotencyKey: string;
+    lines: readonly DisposalLineSpec[];
+  },
+): Promise<JournalEntryRow> {
+  const entryId = ulid();
+  const fy = fiscalYear(params.entryDate);
+  await w.insert(tables.journalEntries, {
+    id: entryId,
+    type: params.type,
+    status: 'draft',
+    entryDate: params.entryDate,
+    fiscalYear: fy,
+    fundId: params.fundId,
+    headId: params.headId,
+    subtypeId: null,
+    donorId: null,
+    paymentMethodId: params.paymentMethodId,
+    amount: params.amount,
+    isInKind: true,
+    memo: params.memo,
+    payerName: null,
+    reversesEntryId: null,
+    reversalReason: null,
+    idempotencyKey: params.idempotencyKey,
+    createdBy: ctx.user.id,
+    actorUserId: ctx.actor.id,
+    impersonationSessionId: null,
+    postedAt: null,
+    createdAt: now,
+  });
+
+  for (const [idx, line] of params.lines.entries()) {
+    await w.insert(tables.journalLines, {
+      id: ulid(),
+      entryId,
+      lineNo: idx + 1,
+      accountId: line.account.id,
+      fundId: line.account.fundId,
+      headId: line.account.headId,
+      debit: line.debit,
+      credit: line.credit,
+      memo: null,
+    });
+  }
+
+  const posted = await w.update(tables.journalEntries, entryId, { status: 'posted', postedAt: now });
+  if (!posted) throw new Error('posted disposal entry missing after update');
+  return posted;
+}
+
+async function finalizeDisposalMovement(
+  w: TenantWriter,
+  ctx: Ctx,
+  now: Date,
+  opts: PostEntryOpts,
+  params: {
+    item: InventoryItemRow;
+    quantityMilli: number;
+    bookValueOut: number;
+    proceeds: number;
+    movementType: DisposalMovementType;
+    terminalStatus: TerminalDisposalStatus;
+    entry: JournalEntryRow | null;
+    note: string | null;
+    auditAction: 'goods.sell' | 'goods.distribute' | 'goods.writeoff';
+    auditAfterExtra: Record<string, unknown>;
+  },
+): Promise<DisposeGoodsResultData> {
+  const { item, quantityMilli, bookValueOut, proceeds, entry } = params;
+  const nextRemaining = item.remainingMilli - quantityMilli;
+  const nextBookValue = item.bookValue - bookValueOut;
+  const nextStatus = nextRemaining === 0 ? params.terminalStatus : 'partially_disposed';
+
+  const updated = await w.update(tables.inventoryItems, item.id, {
+    remainingMilli: nextRemaining,
+    bookValue: nextBookValue,
+    status: nextStatus,
+    updatedAt: now,
+  });
+  if (!updated) throw new Error('inventory item missing after disposal update');
+
+  const movement = await w.insert(tables.inventoryMovements, {
+    id: ulid(),
+    itemId: item.id,
+    type: params.movementType,
+    quantityMilli,
+    bookValueOut,
+    proceeds,
+    entryId: entry?.id ?? null,
+    note: params.note,
+    createdBy: ctx.user.id,
+    createdAt: now,
+  });
+
+  await audit(w, ctx, {
+    action: params.auditAction,
+    entityType: 'inventory_item',
+    entityId: item.id,
+    before: {
+      remainingMilli: item.remainingMilli,
+      bookValue: item.bookValue,
+      status: item.status,
+    },
+    after: {
+      entryId: entry?.id ?? null,
+      movementId: movement.id,
+      quantityMilli,
+      bookValueOut,
+      remainingMilli: nextRemaining,
+      bookValue: nextBookValue,
+      status: nextStatus,
+      ...params.auditAfterExtra,
+    },
+    ipAddress: opts.ipAddress ?? null,
+    userAgent: opts.userAgent ?? null,
+  });
+
+  return { entry, item: updated, movement, bookValueOut, replay: false };
+}
+
+/**
+ * Sells full or partial inventory goods (`LEDGER_RULES` §5.4, I1, I6):
+ * - Valued (`estimatedValue !== null` and `B > 0`):
+ *   - `P === B`: Dr liquid(P) / Cr asset_inventory(B), amount = P
+ *   - `P > B`: Dr liquid(P) / Cr asset_inventory(B) / Cr income:GOODS_GAIN(P - B), amount = P
+ *   - `P < B`: Dr liquid(P) / Dr expense:GOODS_LOSS(B - P) / Cr asset_inventory(B), amount = B
+ * - Unvalued (`estimatedValue === null` or `B === 0`): Dr liquid(P) / Cr income:GOODS_GAIN(P), amount = P.
+ * Decrements `remainingMilli` and `bookValue` pro-rata (last disposal takes full remaining bookValue).
+ */
+export async function sellGoodsItem(
+  ctx: Ctx,
+  deps: LedgerDeps,
+  rawInput: unknown,
+  opts: PostEntryOpts = {},
+): Promise<ActionResult<SellGoodsResultData>> {
+  const parsed = sellGoodsSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    const fieldErrors = { ...z.flattenError(parsed.error).fieldErrors } as Record<string, string[]>;
+    return { ok: false, code: 'INVALID_INPUT', fieldErrors };
+  }
+  const input = parsed.data;
+  const now = opts.now ?? new Date();
+
+  try {
+    assertWritable(ctx);
+    requireCan(ctx, 'goods.dispose', {}, now);
+
+    const tdb = createTenantDb(ctx, deps, { ledgerWriter: true });
+
+    const result = await tdb.write(async (w): Promise<SellGoodsResultData> => {
+      const tenantMeta = await w.tenantMeta();
+      if (tenantMeta.status !== 'active') throw new LedgerError('TENANT_SUSPENDED');
+
+      const replay = await checkDisposalIdempotency(
+        w,
+        ctx,
+        input.idempotencyKey,
+        'goods_sale',
+        (ex, mv) =>
+          mv.itemId === input.itemId &&
+          mv.quantityMilli === input.quantityMilli &&
+          mv.proceeds === input.proceeds &&
+          ex.paymentMethodId === input.paymentMethodId &&
+          ex.memo === (input.note ?? null) &&
+          (input.entryDate === undefined || ex.entryDate === input.entryDate),
+      );
+      if (replay) return replay as SellGoodsResultData;
+
+      const today = todayDhaka(now);
+      const entryDate = input.entryDate ?? today;
+      await validateDisposalDateAndLock(w, today, entryDate, tenantMeta.settings);
+
+      const item = await w.require(tables.inventoryItems, input.itemId);
+      if (input.quantityMilli <= 0 || input.quantityMilli > item.remainingMilli) {
+        throw new LedgerError('NEGATIVE_INVENTORY');
+      }
+
+      const fund = await w.require(tables.funds, item.fundId);
+      if (!fund.isActive) throw new LedgerError('FUND_INACTIVE');
+
+      const paymentMethod = await w.require(tables.paymentMethods, input.paymentMethodId);
+      if (!paymentMethod.isActive) throw new LedgerError('PAYMENT_METHOD_INACTIVE');
+
+      const liqType = liquidAccountType(paymentMethod.type);
+      const liqPmId = liqType === 'asset_cash' ? null : paymentMethod.id;
+      const liquidAcc = await w.ensureLedgerAccount({
+        fundId: fund.id,
+        type: liqType,
+        headId: null,
+        paymentMethodId: liqPmId,
+        key: accountKey(fund.id, liqType, null, liqPmId),
+        name: liqType === 'asset_cash' ? `${fund.code} Cash` : `${fund.code} ${paymentMethod.label}`,
+      });
+
+      const B =
+        item.estimatedValue !== null
+          ? computeProRataBookValueOut(item.bookValue, input.quantityMilli, item.remainingMilli)
+          : 0;
+      const P = input.proceeds;
+
+      let headId: string | null = null;
+      let amount = P;
+      const lines: DisposalLineSpec[] = [];
+
+      if (item.estimatedValue !== null && B > 0) {
+        const inventoryAcc = await w.ensureLedgerAccount({
+          fundId: fund.id,
+          type: 'asset_inventory',
+          headId: null,
+          paymentMethodId: null,
+          key: accountKey(fund.id, 'asset_inventory', null, null),
+          name: `${fund.code} Inventory`,
+        });
+
+        if (P === B) {
+          amount = P;
+          lines.push({ account: liquidAcc, debit: P, credit: 0 });
+          lines.push({ account: inventoryAcc, debit: 0, credit: B });
+        } else if (P > B) {
+          const gainHead = await resolveSystemHead(w, 'GOODS_GAIN');
+          const gainAcc = await w.ensureLedgerAccount({
+            fundId: fund.id,
+            type: 'income',
+            headId: gainHead.id,
+            paymentMethodId: null,
+            key: accountKey(fund.id, 'income', gainHead.id, null),
+            name: `${fund.code} ${gainHead.name}`,
+          });
+          headId = gainHead.id;
+          amount = P;
+          lines.push({ account: liquidAcc, debit: P, credit: 0 });
+          lines.push({ account: inventoryAcc, debit: 0, credit: B });
+          lines.push({ account: gainAcc, debit: 0, credit: P - B });
+        } else {
+          const lossHead = await resolveSystemHead(w, 'GOODS_LOSS');
+          const lossAcc = await w.ensureLedgerAccount({
+            fundId: fund.id,
+            type: 'expense',
+            headId: lossHead.id,
+            paymentMethodId: null,
+            key: accountKey(fund.id, 'expense', lossHead.id, null),
+            name: `${fund.code} ${lossHead.name}`,
+          });
+          headId = lossHead.id;
+          amount = B;
+          lines.push({ account: liquidAcc, debit: P, credit: 0 });
+          lines.push({ account: lossAcc, debit: B - P, credit: 0 });
+          lines.push({ account: inventoryAcc, debit: 0, credit: B });
+        }
+      } else {
+        const gainHead = await resolveSystemHead(w, 'GOODS_GAIN');
+        const gainAcc = await w.ensureLedgerAccount({
+          fundId: fund.id,
+          type: 'income',
+          headId: gainHead.id,
+          paymentMethodId: null,
+          key: accountKey(fund.id, 'income', gainHead.id, null),
+          name: `${fund.code} ${gainHead.name}`,
+        });
+        headId = gainHead.id;
+        amount = P;
+        lines.push({ account: liquidAcc, debit: P, credit: 0 });
+        lines.push({ account: gainAcc, debit: 0, credit: P });
+      }
+
+      const posted = await postDisposalJournalEntry(w, ctx, now, {
+        type: 'goods_sale',
+        entryDate,
+        fundId: fund.id,
+        headId,
+        paymentMethodId: paymentMethod.id,
+        amount,
+        memo: input.note,
+        idempotencyKey: input.idempotencyKey,
+        lines,
+      });
+
+      const finalized = await finalizeDisposalMovement(w, ctx, now, opts, {
+        item,
+        quantityMilli: input.quantityMilli,
+        bookValueOut: B,
+        proceeds: P,
+        movementType: 'sell',
+        terminalStatus: 'sold',
+        entry: posted,
+        note: input.note,
+        auditAction: 'goods.sell',
+        auditAfterExtra: {
+          proceeds: P,
+          paymentMethodId: paymentMethod.id,
+          entryDate,
+          idempotencyKey: input.idempotencyKey,
+        },
+      });
+      return finalized as SellGoodsResultData;
+    });
+
+    return { ok: true, data: result };
+  } catch (err) {
+    const mapped = mapLedgerError(err);
+    if (mapped.code === 'SERVER_ERROR') {
+      console.error({
+        action: 'goods.sell',
+        tenantId: ctx.tenant.id,
+        userId: ctx.user.id,
+        actorUserId: ctx.actor.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    return mapped;
+  }
+}
+
+/**
+ * Distributes full or partial inventory goods to beneficiaries (`LEDGER_RULES` §5.4):
+ * - Valued (`estimatedValue !== null` and `B > 0`): posts `goods_distribution` (`Dr expense:GOODS_DIST(B)` / `Cr asset_inventory(B)`).
+ * - Unvalued (`estimatedValue === null` or `B === 0`): movement only (`entryId: null`, no journal entry).
+ */
+export async function distributeGoodsItem(
+  ctx: Ctx,
+  deps: LedgerDeps,
+  rawInput: unknown,
+  opts: PostEntryOpts = {},
+): Promise<ActionResult<DisposeGoodsResultData>> {
+  const parsed = distributeGoodsSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    const fieldErrors = { ...z.flattenError(parsed.error).fieldErrors } as Record<string, string[]>;
+    return { ok: false, code: 'INVALID_INPUT', fieldErrors };
+  }
+  const input = parsed.data;
+  const now = opts.now ?? new Date();
+
+  try {
+    assertWritable(ctx);
+    requireCan(ctx, 'goods.dispose', {}, now);
+
+    const tdb = createTenantDb(ctx, deps, { ledgerWriter: true });
+
+    const result = await tdb.write(async (w): Promise<DisposeGoodsResultData> => {
+      const tenantMeta = await w.tenantMeta();
+      if (tenantMeta.status !== 'active') throw new LedgerError('TENANT_SUSPENDED');
+
+      const replay = await checkDisposalIdempotency(
+        w,
+        ctx,
+        input.idempotencyKey,
+        'goods_distribution',
+        (ex, mv) =>
+          mv.itemId === input.itemId &&
+          mv.quantityMilli === input.quantityMilli &&
+          ex.memo === (input.note ?? null) &&
+          (input.entryDate === undefined || ex.entryDate === input.entryDate),
+      );
+      if (replay) return replay;
+
+      const today = todayDhaka(now);
+      const entryDate = input.entryDate ?? today;
+      await validateDisposalDateAndLock(w, today, entryDate, tenantMeta.settings);
+
+      const item = await w.require(tables.inventoryItems, input.itemId);
+      if (input.quantityMilli <= 0 || input.quantityMilli > item.remainingMilli) {
+        throw new LedgerError('NEGATIVE_INVENTORY');
+      }
+
+      const fund = await w.require(tables.funds, item.fundId);
+      if (!fund.isActive) throw new LedgerError('FUND_INACTIVE');
+
+      const B =
+        item.estimatedValue !== null
+          ? computeProRataBookValueOut(item.bookValue, input.quantityMilli, item.remainingMilli)
+          : 0;
+
+      let posted: JournalEntryRow | null = null;
+      if (item.estimatedValue !== null && B > 0) {
+        const distHead = await resolveSystemHead(w, 'GOODS_DIST');
+        const distAcc = await w.ensureLedgerAccount({
+          fundId: fund.id,
+          type: 'expense',
+          headId: distHead.id,
+          paymentMethodId: null,
+          key: accountKey(fund.id, 'expense', distHead.id, null),
+          name: `${fund.code} ${distHead.name}`,
+        });
+        const inventoryAcc = await w.ensureLedgerAccount({
+          fundId: fund.id,
+          type: 'asset_inventory',
+          headId: null,
+          paymentMethodId: null,
+          key: accountKey(fund.id, 'asset_inventory', null, null),
+          name: `${fund.code} Inventory`,
+        });
+
+        posted = await postDisposalJournalEntry(w, ctx, now, {
+          type: 'goods_distribution',
+          entryDate,
+          fundId: fund.id,
+          headId: distHead.id,
+          paymentMethodId: null,
+          amount: B,
+          memo: input.note,
+          idempotencyKey: input.idempotencyKey,
+          lines: [
+            { account: distAcc, debit: B, credit: 0 },
+            { account: inventoryAcc, debit: 0, credit: B },
+          ],
+        });
+      }
+
+      return finalizeDisposalMovement(w, ctx, now, opts, {
+        item,
+        quantityMilli: input.quantityMilli,
+        bookValueOut: B,
+        proceeds: 0,
+        movementType: 'distribute',
+        terminalStatus: 'distributed',
+        entry: posted,
+        note: input.note,
+        auditAction: 'goods.distribute',
+        auditAfterExtra: {
+          note: input.note,
+          entryDate,
+          idempotencyKey: input.idempotencyKey,
+        },
+      });
+    });
+
+    return { ok: true, data: result };
+  } catch (err) {
+    const mapped = mapLedgerError(err);
+    if (mapped.code === 'SERVER_ERROR') {
+      console.error({
+        action: 'goods.distribute',
+        tenantId: ctx.tenant.id,
+        userId: ctx.user.id,
+        actorUserId: ctx.actor.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    return mapped;
+  }
+}
+
+/**
+ * Writes off spoiled or lost inventory goods (`LEDGER_RULES` §5.4). Restricted to `inst_admin` (`goods.writeoff`).
+ * - Valued (`estimatedValue !== null` and `B > 0`): posts `goods_writeoff` (`Dr expense:GOODS_LOSS(B)` / `Cr asset_inventory(B)`).
+ * - Unvalued (`estimatedValue === null` or `B === 0`): movement only (`entryId: null`, no journal entry).
+ */
+export async function writeOffGoodsItem(
+  ctx: Ctx,
+  deps: LedgerDeps,
+  rawInput: unknown,
+  opts: PostEntryOpts = {},
+): Promise<ActionResult<DisposeGoodsResultData>> {
+  const parsed = writeOffGoodsSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    const fieldErrors = { ...z.flattenError(parsed.error).fieldErrors } as Record<string, string[]>;
+    return { ok: false, code: 'INVALID_INPUT', fieldErrors };
+  }
+  const input = parsed.data;
+  const now = opts.now ?? new Date();
+
+  try {
+    assertWritable(ctx);
+    requireCan(ctx, 'goods.writeoff', {}, now);
+
+    const tdb = createTenantDb(ctx, deps, { ledgerWriter: true });
+
+    const result = await tdb.write(async (w): Promise<DisposeGoodsResultData> => {
+      const tenantMeta = await w.tenantMeta();
+      if (tenantMeta.status !== 'active') throw new LedgerError('TENANT_SUSPENDED');
+
+      const replay = await checkDisposalIdempotency(
+        w,
+        ctx,
+        input.idempotencyKey,
+        'goods_writeoff',
+        (ex, mv) =>
+          mv.itemId === input.itemId &&
+          mv.quantityMilli === input.quantityMilli &&
+          mv.note === input.reason &&
+          ex.memo === input.reason &&
+          (input.entryDate === undefined || ex.entryDate === input.entryDate),
+      );
+      if (replay) return replay;
+
+      const today = todayDhaka(now);
+      const entryDate = input.entryDate ?? today;
+      await validateDisposalDateAndLock(w, today, entryDate, tenantMeta.settings);
+
+      const item = await w.require(tables.inventoryItems, input.itemId);
+      if (input.quantityMilli <= 0 || input.quantityMilli > item.remainingMilli) {
+        throw new LedgerError('NEGATIVE_INVENTORY');
+      }
+
+      const fund = await w.require(tables.funds, item.fundId);
+      if (!fund.isActive) throw new LedgerError('FUND_INACTIVE');
+
+      const B =
+        item.estimatedValue !== null
+          ? computeProRataBookValueOut(item.bookValue, input.quantityMilli, item.remainingMilli)
+          : 0;
+
+      let posted: JournalEntryRow | null = null;
+      if (item.estimatedValue !== null && B > 0) {
+        const lossHead = await resolveSystemHead(w, 'GOODS_LOSS');
+        const lossAcc = await w.ensureLedgerAccount({
+          fundId: fund.id,
+          type: 'expense',
+          headId: lossHead.id,
+          paymentMethodId: null,
+          key: accountKey(fund.id, 'expense', lossHead.id, null),
+          name: `${fund.code} ${lossHead.name}`,
+        });
+        const inventoryAcc = await w.ensureLedgerAccount({
+          fundId: fund.id,
+          type: 'asset_inventory',
+          headId: null,
+          paymentMethodId: null,
+          key: accountKey(fund.id, 'asset_inventory', null, null),
+          name: `${fund.code} Inventory`,
+        });
+
+        posted = await postDisposalJournalEntry(w, ctx, now, {
+          type: 'goods_writeoff',
+          entryDate,
+          fundId: fund.id,
+          headId: lossHead.id,
+          paymentMethodId: null,
+          amount: B,
+          memo: input.reason,
+          idempotencyKey: input.idempotencyKey,
+          lines: [
+            { account: lossAcc, debit: B, credit: 0 },
+            { account: inventoryAcc, debit: 0, credit: B },
+          ],
+        });
+      }
+
+      return finalizeDisposalMovement(w, ctx, now, opts, {
+        item,
+        quantityMilli: input.quantityMilli,
+        bookValueOut: B,
+        proceeds: 0,
+        movementType: 'write_off',
+        terminalStatus: 'written_off',
+        entry: posted,
+        note: input.reason,
+        auditAction: 'goods.writeoff',
+        auditAfterExtra: {
+          reason: input.reason,
+          entryDate,
+          idempotencyKey: input.idempotencyKey,
+        },
+      });
+    });
+
+    return { ok: true, data: result };
+  } catch (err) {
+    const mapped = mapLedgerError(err);
+    if (mapped.code === 'SERVER_ERROR') {
+      console.error({
+        action: 'goods.writeoff',
+        tenantId: ctx.tenant.id,
+        userId: ctx.user.id,
+        actorUserId: ctx.actor.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    return mapped;
+  }
+}
+
 /**
  * Loads the tenant-scoped goods register for `/t/[slug]/goods`.
  * Collectors see only items from goods receipts they recorded; cashiers and admins see all tenant items.
@@ -559,7 +1258,7 @@ export async function listGoodsPageData(
   const tdb = createTenantDb(ctx, deps);
   const isCollector = ctx.role === 'collector';
 
-  const [rawItems, rawMovements, rawFunds, rawHeads, rawDonors, rawEntries, rawReceipts, units, scopes] =
+  const [rawItems, rawMovements, rawFunds, rawHeads, rawDonors, rawEntries, rawReceipts, rawPms, units, scopes] =
     await Promise.all([
       tdb.select(tables.inventoryItems),
       tdb.select(tables.inventoryMovements),
@@ -568,6 +1267,7 @@ export async function listGoodsPageData(
       tdb.select(tables.donors),
       tdb.select(tables.journalEntries, eq(tables.journalEntries.type, 'goods_receipt')),
       tdb.select(tables.receipts),
+      tdb.select(tables.paymentMethods, eq(tables.paymentMethods.isActive, true)),
       listGoodsUnits(ctx, deps),
       isCollector
         ? tdb.select(tables.memberHeadScopes, eq(tables.memberHeadScopes.membershipId, ctx.membership.id))
@@ -581,6 +1281,14 @@ export async function listGoodsPageData(
   const receiptByEntryMap = new Map(rawReceipts.map((r) => [r.entryId, r]));
   const unitMap = new Map(units.map((u) => [u.id, u]));
 
+  const paymentMethods: GoodsPaymentMethodDto[] = [...rawPms]
+    .sort((a, b) => (a.type === 'cash' ? -1 : b.type === 'cash' ? 1 : a.createdAt.getTime() - b.createdAt.getTime()))
+    .map((pm) => ({
+      id: pm.id,
+      type: pm.type,
+      label: pm.label,
+    }));
+
   const movementsByItem = new Map<string, GoodsMovementDto[]>();
   for (const mv of [...rawMovements].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())) {
     const arr = movementsByItem.get(mv.itemId) ?? [];
@@ -588,6 +1296,9 @@ export async function listGoodsPageData(
       id: mv.id,
       type: mv.type,
       quantityMilli: mv.quantityMilli,
+      bookValueOut: mv.bookValueOut,
+      proceeds: mv.proceeds,
+      entryId: mv.entryId,
       note: mv.note,
       createdAtIso: mv.createdAt.toISOString(),
     });
@@ -653,11 +1364,16 @@ export async function listGoodsPageData(
 
   const canReceive = ctx.writable && (isCollector ? scopes.length > 0 : can(ctx, 'goods.receive', {}, now));
   const canStore = ctx.writable && can(ctx, 'goods.dispose', {}, now);
+  const canDispose = ctx.writable && can(ctx, 'goods.dispose', {}, now);
+  const canWriteOff = ctx.writable && can(ctx, 'goods.writeoff', {}, now);
 
   return {
     writable: ctx.writable,
     canReceive,
     canStore,
+    canDispose,
+    canWriteOff,
+    paymentMethods,
     items,
     summary: {
       totalItems: items.length,

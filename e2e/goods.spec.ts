@@ -173,5 +173,149 @@ test('receive valued & unvalued memo goods, check dashboard inventory, verify re
   );
   expect(unvaluedEntryLines).toHaveLength(0);
 
+  // 3. Partial SELL with gain: 1 mon of 2.5 mon (B = ৳1,400) sold for ৳1,800 (gain = ৳400)
+  await page.getByTestId(`goods-sell-btn-${valuedId}`).click();
+  await expect(page.getByTestId('bottom-sheet')).toBeVisible();
+  const sellQtyInput = page.getByTestId('goods-sell-qty-input');
+  expect(await sellQtyInput.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+  const sellBtnBox = (await page.getByTestId('goods-sell-confirm-btn').boundingBox())!;
+  expect(sellBtnBox.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no horizontal scroll on sell sheet').toBeLessThanOrEqual(vw);
+
+  await sellQtyInput.fill('১');
+  await page.getByTestId('goods-sell-proceeds-input').fill('১৮০০');
+  await page.getByTestId('goods-sell-note-input').fill('খুচরা বিক্রয়');
+  await expect(page.getByTestId('goods-sell-preview')).toContainText('৳১,৪০০.০০');
+  await expect(page.getByTestId('goods-sell-preview')).toContainText('৳৪০০.০০');
+  await page.getByTestId('goods-sell-confirm-btn').click();
+
+  await expect(page.getByTestId('bottom-sheet')).toHaveCount(0);
+  await expect(page.getByTestId(`goods-status-${valuedId}`)).toContainText('আংশিক নিষ্পত্তি');
+  await expect(page.getByTestId(`goods-qty-${valuedId}`)).toContainText('১.৫ মণ');
+  await expect(page.getByTestId(`goods-book-value-${valuedId}`)).toContainText('৳২,১০০.০০');
+
+  // 4. Partial DISTRIBUTE: 0.5 mon of remaining 1.5 mon (B = ৳700 -> GOODS_DIST)
+  await page.getByTestId(`goods-distribute-btn-${valuedId}`).click();
+  await expect(page.getByTestId('bottom-sheet')).toBeVisible();
+  await page.getByTestId('goods-distribute-qty-input').fill('০.৫');
+  await page.getByTestId('goods-distribute-note-input').fill('এতিম ছাত্রদের বিতরণ');
+  await expect(page.getByTestId('goods-distribute-preview')).toContainText('৳৭০০.০০');
+  await page.getByTestId('goods-distribute-confirm-btn').click();
+
+  await expect(page.getByTestId('bottom-sheet')).toHaveCount(0);
+  await expect(page.getByTestId(`goods-status-${valuedId}`)).toContainText('আংশিক নিষ্পত্তি');
+  await expect(page.getByTestId(`goods-qty-${valuedId}`)).toContainText('১ মণ');
+  await expect(page.getByTestId(`goods-book-value-${valuedId}`)).toContainText('৳১,৪০০.০০');
+
+  // 5. Final admin WRITE-OFF: remaining 1 mon (B = ৳1,400 -> zero dust!)
+  await page.getByTestId(`goods-writeoff-btn-${valuedId}`).click();
+  await expect(page.getByTestId('bottom-sheet')).toBeVisible();
+  await page.getByTestId('goods-writeoff-reason-input').fill('বর্ষায় ভিজে নষ্ট হয়েছে');
+  await expect(page.getByTestId('goods-writeoff-preview')).toContainText('৳১,৪০০.০০');
+  await page.getByTestId('goods-writeoff-confirm-btn').click();
+
+  await expect(page.getByTestId('bottom-sheet')).toHaveCount(0);
+  await expect(page.getByTestId(`goods-status-${valuedId}`)).toContainText('বিনষ্ট/বাদ');
+  await expect(page.getByTestId(`goods-book-value-${valuedId}`)).toContainText('৳০.০০');
+
+  // Filter pill for written_off shows valuedId and hides unvaluedId
+  await page.getByTestId('goods-filter-written_off').click();
+  await expect(page.getByTestId(`goods-item-${valuedId}`)).toBeVisible();
+  await expect(page.getByTestId(`goods-item-${unvaluedId}`)).toHaveCount(0);
+  await page.getByTestId('goods-filter-all').click();
+
+  // Verify DB state after 3-part disposal: remaining_milli = 0, book_value = 0, and 3 disposal entries posted
+  const [finalValued] = await rows(
+    'SELECT remaining_milli, book_value, status FROM inventory_items WHERE id = ?',
+    [valuedId],
+  );
+  expect(finalValued).toEqual({ remaining_milli: 0, book_value: 0, status: 'written_off' });
+
+  const mvTypes = await rows(
+    'SELECT type, quantity_milli, book_value_out, proceeds FROM inventory_movements WHERE item_id = ? ORDER BY created_at ASC',
+    [valuedId],
+  );
+  expect(mvTypes).toEqual([
+    { type: 'store', quantity_milli: 2500, book_value_out: 0, proceeds: 0 },
+    { type: 'sell', quantity_milli: 1000, book_value_out: 140_000, proceeds: 180_000 },
+    { type: 'distribute', quantity_milli: 500, book_value_out: 70_000, proceeds: 0 },
+    { type: 'write_off', quantity_milli: 1000, book_value_out: 140_000, proceeds: 0 },
+  ]);
+
+  expect(await violations()).toEqual([]);
+});
+
+test('sell valued goods at loss (P < B) and sell unvalued goods (GOODS_GAIN) in /goods across viewports', async ({
+  page,
+}) => {
+  const violations = await watchViolations(page);
+  const { slug, tenantId } = await signUpAndCreateInstitution(page);
+
+  // Receive 1 valued item (2 pieces, ৳2,000) and 1 unvalued item (3 pieces)
+  await page.goto(`/bn/t/${slug}/entry?mode=goods`);
+  await page.getByTestId('head-chip-DONATION').click();
+  await page.getByTestId('goods-description-input').fill('সেলাই মেশিন');
+  await page.getByTestId('goods-quantity-input').fill('২');
+  await page.getByTestId('goods-unit-select').selectOption('sys-unit-piece');
+  await page.getByTestId('goods-estimated-value-input').fill('2000');
+  await page.getByTestId('entry-review-btn').click();
+  await page.getByTestId('entry-confirm-btn').click();
+  await expect(page.getByTestId('entry-receipt-card')).toBeVisible();
+
+  await page.getByTestId('entry-another-btn').click();
+  await page.getByTestId('goods-description-input').fill('পুরাতন বই');
+  await page.getByTestId('goods-quantity-input').fill('৩');
+  await page.getByTestId('goods-unit-select').selectOption('sys-unit-piece');
+  await page.getByTestId('goods-estimated-value-input').fill('');
+  await page.getByTestId('entry-review-btn').click();
+  await page.getByTestId('entry-confirm-btn').click();
+  await expect(page.getByTestId('entry-receipt-card')).toBeVisible();
+
+  await page.goto(`/bn/t/${slug}/goods`);
+  const vw = page.viewportSize()!.width;
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no horizontal scroll on /goods').toBeLessThanOrEqual(vw);
+
+  const items = await rows(
+    'SELECT id, description FROM inventory_items WHERE tenant_id = ? ORDER BY created_at ASC',
+    [tenantId],
+  );
+  const machineId = String(items.find((i) => i.description === 'সেলাই মেশিন')!.id);
+  const booksId = String(items.find((i) => i.description === 'পুরাতন বই')!.id);
+
+  // Sell all 2 sewing machines (B = ৳2,000) at a loss for ৳1,500 (loss = ৳500)
+  await page.getByTestId(`goods-sell-btn-${machineId}`).click();
+  await expect(page.getByTestId('bottom-sheet')).toBeVisible();
+  await page.getByTestId('goods-sell-proceeds-input').fill('1500');
+  await expect(page.getByTestId('goods-sell-preview')).toContainText('৳২,০০০.০০');
+  await expect(page.getByTestId('goods-sell-preview')).toContainText('৳৫০০.০০');
+  await page.getByTestId('goods-sell-confirm-btn').click();
+  await expect(page.getByTestId('bottom-sheet')).toHaveCount(0);
+  await expect(page.getByTestId(`goods-status-${machineId}`)).toContainText('বিক্রিত');
+  await expect(page.getByTestId(`goods-book-value-${machineId}`)).toContainText('৳০.০০');
+
+  // Sell 1 of 3 unvalued books for ৳300 -> GOODS_GAIN ৳300, status partially_disposed
+  await page.getByTestId(`goods-sell-btn-${booksId}`).click();
+  await expect(page.getByTestId('bottom-sheet')).toBeVisible();
+  await page.getByTestId('goods-sell-qty-input').fill('1');
+  await page.getByTestId('goods-sell-proceeds-input').fill('300');
+  await page.getByTestId('goods-sell-confirm-btn').click();
+  await expect(page.getByTestId('bottom-sheet')).toHaveCount(0);
+  await expect(page.getByTestId(`goods-status-${booksId}`)).toContainText('আংশিক নিষ্পত্তি');
+
+  // Verify ledger trial balance = 0 and GOODS_LOSS / GOODS_GAIN lines exist
+  const [tb] = await rows('SELECT COALESCE(SUM(balance), 0) AS total FROM ledger_accounts WHERE tenant_id = ?', [
+    tenantId,
+  ]);
+  expect(tb!.total).toBe(0);
+
+  const lossAndGain = await rows(
+    "SELECT h.code, la.balance FROM ledger_accounts la JOIN heads h ON h.id = la.head_id WHERE la.tenant_id = ? AND h.code IN ('GOODS_LOSS', 'GOODS_GAIN') ORDER BY h.code",
+    [tenantId],
+  );
+  expect(lossAndGain).toEqual([
+    { code: 'GOODS_GAIN', balance: -30_000 },
+    { code: 'GOODS_LOSS', balance: 50_000 },
+  ]);
+
   expect(await violations()).toEqual([]);
 });

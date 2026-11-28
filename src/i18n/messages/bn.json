@@ -1339,6 +1339,7 @@
     "emptyTitle": "এখনও কোনো পণ্য গৃহীত হয়নি",
     "emptyDesc": "নতুন এন্ট্রি পাতা থেকে ধান, গরু, জমি বা অন্যান্য পণ্য দান গ্রহণ করুন।",
     "emptyFiltered": "এই ফিল্টারে কোনো পণ্য পাওয়া যায়নি।",
+    "qtyRemainingOf": "{remaining} {unit} বাকি (মোট {total} {unit})",
     "summary": {
       "totalItems": "মোট পণ্য",
       "bookValue": "বই মূল্য (মজুদ)",
@@ -1349,6 +1350,10 @@
       "all": "সবগুলো",
       "received": "গৃহীত",
       "stored": "সংরক্ষিত",
+      "partially_disposed": "আংশিক নিষ্পত্তি",
+      "sold": "বিক্রিত",
+      "distributed": "বিতরণকৃত",
+      "written_off": "বিনষ্ট/বাদ",
       "valued": "মূল্যায়িত",
       "unvalued": "অমূল্যায়িত"
     },
@@ -1360,6 +1365,12 @@
       "distributed": "বিতরণকৃত",
       "written_off": "বিনষ্ট/বাদ"
     },
+    "movementTypes": {
+      "store": "সংরক্ষণ",
+      "sell": "বিক্রয়",
+      "distribute": "বিতরণ",
+      "write_off": "বিনষ্ট/বাদ"
+    },
     "badges": {
       "unvalued": "অমূল্যায়িত মেমো"
     },
@@ -1368,12 +1379,21 @@
       "head": "খাত",
       "date": "তারিখ",
       "donor": "দাতা",
-      "location": "অবস্থান"
+      "location": "অবস্থান",
+      "remainingQty": "অবশিষ্ট পরিমাণ",
+      "originalQty": "মূল পরিমাণ",
+      "bookValue": "বই মূল্য",
+      "estimatedValue": "আনুমানিক মূল্য",
+      "recentMovements": "সাম্প্রতিক কার্যক্রম"
     },
     "actions": {
       "receipt": "রসিদ",
       "store": "সংরক্ষণ",
-      "updateLocation": "স্থান বদল"
+      "updateLocation": "স্থান বদল",
+      "sell": "বিক্রয়",
+      "distribute": "বিতরণ",
+      "writeOff": "বিনষ্ট/বাদ",
+      "useAll": "সবগুলো"
     },
     "storeSheet": {
       "title": "পণ্য সংরক্ষণ (গুদাম)",
@@ -1386,8 +1406,61 @@
       "confirm": "সংরক্ষণ নিশ্চিত করুন",
       "saving": "সংরক্ষণ হচ্ছে..."
     },
+    "sellSheet": {
+      "title": "পণ্য বিক্রয়",
+      "close": "বন্ধ করুন",
+      "quantityLabel": "বিক্রয়ের পরিমাণ ({unit})",
+      "quantityPlaceholder": "যেমন: ১.৫",
+      "proceedsLabel": "বিক্রয় মূল্য (৳)",
+      "proceedsPlaceholder": "যেমন: ২,৫০০",
+      "paymentMethodLabel": "টাকা গ্রহণের মাধ্যম",
+      "noteLabel": "মন্তব্য (ঐচ্ছিক)",
+      "notePlaceholder": "যেমন: ক্রেতা বা বাজারের তথ্য",
+      "bookValueOutLabel": "বই মূল্য হ্রাস",
+      "gainLabel": "পণ্য বিক্রয়ে লাভ",
+      "lossLabel": "পণ্য বিক্রয়ে ক্ষতি",
+      "atBookLabel": "বই মূল্যে সমান বিক্রয় (লাভ/ক্ষতি নেই)",
+      "unvaluedProceedsNotice": "অমূল্যায়িত পণ্য: সম্পূর্ণ বিক্রয় মূল্য আয় (GOODS_GAIN) হিসেবে গণ্য হবে।",
+      "confirm": "বিক্রয় নিশ্চিত করুন",
+      "saving": "বিক্রয় হচ্ছে..."
+    },
+    "distributeSheet": {
+      "title": "পণ্য বিতরণ",
+      "close": "বন্ধ করুন",
+      "quantityLabel": "বিতরণের পরিমাণ ({unit})",
+      "quantityPlaceholder": "যেমন: ১",
+      "noteLabel": "মন্তব্য / প্রাপকের তথ্য (ঐচ্ছিক)",
+      "notePlaceholder": "যেমন: এতিমখানার ছাত্রদের মাঝে বিতরণ",
+      "bookValueOutLabel": "খরচ হিসেবে গণ্য বই মূল্য (GOODS_DIST)",
+      "unvaluedNotice": "অমূল্যায়িত পণ্য: কেবল মজুদের পরিমাণ কমবে, কোনো টাকা হিসাব হবে না।",
+      "confirm": "বিতরণ নিশ্চিত করুন",
+      "saving": "বিতরণ হচ্ছে..."
+    },
+    "writeOffSheet": {
+      "title": "পণ্য বিনষ্ট/বাদ (অ্যাডমিন)",
+      "close": "বন্ধ করুন",
+      "quantityLabel": "বিনষ্ট/বাদের পরিমাণ ({unit})",
+      "quantityPlaceholder": "যেমন: ০.৫",
+      "reasonLabel": "কারণ (কমপক্ষে ৫ অক্ষর)",
+      "reasonPlaceholder": "যেমন: বর্ষায় ভিজে নষ্ট হয়েছে",
+      "bookValueOutLabel": "ক্ষতি হিসেবে গণ্য বই মূল্য (GOODS_LOSS)",
+      "unvaluedNotice": "অমূল্যায়িত পণ্য: কেবল মজুদের পরিমাণ কমবে, কোনো টাকা হিসাব হবে না।",
+      "confirm": "বিনষ্ট/বাদ নিশ্চিত করুন",
+      "saving": "সংরক্ষণ হচ্ছে..."
+    },
+    "fieldErrors": {
+      "quantityRequired": "পরিমাণ লিখুন",
+      "quantityInvalid": "সঠিক পরিমাণ দিন (সর্বোচ্চ ৩ দশমিক স্থান)",
+      "quantityExceeds": "অবশিষ্ট পরিমাণের ({remaining}) চেয়ে বেশি হতে পারে না",
+      "proceedsRequired": "শূন্যের চেয়ে বড় বিক্রয় মূল্য দিন",
+      "paymentMethodRequired": "একটি মাধ্যম নির্বাচন করুন",
+      "reasonTooShort": "কমপক্ষে ৫ অক্ষরের কারণ লিখুন"
+    },
     "messages": {
-      "stored": "পণ্যের সংরক্ষণের স্থান হালনাগাদ হয়েছে।"
+      "stored": "পণ্যের সংরক্ষণের স্থান হালনাগাদ হয়েছে।",
+      "sold": "পণ্য বিক্রয় সফলভাবে সম্পন্ন হয়েছে।",
+      "distributed": "পণ্য বিতরণ সফলভাবে সম্পন্ন হয়েছে।",
+      "writtenOff": "পণ্য বিনষ্ট/বাদ সফলভাবে নথিভুক্ত হয়েছে।"
     }
   },
   "donorPortal": {

@@ -99,3 +99,40 @@ export function formatQuantity(milli: number, locale: Locale): string {
       : FMT_DEC[locale][fracStr.length - 1]!.format(decimal);
   return `${neg ? '−' : ''}${formatted}`;
 }
+
+/** Formats integer milli-units as an ungrouped ASCII decimal string (`2500 -> "2.5"`, `1000 -> "1"`) for form inputs. */
+export function milliToInputString(milli: number): string {
+  if (!Number.isSafeInteger(milli) || milli < 0) {
+    throw new QuantityError(Number.isInteger(milli) ? 'TOO_LARGE' : 'NOT_INTEGER', `invalid milli-units: ${milli}`);
+  }
+  const frac = milli % 1000;
+  const whole = (milli - frac) / 1000;
+  if (frac === 0) return String(whole);
+  return `${whole}.${String(frac).padStart(3, '0').replace(/0+$/, '')}`;
+}
+
+/**
+ * Exact BigInt pro-rata carrying book value out (`LEDGER_RULES` §5.4).
+ * When `quantityMilli === remainingMilli`, returns the entire remaining `bookValue` so rounding never leaves dust.
+ */
+export function calculateProRataBookValue(
+  bookValue: number,
+  quantityMilli: number,
+  remainingMilli: number,
+): number {
+  if (
+    !Number.isSafeInteger(bookValue) ||
+    !Number.isSafeInteger(quantityMilli) ||
+    !Number.isSafeInteger(remainingMilli) ||
+    bookValue < 0 ||
+    remainingMilli <= 0 ||
+    quantityMilli <= 0 ||
+    quantityMilli > remainingMilli
+  ) {
+    throw new QuantityError('INVALID', 'invalid pro-rata inputs');
+  }
+  if (bookValue === 0) return 0;
+  if (quantityMilli === remainingMilli) return bookValue;
+  const out = (BigInt(bookValue) * BigInt(quantityMilli) + BigInt(remainingMilli) / 2n) / BigInt(remainingMilli);
+  return Number(out);
+}

@@ -1339,6 +1339,7 @@
     "emptyTitle": "No goods received yet",
     "emptyDesc": "Record donated goods (paddy, livestock, land, items) from the Entry screen.",
     "emptyFiltered": "No items match this filter.",
+    "qtyRemainingOf": "{remaining} {unit} left (of {total} {unit})",
     "summary": {
       "totalItems": "Total items",
       "bookValue": "Book value",
@@ -1349,6 +1350,10 @@
       "all": "All",
       "received": "Received",
       "stored": "Stored",
+      "partially_disposed": "Partial",
+      "sold": "Sold",
+      "distributed": "Distributed",
+      "written_off": "Written off",
       "valued": "Valued",
       "unvalued": "Unvalued"
     },
@@ -1360,6 +1365,12 @@
       "distributed": "Distributed",
       "written_off": "Written off"
     },
+    "movementTypes": {
+      "store": "Stored",
+      "sell": "Sold",
+      "distribute": "Distributed",
+      "write_off": "Written off"
+    },
     "badges": {
       "unvalued": "Unvalued memo"
     },
@@ -1368,12 +1379,21 @@
       "head": "Head",
       "date": "Date",
       "donor": "Donor",
-      "location": "Location"
+      "location": "Location",
+      "remainingQty": "Remaining qty",
+      "originalQty": "Original qty",
+      "bookValue": "Book value",
+      "estimatedValue": "Estimated value",
+      "recentMovements": "Recent activity"
     },
     "actions": {
       "receipt": "Receipt",
       "store": "Store",
-      "updateLocation": "Update location"
+      "updateLocation": "Update location",
+      "sell": "Sell",
+      "distribute": "Distribute",
+      "writeOff": "Write off",
+      "useAll": "All"
     },
     "storeSheet": {
       "title": "Store goods item",
@@ -1386,8 +1406,61 @@
       "confirm": "Save storage location",
       "saving": "Saving..."
     },
+    "sellSheet": {
+      "title": "Sell goods",
+      "close": "Close",
+      "quantityLabel": "Quantity to sell ({unit})",
+      "quantityPlaceholder": "e.g. 1.5",
+      "proceedsLabel": "Sale proceeds (৳)",
+      "proceedsPlaceholder": "e.g. 2,500",
+      "paymentMethodLabel": "Receive into",
+      "noteLabel": "Note (optional)",
+      "notePlaceholder": "e.g. Buyer or market details",
+      "bookValueOutLabel": "Book value out",
+      "gainLabel": "Gain on sale",
+      "lossLabel": "Loss on sale",
+      "atBookLabel": "Sold at book value (no gain/loss)",
+      "unvaluedProceedsNotice": "Unvalued item: full proceeds will be recorded as income (GOODS_GAIN).",
+      "confirm": "Confirm sale",
+      "saving": "Recording sale..."
+    },
+    "distributeSheet": {
+      "title": "Distribute goods",
+      "close": "Close",
+      "quantityLabel": "Quantity to distribute ({unit})",
+      "quantityPlaceholder": "e.g. 1",
+      "noteLabel": "Note / beneficiary (optional)",
+      "notePlaceholder": "e.g. Distributed to boarding students",
+      "bookValueOutLabel": "Distribution expense (GOODS_DIST)",
+      "unvaluedNotice": "Unvalued item: only inventory quantity decreases; no ledger amount posted.",
+      "confirm": "Confirm distribution",
+      "saving": "Recording distribution..."
+    },
+    "writeOffSheet": {
+      "title": "Write off goods (Admin)",
+      "close": "Close",
+      "quantityLabel": "Quantity to write off ({unit})",
+      "quantityPlaceholder": "e.g. 0.5",
+      "reasonLabel": "Reason (min 5 characters)",
+      "reasonPlaceholder": "e.g. Spoiled due to heavy rain",
+      "bookValueOutLabel": "Write-off loss (GOODS_LOSS)",
+      "unvaluedNotice": "Unvalued item: only inventory quantity decreases; no ledger amount posted.",
+      "confirm": "Confirm write-off",
+      "saving": "Recording write-off..."
+    },
+    "fieldErrors": {
+      "quantityRequired": "Enter quantity",
+      "quantityInvalid": "Enter a valid quantity (up to 3 decimals)",
+      "quantityExceeds": "Cannot exceed remaining quantity ({remaining})",
+      "proceedsRequired": "Enter sale proceeds greater than zero",
+      "paymentMethodRequired": "Select a payment method",
+      "reasonTooShort": "Enter a reason of at least 5 characters"
+    },
     "messages": {
-      "stored": "Storage location updated."
+      "stored": "Storage location updated.",
+      "sold": "Goods sale recorded.",
+      "distributed": "Goods distribution recorded.",
+      "writtenOff": "Goods write-off recorded."
     }
   },
   "donorPortal": {
