@@ -60,6 +60,15 @@ BEGIN
   -- tenant must be active
   SELECT RAISE(ABORT, 'LEDGER:TENANT_SUSPENDED')
   WHERE (SELECT status FROM tenants WHERE id = NEW.tenant_id) <> 'active';
+
+  -- cash_move: intra-fund liquid-to-liquid only
+  SELECT RAISE(ABORT, 'LEDGER:CASH_MOVE_INVALID')
+  WHERE NEW.type = 'cash_move' AND (
+    (SELECT COUNT(DISTINCT fund_id) FROM journal_lines WHERE entry_id = NEW.id) <> 1
+    OR (NEW.fund_id IS NOT NULL AND EXISTS (SELECT 1 FROM journal_lines WHERE entry_id = NEW.id AND fund_id <> NEW.fund_id))
+    OR EXISTS (SELECT 1 FROM journal_lines l JOIN ledger_accounts a ON a.id = l.account_id
+               WHERE l.entry_id = NEW.id AND a.type NOT IN ('asset_cash','asset_bank','asset_mobile'))
+  );
 END;
 
 -- I5: account balances move only when an entry is posted.
@@ -100,7 +109,7 @@ BEGIN SELECT RAISE(ABORT, 'LEDGER:LINES_IMMUTABLE'); END;
 
 -- ───────────── ledger_accounts ─────────────
 
--- I6: liquid balances never negative unless fund.allow_overdraft; inventory never negative.
+-- I6: liquid balances never negative unless fund.allow_overdraft; inventory & loan receivables never negative; loan liabilities never positive.
 DROP TRIGGER IF EXISTS la_balance_guard;
 CREATE TRIGGER la_balance_guard BEFORE UPDATE OF balance ON ledger_accounts
 WHEN NEW.balance < 0 AND NEW.balance < OLD.balance
@@ -111,11 +120,21 @@ BEGIN
 
   SELECT RAISE(ABORT, 'LEDGER:NEGATIVE_INVENTORY')
   WHERE NEW.type = 'asset_inventory';
+
+  SELECT RAISE(ABORT, 'LEDGER:LOAN_OVERCOLLECTED')
+  WHERE NEW.type = 'asset_receivable';
+END;
+
+DROP TRIGGER IF EXISTS la_liability_guard;
+CREATE TRIGGER la_liability_guard BEFORE UPDATE OF balance ON ledger_accounts
+WHEN NEW.type = 'liability_loan' AND NEW.balance > 0 AND NEW.balance > OLD.balance
+BEGIN
+  SELECT RAISE(ABORT, 'LEDGER:LOAN_OVERREPAID');
 END;
 
 -- I7: account identity is immutable; accounts with history cannot be deleted.
 DROP TRIGGER IF EXISTS la_identity_immutable;
-CREATE TRIGGER la_identity_immutable BEFORE UPDATE OF tenant_id, fund_id, type, head_id, payment_method_id, key ON ledger_accounts
+CREATE TRIGGER la_identity_immutable BEFORE UPDATE OF tenant_id, fund_id, type, head_id, payment_method_id, party_id, key ON ledger_accounts
 BEGIN SELECT RAISE(ABORT, 'LEDGER:ACCOUNT_IMMUTABLE'); END;
 
 DROP TRIGGER IF EXISTS la_no_delete;

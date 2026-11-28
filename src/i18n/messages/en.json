@@ -285,6 +285,9 @@
       "LINES_IMMUTABLE": "Posted accounting lines cannot be edited or deleted.",
       "NEGATIVE_BALANCE": "Insufficient balance in this payment account (or the funds were already spent).",
       "NEGATIVE_INVENTORY": "Inventory quantity cannot go below zero.",
+      "LOAN_OVERREPAID": "Repayment exceeds the remaining loan balance.",
+      "LOAN_OVERCOLLECTED": "Collection exceeds the remaining receivable loan balance.",
+      "CASH_MOVE_INVALID": "Cash/bank moves must stay within a single fund and use liquid accounts only.",
       "ACCOUNT_IMMUTABLE": "Ledger account identity cannot be changed or deleted.",
       "RECEIPT_IMMUTABLE": "Receipt numbers cannot be edited or deleted; void the receipt instead.",
       "ALLOC_ENTRY_NOT_POSTED": "Pledge allocations require a posted income entry.",
@@ -553,6 +556,11 @@
       "expense": "Expense",
       "reversal": "Reversal",
       "transfer": "Transfer",
+      "cash_move": "Cash / bank move",
+      "loan_receive": "Loan received",
+      "loan_repay": "Loan repayment",
+      "loan_give": "Loan given",
+      "loan_collect": "Loan collection",
       "goods_receipt": "Goods receipt",
       "goods_sale": "Goods sale",
       "goods_distribution": "Goods distribution",
@@ -724,6 +732,7 @@
       "masterData": "Funds & heads",
       "users": "Users & roles",
       "controls": "Controls",
+      "modules": "Modules & parties",
       "label": "Institution settings",
       "profile": "Profile",
       "audit": "Audit log"
@@ -894,6 +903,80 @@
         "address": "Address",
         "slug": "URL name",
         "logoReference": "Logo reference"
+      }
+    },
+    "modulesPage": {
+      "title": "Modules & parties",
+      "subtitle": "Enable or hide optional workspace modules and manage loan counterparties (people, banks, organizations).",
+      "modules": {
+        "title": "Workspace modules",
+        "hint": "Turning off a module hides its navigation menus without deleting existing records.",
+        "saveBtn": "Save module settings",
+        "saving": "Saving...",
+        "saved": "Module settings saved.",
+        "enabled": "Enabled",
+        "disabled": "Hidden",
+        "items": {
+          "donors": {
+            "label": "Donors directory",
+            "desc": "Donor profiles, Donor IDs, and portal PINs."
+          },
+          "pledges": {
+            "label": "Pledges",
+            "desc": "Monthly or yearly donor commitments and arrears matrix."
+          },
+          "goods": {
+            "label": "Goods & inventory",
+            "desc": "In-kind donations, stock storage, sale, and distribution."
+          },
+          "loans": {
+            "label": "Loans & counterparties",
+            "desc": "Borrowing, lending, and repayment tracking with parties."
+          },
+          "transfers": {
+            "label": "Inter-fund transfers",
+            "desc": "Moving money between funds with Tamleek/maker-checker rules."
+          },
+          "online_pay": {
+            "label": "Online payments",
+            "desc": "bKash, Bangla QR, and bank reconciliation intents."
+          }
+        }
+      },
+      "parties": {
+        "title": "Parties (people, banks & organizations)",
+        "hint": "Counterparties used for loans and payables/receivables. Existing parties stay intact via deactivation.",
+        "addBtn": "Add party",
+        "empty": "No parties added yet.",
+        "sheetCreate": "Add party",
+        "sheetEdit": "Edit party",
+        "types": {
+          "person": "Person",
+          "bank": "Bank",
+          "org": "Organization"
+        },
+        "fields": {
+          "type": "Party type",
+          "name": "Name (English)",
+          "namePlaceholder": "e.g. Haji Abdur Rahim",
+          "nameBn": "Name in Bangla (optional)",
+          "nameBnPlaceholder": "e.g. হাজী আব্দুর রহিম",
+          "mobile": "Mobile number (optional)",
+          "mobilePlaceholder": "017XXXXXXXX",
+          "address": "Address (optional)",
+          "addressPlaceholder": "e.g. Motijheel, Dhaka",
+          "notes": "Notes (optional)",
+          "notesPlaceholder": "Short reference note"
+        },
+        "fieldErrors": {
+          "required": "Please fill in this field",
+          "tooLong": "This is too long",
+          "invalidMobile": "Enter a valid BD mobile number (01XXXXXXXXX)"
+        },
+        "savedCreated": "Party added.",
+        "savedUpdated": "Party updated.",
+        "savedActivated": "Party activated.",
+        "savedDeactivated": "Party deactivated."
       }
     }
   },

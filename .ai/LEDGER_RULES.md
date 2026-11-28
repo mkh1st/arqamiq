@@ -15,8 +15,9 @@ ArqamiQ uses **fund accounting with real double entry**:
 ```
 Normal balances (stored as debit-positive: balance = Σdebit − Σcredit)
   asset_cash / asset_bank / asset_mobile / asset_inventory  → positive
+  asset_receivable                                          → positive (loan given)
   expense                                                   → positive
-  income / equity_opening                                   → negative (credit)
+  income / equity_opening / liability_loan                  → negative (credit; loan borrowed)
   equity_interfund                                          → ± per fund, Σ across tenant = 0
 Trial balance: Σ balance of all accounts in a tenant = 0  (always)
 ```
@@ -44,7 +45,7 @@ Helpers live in `src/lib/money.ts`: `toPoisha('1,250.50') → 125050` and `forma
 | **I3** | Entries are inserted as `draft`. The only allowed change is draft → posted (with `posted_at`) | `je_insert_draft_only`, `je_before_post` |
 | **I4** | Posted entries and all lines are **immutable**: no UPDATE, no DELETE | `je_posted_immutable`, `je_posted_no_delete`, `jl_no_update`, `jl_no_delete` |
 | **I5** | Account balances change only when an entry is posted | `je_after_post` |
-| **I6** | Liquid accounts (cash/bank/mobile) never go below 0 unless `funds.allow_overdraft = 1`. Inventory never goes below 0 | `la_balance_guard` |
+| **I6** | Liquid accounts (cash/bank/mobile) never go below 0 unless `funds.allow_overdraft = 1`. Inventory and `asset_receivable` never go below 0 (`LEDGER:NEGATIVE_INVENTORY`, `LEDGER:LOAN_OVERCOLLECTED`). `liability_loan` never goes above 0 (`LEDGER:LOAN_OVERREPAID`) | `la_balance_guard`, `la_liability_guard` |
 | **I7** | Ledger accounts are never deleted and their identity never changes | `la_identity_immutable`, `la_no_delete` |
 | **I8** | Each line is one-sided: `(debit>0) XOR (credit>0)`, both ≥ 0 | CHECK `jl_one_side_ck` |
 | **I9** | No posting into a month listed in `period_locks` | `je_before_post` |
@@ -67,7 +68,7 @@ db.transaction('write'):
   1. If idempotency_key exists → return the existing entry (no-op).
   2. Authorise: role + head scope (collector) + impersonation mode (read ⇒ reject).
   3. Resolve/auto-create ledger accounts:
-       key = `${fundId}:${type}:${headId ?? paymentMethodId ?? '-'}`
+       key = `${fundId}:${type}:${headId ?? paymentMethodId ?? partyId ?? '-'}`
   4. INSERT journal_entries (status='draft').
   5. INSERT journal_lines.
   6. UPDATE journal_entries SET status='posted', posted_at=now   ← triggers check I1, I5, I6, I9, I10
@@ -165,6 +166,23 @@ One `opening_balance` entry per fund: Dr asset_cash / Cr equity_opening. Only al
 - Manual reconciliation (bank transfer / static QR): the cashier matches a bank SMS/statement line to an intent, or creates the income directly. `reconciled_by` is recorded.
 - Provider fees (bKash MDR): post as a separate expense entry, head `GATEWAY_FEE`, at settlement time. Income stays gross.
 
+### 5.9 Loans (ঋণ গ্রহণ ও প্রদান)
+Parties (`parties`: `person | bank | org`) have per-fund ledger accounts (`liability_loan` for borrowing, `asset_receivable` for lending). Loan operations are cash/bank/mobile movements and never affect income or expense:
+- **Borrow (`loan_receive`):** `Dr asset_cash|bank|mobile (F)` / `Cr liability_loan:<party> (F)`. Creates a `loans` row (`direction='borrow'`, `open_entry_id`).
+- **Repay (`loan_repay`):** `Dr liability_loan:<party> (F)` / `Cr asset_cash|bank|mobile (F)`. `la_liability_guard` blocks repaying more than owed (`LEDGER:LOAN_OVERREPAID`); `la_balance_guard` blocks overspending the liquid account.
+- **Lend (`loan_give`):** `Dr asset_receivable:<party> (F)` / `Cr asset_cash|bank|mobile (F)`. `la_balance_guard` blocks overspending the liquid account. Creates a `loans` row (`direction='lend'`, `open_entry_id`).
+- **Collect (`loan_collect`):** `Dr asset_cash|bank|mobile (F)` / `Cr asset_receivable:<party> (F)`. `la_balance_guard` blocks collecting more than lent (`LEDGER:LOAN_OVERCOLLECTED`).
+- `loans.repaid_amount` tracks settled principal (`0 <= repaid_amount <= principal`); `status` moves `open → settled` when `repaid_amount = principal`.
+
+### 5.10 Intra-fund cash/bank move (একই তহবিলে নগদ ↔ ব্যাংক স্থানান্তর)
+Moving money between cash box, bank, and mobile wallets **within the same fund** (`cash_move`):
+```
+Dr asset_cash|bank|mobile (F)       amount
+Cr asset_cash|bank|mobile (F)       amount
+```
+- `je_before_post` enforces `LEDGER:CASH_MOVE_INVALID` if lines span more than one `fund_id`, mismatch a non-null header `fund_id`, or touch any non-liquid account (`type NOT IN ('asset_cash','asset_bank','asset_mobile')`).
+- Excluded from income/expense totals; leaves fund total `liquid` unchanged.
+
 ## 6. Negative balances & concurrency
 - `la_balance_guard` runs inside the posting transaction. Turso/libSQL serialises write transactions, so two cashiers spending the last ৳500 at the same moment cannot both succeed. The second gets `LEDGER:NEGATIVE_BALANCE`.
 - The check is **per liquid account**, not per fund total. Cash box money cannot pay a bank cheque.
@@ -175,7 +193,7 @@ One `opening_balance` entry per fund: Dr asset_cash / Cr equity_opening. Only al
 - Back-dating within an open month is allowed for inst_admin/cashier up to `settings.backdateDays` (default 7). Collectors always post with today's date.
 
 ## 8. Reports (read-only, derived)
-- **Fund balance** = `v_fund_balances` (liquid + inventory).
+- **Fund balance** = `v_fund_balances` (`liquid`, `inventory`, `payable`, `receivable`; net = `liquid + inventory - payable + receivable`).
 - **Head-wise income/expense** for a range = Σ lines on income/expense accounts, joined to posted entries in range, grouped by fund, head and subtype. Income shown as Σcredit − Σdebit.
 - Reversals stay in the books and net out. Reports have a toggle "hide reversed pairs" (default on).
 - In-kind goods appear in a separate "পণ্য" section with quantities. Valued goods are also included in ৳ totals.

@@ -104,6 +104,9 @@ export function mapLedgerError(err: unknown): ActionErr<LedgerErrorCode> {
     if (msg.includes('ift_funds_ck') || msg.includes('ift_amount_ck') || msg.includes('ift_reason_ck')) {
       return { ok: false, code: 'INVALID_INPUT' };
     }
+    if (msg.includes('loans_principal_ck') || msg.includes('loans_repaid_ck') || msg.includes('loans_dir_ck') || msg.includes('parties_type_ck')) {
+      return { ok: false, code: 'INVALID_INPUT' };
+    }
   }
 
   return { ok: false, code: 'SERVER_ERROR' };

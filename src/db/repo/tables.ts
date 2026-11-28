@@ -31,6 +31,8 @@ export const tables = {
   paymentIntents: s.paymentIntents,
   attachments: s.attachments,
   feedback: s.feedback,
+  parties: s.parties,
+  loans: s.loans,
 } as const;
 
 export type TenantTable = (typeof tables)[keyof typeof tables];
@@ -62,4 +64,5 @@ export const LEDGER_OWNED: ReadonlySet<TenantTable> = new Set<TenantTable>([
   tables.periodLocks,
   tables.paymentIntents,
   tables.impersonationSessions,
+  tables.loans,
 ]);

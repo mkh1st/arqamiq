@@ -51,16 +51,24 @@ export const ACCOUNT_TYPES = [
   'asset_bank', // bank account (per payment method)
   'asset_mobile', // bKash / Nagad / Bangla QR settlement (per payment method)
   'asset_inventory', // valued in-kind goods held by a fund
+  'asset_receivable', // loan given to a party (lender asset, per fund × party)
+  'liability_loan', // loan borrowed from a party (liability, per fund × party)
   'equity_interfund', // inter-fund clearing (sums to 0 across all funds)
   'equity_opening', // opening balance equity (migration from paper books)
   'income', // per (fund, head)
   'expense', // per (fund, head)
 ] as const;
 export const LIQUID_ACCOUNT_TYPES = ['asset_cash', 'asset_bank', 'asset_mobile'] as const;
+export const PARTY_TYPES = ['person', 'bank', 'org'] as const;
 export const ENTRY_TYPES = [
   'income',
   'expense',
   'transfer',
+  'cash_move',
+  'loan_receive',
+  'loan_repay',
+  'loan_give',
+  'loan_collect',
   'goods_receipt',
   'goods_sale',
   'goods_distribution',
@@ -358,7 +366,7 @@ export const paymentMethods = sqliteTable(
 
 // ═════════════════════════ DOUBLE-ENTRY LEDGER ═════════════════════════
 /**
- * Chart of accounts, auto-provisioned per (fund × type × head|paymentMethod).
+ * Chart of accounts, auto-provisioned per (fund × type × head|paymentMethod|party).
  * `balance` = Σ(debit − credit) of POSTED lines; maintained ONLY by trigger.
  */
 export const ledgerAccounts = sqliteTable(
@@ -372,7 +380,8 @@ export const ledgerAccounts = sqliteTable(
     type: text('type', { enum: ACCOUNT_TYPES }).notNull(),
     headId: text('head_id').references(() => heads.id), // required for income/expense
     paymentMethodId: text('payment_method_id').references(() => paymentMethods.id), // required for bank/mobile
-    /** Deterministic key: `${fundId}:${type}:${headId ?? paymentMethodId ?? '-'}` (avoids NULL-in-unique). */
+    partyId: text('party_id').references((): AnySQLiteColumn => parties.id), // required for liability_loan/asset_receivable
+    /** Deterministic key: `${fundId}:${type}:${headId ?? paymentMethodId ?? partyId ?? '-'}` (avoids NULL-in-unique). */
     key: text('key').notNull(),
     name: text('name').notNull(),
     balance: integer('balance').notNull().default(0), // poisha, debit-positive. TRIGGER-MANAGED.
@@ -383,10 +392,11 @@ export const ledgerAccounts = sqliteTable(
     index('la_fund_idx').on(t.tenantId, t.fundId),
     check(
       'la_type_ck',
-      sql`${t.type} IN ('asset_cash','asset_bank','asset_mobile','asset_inventory','equity_interfund','equity_opening','income','expense')`,
+      sql`${t.type} IN ('asset_cash','asset_bank','asset_mobile','asset_inventory','asset_receivable','liability_loan','equity_interfund','equity_opening','income','expense')`,
     ),
     check('la_head_ck', sql`${t.type} NOT IN ('income','expense') OR ${t.headId} IS NOT NULL`),
     check('la_pm_ck', sql`${t.type} NOT IN ('asset_bank','asset_mobile') OR ${t.paymentMethodId} IS NOT NULL`),
+    check('la_party_ck', sql`${t.type} NOT IN ('liability_loan','asset_receivable') OR ${t.partyId} IS NOT NULL`),
   ],
 );
 
@@ -923,6 +933,63 @@ export const feedbackVotes = sqliteTable(
   (t) => [primaryKey({ columns: [t.feedbackId, t.userId] })],
 );
 
+// ═════════════════════════ PARTIES & LOANS ═════════════════════════
+export const parties = sqliteTable(
+  'parties',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    type: text('type', { enum: PARTY_TYPES }).notNull(),
+    name: text('name').notNull(),
+    nameBn: text('name_bn'),
+    mobile: text('mobile'),
+    address: text('address'),
+    notes: text('notes'),
+    isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('parties_tenant_idx').on(t.tenantId),
+    check('parties_type_ck', sql`${t.type} IN ('person','bank','org')`),
+  ],
+);
+
+export const loans = sqliteTable(
+  'loans',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    direction: text('direction', { enum: ['borrow', 'lend'] }).notNull(),
+    partyId: text('party_id')
+      .notNull()
+      .references(() => parties.id),
+    fundId: text('fund_id')
+      .notNull()
+      .references(() => funds.id),
+    principal: integer('principal').notNull(), // poisha > 0
+    repaidAmount: integer('repaid_amount').notNull().default(0), // poisha
+    openedOn: text('opened_on').notNull(), // 'YYYY-MM-DD' Asia/Dhaka
+    dueOn: text('due_on'), // nullable 'YYYY-MM-DD'
+    status: text('status', { enum: ['open', 'settled'] }).notNull().default('open'),
+    note: text('note'),
+    openEntryId: text('open_entry_id')
+      .notNull()
+      .references(() => journalEntries.id),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('loans_tenant_party_idx').on(t.tenantId, t.partyId),
+    check('loans_principal_ck', sql`${t.principal} > 0`),
+    check('loans_repaid_ck', sql`${t.repaidAmount} >= 0 AND ${t.repaidAmount} <= ${t.principal}`),
+    check('loans_dir_ck', sql`${t.direction} IN ('borrow','lend')`),
+  ],
+);
+
 // ═════════════════════════ VIEWS ═════════════════════════
 /** Per-fund balances derived from the trigger-maintained account balances. */
 export const vFundBalances = sqliteView('v_fund_balances', {
@@ -930,10 +997,14 @@ export const vFundBalances = sqliteView('v_fund_balances', {
   fundId: text('fund_id').notNull(),
   liquid: integer('liquid').notNull(),
   inventory: integer('inventory').notNull(),
+  payable: integer('payable').notNull(),
+  receivable: integer('receivable').notNull(),
 }).as(
   sql`SELECT f.tenant_id AS tenant_id, f.id AS fund_id,
         COALESCE(SUM(CASE WHEN a.type IN ('asset_cash','asset_bank','asset_mobile') THEN a.balance END),0) AS liquid,
-        COALESCE(SUM(CASE WHEN a.type = 'asset_inventory' THEN a.balance END),0) AS inventory
+        COALESCE(SUM(CASE WHEN a.type = 'asset_inventory' THEN a.balance END),0) AS inventory,
+        COALESCE(SUM(CASE WHEN a.type = 'liability_loan' THEN -a.balance END),0) AS payable,
+        COALESCE(SUM(CASE WHEN a.type = 'asset_receivable' THEN a.balance END),0) AS receivable
       FROM funds f LEFT JOIN ledger_accounts a ON a.fund_id = f.id
       GROUP BY f.tenant_id, f.id`,
 );

@@ -18,6 +18,7 @@ export interface LedgerAccountSpec {
   type: (typeof ACCOUNT_TYPES)[number];
   headId: string | null;
   paymentMethodId: string | null;
+  partyId?: string | null;
   key: string;
   name: string;
 }
@@ -313,7 +314,7 @@ export function createTenantDb(ctx: Ctx, { db, client }: TenantDbDeps, opts: { l
 
       await d
         .insert(tables.ledgerAccounts)
-        .values({ ...spec, tenantId }) // tenantId last: it always wins
+        .values({ ...spec, partyId: spec.partyId ?? null, tenantId }) // tenantId last: it always wins
         .onConflictDoNothing({ target: [tables.ledgerAccounts.tenantId, tables.ledgerAccounts.key] });
 
       const [created] = await d.select().from(tables.ledgerAccounts).where(cond).limit(1);

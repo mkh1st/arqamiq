@@ -35,11 +35,22 @@ export type LedgerDeps = TenantDbDeps;
 
 export function accountKey(
   fundId: string,
-  type: 'asset_cash' | 'asset_bank' | 'asset_mobile' | 'asset_inventory' | 'equity_interfund' | 'equity_opening' | 'income' | 'expense',
+  type:
+    | 'asset_cash'
+    | 'asset_bank'
+    | 'asset_mobile'
+    | 'asset_inventory'
+    | 'asset_receivable'
+    | 'liability_loan'
+    | 'equity_interfund'
+    | 'equity_opening'
+    | 'income'
+    | 'expense',
   headId: string | null,
   paymentMethodId: string | null,
+  partyId: string | null = null,
 ): string {
-  return `${fundId}:${type}:${headId ?? paymentMethodId ?? '-'}`;
+  return `${fundId}:${type}:${headId ?? paymentMethodId ?? partyId ?? '-'}`;
 }
 
 export function liquidAccountType(pmType: 'cash' | 'bank' | 'bkash' | 'nagad' | 'bangla_qr'): 'asset_cash' | 'asset_bank' | 'asset_mobile' {

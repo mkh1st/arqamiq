@@ -83,7 +83,7 @@ await run([
 
 type Line = [account: string, fund: string, head: string | null, debit: number, credit: number];
 function entry(
-  o: { id?: string; tenant?: string; type?: string; date?: string; amount: number; reverses?: string },
+  o: { id?: string; tenant?: string; type?: string; date?: string; fundId?: string | null; amount: number; reverses?: string },
   lines: Line[],
   post = true,
 ): InStatement[] {
@@ -92,9 +92,9 @@ function entry(
   const date = o.date ?? '2026-11-20';
   const s: InStatement[] = [
     {
-      sql: `INSERT INTO journal_entries (id,tenant_id,type,status,entry_date,fiscal_year,amount,reverses_entry_id,reversal_reason,idempotency_key,created_by,actor_user_id,created_at)
-            VALUES (?,?,?,'draft',?,?,?,?,?,?,'u_cash','u_cash',?)`,
-      args: [id, t, o.type ?? 'income', date, Number(date.slice(0, 4)), o.amount, o.reverses ?? null,
+      sql: `INSERT INTO journal_entries (id,tenant_id,type,status,entry_date,fiscal_year,fund_id,amount,reverses_entry_id,reversal_reason,idempotency_key,created_by,actor_user_id,created_at)
+            VALUES (?,?,?,'draft',?,?,?,?,?,?,?,'u_cash','u_cash',?)`,
+      args: [id, t, o.type ?? 'income', date, Number(date.slice(0, 4)), o.fundId ?? null, o.amount, o.reverses ?? null,
         o.reverses ? 'wrong entry' : null, nid('idem'), now],
     },
     ...lines.map(([acc, fund, head, dr, cr], i) => ({
@@ -358,6 +358,121 @@ await expectErr('write mode without elevation reason', 'CHECK constraint failed'
 await run([`INSERT INTO audit_logs (id,tenant_id,actor_user_id,action,created_at) VALUES ('al1','t1','u_sa','impersonation.start',${now})`]);
 await expectErr('audit log delete', 'LEDGER:AUDIT_IMMUTABLE', [`DELETE FROM audit_logs WHERE id='al1'`]);
 await expectErr('ledger account delete', 'LEDGER:ACCOUNT_IMMUTABLE', [`DELETE FROM ledger_accounts WHERE id='a_gf_food'`]);
+
+console.log('\nLoans & intra-fund cash/bank moves');
+await run([
+  `INSERT INTO payment_methods (id,tenant_id,type,label,is_active,created_at) VALUES ('pm_gf_bank','t1','bank','Islami Bank',1,${now})`,
+  `INSERT INTO parties (id,tenant_id,type,name,name_bn,mobile,is_active,created_at,updated_at) VALUES
+     ('party_lender','t1','person','Haji Rahim','হাজী রহিম','+8801711111111',1,${now},${now}),
+     ('party_borrower','t1','org','Alor Pothe','আলোর পথে',NULL,1,${now},${now})`,
+  `INSERT INTO ledger_accounts (id,tenant_id,fund_id,type,payment_method_id,key,name,created_at) VALUES
+     ('a_gf_bank','t1','GF','asset_bank','pm_gf_bank','GF:asset_bank:pm_gf_bank','GF Islami Bank',${now})`,
+  `INSERT INTO ledger_accounts (id,tenant_id,fund_id,type,party_id,key,name,created_at) VALUES
+     ('a_gf_liab','t1','GF','liability_loan','party_lender','GF:liability_loan:party_lender','GF Loan Payable (Haji Rahim)',${now}),
+     ('a_gf_recv','t1','GF','asset_receivable','party_borrower','GF:asset_receivable:party_borrower','GF Loan Receivable (Alor Pothe)',${now})`,
+]);
+await expectErr('la_party_ck requires party_id on liability_loan', 'CHECK constraint failed', [
+  `INSERT INTO ledger_accounts (id,tenant_id,fund_id,type,party_id,key,name,created_at) VALUES ('a_bad_liab','t1','GF','liability_loan',NULL,'GF:liability_loan:-','Bad',${now})`]);
+await expectErr('I7 party_id is immutable on ledger_accounts', 'LEDGER:ACCOUNT_IMMUTABLE', [
+  `UPDATE ledger_accounts SET party_id='party_borrower' WHERE id='a_gf_liab'`]);
+
+// 1. loan_receive: borrow ৳1,000 into GF cash
+await expectOk('loan_receive (borrow ৳1,000)', [
+  ...entry({ id: 'je_loan_rec', type: 'loan_receive', fundId: 'GF', amount: 100000 }, [
+    ['a_gf_cash', 'GF', null, 100000, 0],
+    ['a_gf_liab', 'GF', null, 0, 100000],
+  ]),
+  `INSERT INTO loans (id,tenant_id,direction,party_id,fund_id,principal,repaid_amount,opened_on,status,open_entry_id,created_by,created_at,updated_at)
+   VALUES ('loan_b1','t1','borrow','party_lender','GF',100000,0,'2026-11-20','open','je_loan_rec','u_admin',${now},${now})`,
+]);
+(await bal('a_gf_liab')) === -100000 ? ok('liability_loan balance = -100000') : bad('loan_receive bal', String(await bal('a_gf_liab')));
+
+// 2. loan_repay: partial repay ৳400, then block over-repay ৳700
+await expectOk('loan_repay (repay ৳400)', [
+  ...entry({ id: 'je_loan_rep1', type: 'loan_repay', fundId: 'GF', amount: 40000 }, [
+    ['a_gf_liab', 'GF', null, 40000, 0],
+    ['a_gf_cash', 'GF', null, 0, 40000],
+  ]),
+  `UPDATE loans SET repaid_amount=40000, updated_at=${now} WHERE id='loan_b1'`,
+]);
+await expectErr('I6 loan over-repay blocked', 'LEDGER:LOAN_OVERREPAID', entry({ type: 'loan_repay', fundId: 'GF', amount: 70000 }, [
+  ['a_gf_liab', 'GF', null, 70000, 0],
+  ['a_gf_cash', 'GF', null, 0, 70000],
+]));
+await expectErr('loans_repaid_ck blocks repaid_amount > principal', 'CHECK constraint failed', [
+  `UPDATE loans SET repaid_amount=100001 WHERE id='loan_b1'`]);
+
+// 3. loan_give: lend ৳500 from GF cash
+await expectOk('loan_give (lend ৳500)', [
+  ...entry({ id: 'je_loan_give', type: 'loan_give', fundId: 'GF', amount: 50000 }, [
+    ['a_gf_recv', 'GF', null, 50000, 0],
+    ['a_gf_cash', 'GF', null, 0, 50000],
+  ]),
+  `INSERT INTO loans (id,tenant_id,direction,party_id,fund_id,principal,repaid_amount,opened_on,status,open_entry_id,created_by,created_at,updated_at)
+   VALUES ('loan_l1','t1','lend','party_borrower','GF',50000,0,'2026-11-20','open','je_loan_give','u_admin',${now},${now})`,
+]);
+(await bal('a_gf_recv')) === 50000 ? ok('asset_receivable balance = +50000') : bad('loan_give bal', String(await bal('a_gf_recv')));
+
+// 4. loan_collect: collect ৳200, then block over-collect ৳400
+await expectOk('loan_collect (collect ৳200)', [
+  ...entry({ id: 'je_loan_col1', type: 'loan_collect', fundId: 'GF', amount: 20000 }, [
+    ['a_gf_cash', 'GF', null, 20000, 0],
+    ['a_gf_recv', 'GF', null, 0, 20000],
+  ]),
+  `UPDATE loans SET repaid_amount=20000, updated_at=${now} WHERE id='loan_l1'`,
+]);
+await expectErr('I6 loan over-collect blocked', 'LEDGER:LOAN_OVERCOLLECTED', entry({ type: 'loan_collect', fundId: 'GF', amount: 40000 }, [
+  ['a_gf_cash', 'GF', null, 40000, 0],
+  ['a_gf_recv', 'GF', null, 0, 40000],
+]));
+
+// 5. cash_move: intra-fund cash -> bank ৳300, plus invalid cash_move guards
+const gfCashBeforeMove = await bal('a_gf_cash');
+await expectOk('cash_move (GF cash -> GF bank ৳300)', entry({ id: 'je_cm1', type: 'cash_move', fundId: 'GF', amount: 30000 }, [
+  ['a_gf_bank', 'GF', null, 30000, 0],
+  ['a_gf_cash', 'GF', null, 0, 30000],
+]));
+(await bal('a_gf_cash')) === gfCashBeforeMove - 30000 && (await bal('a_gf_bank')) === 30000
+  ? ok('cash_move moved ৳300 from cash to bank')
+  : bad('cash_move balances', `cash=${await bal('a_gf_cash')} bank=${await bal('a_gf_bank')}`);
+
+await expectErr('cash_move across two funds blocked', 'LEDGER:CASH_MOVE_INVALID', entry({ type: 'cash_move', amount: 10000 }, [
+  ['a_mf_cash', 'MF', null, 10000, 0],
+  ['a_gf_cash', 'GF', null, 0, 10000],
+]));
+await expectErr('cash_move header fund_id mismatch blocked', 'LEDGER:CASH_MOVE_INVALID', entry({ type: 'cash_move', fundId: 'MF', amount: 10000 }, [
+  ['a_gf_bank', 'GF', null, 10000, 0],
+  ['a_gf_cash', 'GF', null, 0, 10000],
+]));
+await expectErr('cash_move touching non-liquid account blocked', 'LEDGER:CASH_MOVE_INVALID', entry({ type: 'cash_move', fundId: 'GF', amount: 10000 }, [
+  ['a_gf_inv', 'GF', null, 10000, 0],
+  ['a_gf_cash', 'GF', null, 0, 10000],
+]));
+
+// 6. Reversals of loan_repay, loan_collect, and cash_move
+await expectOk('reverse loan_repay restores liability', entry({ type: 'reversal', fundId: 'GF', amount: 40000, reverses: 'je_loan_rep1' }, [
+  ['a_gf_cash', 'GF', null, 40000, 0],
+  ['a_gf_liab', 'GF', null, 0, 40000],
+]));
+await expectOk('reverse loan_collect restores receivable', entry({ type: 'reversal', fundId: 'GF', amount: 20000, reverses: 'je_loan_col1' }, [
+  ['a_gf_recv', 'GF', null, 20000, 0],
+  ['a_gf_cash', 'GF', null, 0, 20000],
+]));
+await expectOk('reverse cash_move restores cash and bank', entry({ type: 'reversal', fundId: 'GF', amount: 30000, reverses: 'je_cm1' }, [
+  ['a_gf_cash', 'GF', null, 30000, 0],
+  ['a_gf_bank', 'GF', null, 0, 30000],
+]));
+
+// 7. v_fund_balances check: liquid, inventory, payable, receivable & net (liquid - payable + receivable)
+const vfbGf = await one(`SELECT liquid, inventory, payable, receivable FROM v_fund_balances WHERE tenant_id='t1' AND fund_id='GF'`);
+const expectedGfLiquid = (await bal('a_gf_cash')) + (await bal('a_gf_bank'));
+Number(vfbGf.liquid) === expectedGfLiquid &&
+Number(vfbGf.inventory) === 200000 &&
+Number(vfbGf.payable) === 100000 &&
+Number(vfbGf.receivable) === 50000 &&
+Number(vfbGf.liquid) - Number(vfbGf.payable) + Number(vfbGf.receivable) === expectedGfLiquid - 100000 + 50000
+  ? ok(`v_fund_balances GF matches (liquid=${vfbGf.liquid}, inv=${vfbGf.inventory}, payable=${vfbGf.payable}, recv=${vfbGf.receivable})`)
+  : bad('v_fund_balances GF', JSON.stringify(vfbGf));
 
 // final reconciliation: cached balances == Σ posted lines
 const drift = await one(`SELECT COUNT(*) n FROM ledger_accounts a WHERE a.balance <> COALESCE((SELECT SUM(l.debit-l.credit) FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id AND e.status='posted' WHERE l.account_id=a.id),0)`);

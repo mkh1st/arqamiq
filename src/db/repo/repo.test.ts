@@ -260,7 +260,7 @@ describe('tenantDb: isolation (tenant B can never read or write tenant A rows)',
 });
 
 describe('ledger-owned tables are read-only through tenantDb (AGENT_SKILLS rule 1: only src/server/ledger writes money)', () => {
-  const ledgerOwned = ['journalEntries', 'journalLines', 'ledgerAccounts', 'receipts', 'receiptSequences', 'pledgeAllocations', 'interfundTransfers', 'inventoryItems', 'inventoryMovements', 'periodLocks', 'paymentIntents', 'impersonationSessions'] as const;
+  const ledgerOwned = ['journalEntries', 'journalLines', 'ledgerAccounts', 'receipts', 'receiptSequences', 'pledgeAllocations', 'interfundTransfers', 'inventoryItems', 'inventoryMovements', 'periodLocks', 'paymentIntents', 'impersonationSessions', 'loans'] as const;
 
   it.each(ledgerOwned)('%s: insert and update are refused, reads still work', async (name) => {
     const t = tdb(ctxA);
@@ -428,8 +428,8 @@ describe('structural: every tenant-owned table is registered (a new table cannot
     for (const [name, reason] of Object.entries(EXEMPT_TABLES)) expect(reason.length, name).toBeGreaterThan(20);
   });
 
-  it('lists the tables it covers (25 today)', () => {
-    expect(Object.keys(tables)).toHaveLength(25);
+  it('lists the tables it covers (27 today)', () => {
+    expect(Object.keys(tables)).toHaveLength(27);
     expect(getTableName(tables.funds)).toBe('funds');
   });
 });
