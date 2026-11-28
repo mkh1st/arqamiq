@@ -148,7 +148,14 @@
     "fundGoods": "পণ্য",
     "totalBalance": "মোট",
     "quickActions": "দ্রুত কাজ",
-    "newEntry": "নতুন এন্ট্রি"
+    "newEntry": "নতুন এন্ট্রি",
+    "loansDueTitle": "আসন্ন ও মেয়াদোত্তীর্ণ ঋণ",
+    "loansDueOverdue": "মেয়াদোত্তীর্ণ ({date})",
+    "loansDueToday": "আজ শেষ তারিখ",
+    "loansDueUpcoming": "শেষ তারিখ {date}",
+    "loansDueViewAll": "সব ঋণ দেখুন",
+    "loansDueBorrow": "পরিশোধযোগ্য",
+    "loansDueLend": "আদায়যোগ্য"
   },
   "institution": {
     "title": "আপনার প্রতিষ্ঠান খুলুন",
@@ -326,6 +333,9 @@
       "SUBTYPE_INACTIVE": "নির্বাচিত উপখাতটি নিষ্ক্রিয় করা আছে।",
       "PAYMENT_METHOD_INACTIVE": "নির্বাচিত মাধ্যমটি নিষ্ক্রিয় করা আছে।",
       "DONOR_INACTIVE": "নির্বাচিত দাতা নিষ্ক্রিয় অবস্থায় আছেন।",
+      "PARTY_INACTIVE": "নির্বাচিত পক্ষটি নিষ্ক্রিয় অবস্থায় আছে।",
+      "LOAN_DIRECTION_MISMATCH": "এই কাজটি ঋণের ধরনের (গ্রহণ/প্রদান) সাথে মেলে না।",
+      "LOAN_VOIDED": "এই ঋণের শুরুর এন্ট্রি বাতিল হয়েছে, তাই এতে পরিশোধ বা আদায় করা যাবে না।",
       "VOUCHER_REQUIRED": "এই অঙ্কের খরচের সাথে ভাউচারের ছবি বা নথি সংযুক্ত করা আবশ্যক।",
       "INVALID_ATTACHMENT": "সংযুক্ত ফাইলটি বৈধ নয় অথবা এই প্রতিষ্ঠানের অন্তর্ভুক্ত নয়।",
       "FUTURE_DATE": "ভবিষ্যতের তারিখে হিসাব লেখা যায় না।",
@@ -498,7 +508,11 @@
       "goodsQuantity": "পণ্যের পরিমাণ",
       "estimatedValue": "আনুমানিক মূল্য",
       "unvaluedMemo": "অমূল্যায়িত পণ্য মেমো রসিদ",
-      "location": "সংরক্ষণের স্থান"
+      "location": "সংরক্ষণের স্থান",
+      "purpose": "উদ্দেশ্য",
+      "party": "পক্ষ",
+      "loanReceive": "ঋণ গ্রহণ (করজ)",
+      "loanCollect": "ঋণ আদায়"
     },
     "actions": {
       "shareWhatsapp": "WhatsApp-এ শেয়ার",
@@ -1534,6 +1548,140 @@
         "viewReceipt": "রসিদ দেখুন",
         "quantity": "পরিমাণ: {qty} {unit}"
       }
+    }
+  },
+  "loans": {
+    "title": "ঋণ হিসাব",
+    "subtitle": "ব্যক্তি, ব্যাংক বা প্রতিষ্ঠান থেকে ঋণ গ্রহণ ও প্রদান ট্র্যাক করুন—এগুলো আয় বা ব্যয়ে যুক্ত হয় না।",
+    "readonlyNotice": "এই প্রতিষ্ঠানটি স্থগিত অবস্থায় আছে। নতুন ঋণ এন্ট্রি বা পরিশোধ করা যাবে না।",
+    "noPartiesTitle": "এখনও কোনো সক্রিয় পক্ষ নেই",
+    "noPartiesDesc": "ঋণ এন্ট্রি করার আগে সেটিংস → মডিউল ও পক্ষ থেকে ব্যক্তি, ব্যাংক বা প্রতিষ্ঠান যোগ করুন।",
+    "managePartiesLink": "পক্ষ পরিচালনা করুন",
+    "summary": {
+      "borrowedOpen": "মোট পরিশোধযোগ্য (গৃহীত ঋণ)",
+      "lentOpen": "মোট প্রাপ্য (প্রদত্ত ঋণ)",
+      "overdueCount": "{count}টি মেয়াদোত্তীর্ণ ঋণ"
+    },
+    "tabs": {
+      "borrow": "গৃহীত ঋণ (দেনা)",
+      "lend": "প্রদত্ত ঋণ (পাওনা)"
+    },
+    "actions": {
+      "openBorrow": "ঋণ গ্রহণ",
+      "openLend": "ঋণ প্রদান",
+      "repay": "পরিশোধ",
+      "collect": "আদায়",
+      "viewDetail": "বিস্তারিত",
+      "viewReceipt": "রসিদ",
+      "backToLoans": "ঋণ তালিকায় ফিরুন",
+      "reverse": "বাতিল করুন",
+      "close": "বন্ধ করুন"
+    },
+    "partySummary": {
+      "title": "পক্ষভিত্তিক বকেয়া সারসংক্ষেপ",
+      "borrowOutstanding": "আমাদের দেনা",
+      "lendOutstanding": "আমাদের পাওনা",
+      "openLoans": "{count}টি চলমান"
+    },
+    "list": {
+      "emptyBorrow": "এখনও কোনো গৃহীত ঋণ রেকর্ড করা হয়নি।",
+      "emptyLend": "এখনও কোনো প্রদত্ত ঋণ রেকর্ড করা হয়নি।",
+      "principal": "মূল টাকা",
+      "repaid": "পরিশোধিত",
+      "collected": "আদায় হয়েছে",
+      "remaining": "বাকি",
+      "openedOn": "তারিখ {date}",
+      "dueOn": "শেষ তারিখ {date}",
+      "overdueBadge": "মেয়াদোত্তীর্ণ",
+      "settledBadge": "সম্পন্ন",
+      "openBadge": "চলমান",
+      "reversedBadge": "বাতিলকৃত"
+    },
+    "partyTypes": {
+      "person": "ব্যক্তি",
+      "bank": "ব্যাংক",
+      "org": "প্রতিষ্ঠান"
+    },
+    "form": {
+      "borrowTitle": "গৃহীত ঋণ রেকর্ড করুন",
+      "borrowDesc": "নির্বাচিত তহবিলে টাকা যোগ হবে এবং সংশ্লিষ্ট পক্ষের নামে ঋণ দেনা তৈরি হবে।",
+      "lendTitle": "প্রদত্ত ঋণ রেকর্ড করুন",
+      "lendDesc": "নির্বাচিত তহবিল থেকে টাকা প্রদান হবে এবং সংশ্লিষ্ট পক্ষের নামে পাওনা তৈরি হবে।",
+      "fundLabel": "তহবিল",
+      "partyLabel": "পক্ষ",
+      "methodLabel": "পেমেন্ট অ্যাকাউন্ট",
+      "availableBalance": "বর্তমান জমা: {amount}",
+      "principalLabel": "মূল পরিমাণ (৳)",
+      "principalPlaceholder": "যেমন: ৫০০০",
+      "entryDateLabel": "তারিখ",
+      "dueOnLabel": "পরিশোধের শেষ তারিখ (ঐচ্ছিক)",
+      "noteLabel": "নোট (ঐচ্ছিক)",
+      "notePlaceholder": "যেমন: কর্জে হাসানা / জরুরি অগ্রিম",
+      "submitBorrow": "গৃহীত ঋণ সংরক্ষণ করুন",
+      "submitLend": "প্রদত্ত ঋণ সংরক্ষণ করুন",
+      "submitting": "সংরক্ষণ হচ্ছে...",
+      "borrowSuccess": "গৃহীত ঋণ রেকর্ড হয়েছে",
+      "lendSuccess": "প্রদত্ত ঋণ রেকর্ড হয়েছে"
+    },
+    "settleForm": {
+      "repayTitle": "ঋণ পরিশোধ করুন",
+      "collectTitle": "প্রদত্ত ঋণ আদায় করুন",
+      "repayDesc": "বাকি পরিশোধযোগ্য: {remaining}",
+      "collectDesc": "বাকি আদায়যোগ্য: {remaining}",
+      "methodLabel": "পেমেন্ট অ্যাকাউন্ট",
+      "amountLabel": "পরিমাণ (৳)",
+      "fullRemainingBtn": "সম্পূর্ণ ({amount})",
+      "entryDateLabel": "তারিখ",
+      "memoLabel": "নোট (ঐচ্ছিক)",
+      "submitRepay": "পরিশোধ নিশ্চিত করুন",
+      "submitCollect": "আদায় নিশ্চিত করুন",
+      "submitting": "পোস্ট হচ্ছে...",
+      "repaySuccess": "ঋণ পরিশোধ সম্পন্ন হয়েছে",
+      "collectSuccess": "ঋণ আদায় সম্পন্ন হয়েছে"
+    },
+    "detail": {
+      "title": "ঋণের বিস্তারিত",
+      "directionBorrow": "গৃহীত ঋণ (দেনা)",
+      "directionLend": "প্রদত্ত ঋণ (পাওনা)",
+      "fundLabel": "তহবিল",
+      "partyLabel": "পক্ষ",
+      "openedOnLabel": "শুরুর তারিখ",
+      "dueOnLabel": "শেষ তারিখ",
+      "noDueDate": "নির্ধারিত নয়",
+      "methodLabel": "অ্যাকাউন্ট",
+      "recordedByLabel": "এন্ট্রিকারী",
+      "noteLabel": "নোট",
+      "openReceiptLabel": "শুরুর রসিদ",
+      "partySummaryTitle": "{party}-এর সাথে মোট হিসাব",
+      "timelineTitle": "পরিশোধ ও আদায়ের ইতিহাস",
+      "timelineEmpty": "এখনও কোনো পরিশোধ বা আদায় রেকর্ড করা হয়নি।",
+      "reversalBadge": "সংশোধন (বাতিল)",
+      "reversedBadge": "বাতিলকৃত",
+      "voidedReceiptBadge": "বাতিল রসিদ",
+      "repayEntryLabel": "পরিশোধ",
+      "collectEntryLabel": "আদায়",
+      "reversalEntryLabel": "বাতিল এন্ট্রি"
+    },
+    "reverse": {
+      "title": "ঋণ এন্ট্রি বাতিল করুন",
+      "desc": "বিপরীত সংশোধন এন্ট্রি পোস্ট হবে, সংশ্লিষ্ট রসিদ বাতিল হবে এবং ঋণের বকেয়া পূর্বাবস্থায় ফিরবে।",
+      "reasonLabel": "বাতিলের কারণ",
+      "reasonPlaceholder": "যেমন: ভুল পরিমাণ লেখা হয়েছিল",
+      "reasonRequired": "বাতিলের কারণ লিখুন",
+      "submit": "বাতিল নিশ্চিত করুন",
+      "submitting": "বাতিল হচ্ছে...",
+      "success": "এন্ট্রি বাতিল হয়েছে"
+    },
+    "validation": {
+      "fundRequired": "তহবিল নির্বাচন করুন",
+      "partyRequired": "পক্ষ নির্বাচন করুন",
+      "methodRequired": "পেমেন্ট অ্যাকাউন্ট নির্বাচন করুন",
+      "amountRequired": "টাকার পরিমাণ লিখুন",
+      "amountPositive": "টাকার পরিমাণ শূন্যের চেয়ে বেশি হতে হবে",
+      "amountInvalid": "সঠিক টাকার পরিমাণ লিখুন (যেমন: ৫০০ বা ৫০০.৫০)",
+      "amountTooManyDecimals": "সর্বোচ্চ ২ দশমিক স্থান পর্যন্ত লিখুন",
+      "amountTooLarge": "টাকার পরিমাণ নির্ধারিত সর্বোচ্চ সীমা ছাড়িয়ে গেছে",
+      "exceedsRemaining": "টাকার পরিমাণ বাকি বকেয়ার ({remaining}) চেয়ে বেশি হতে পারে না"
     }
   }
 }

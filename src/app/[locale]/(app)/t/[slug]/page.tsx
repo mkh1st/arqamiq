@@ -1,13 +1,15 @@
-import { AlertTriangle, Paperclip, Plus } from 'lucide-react';
+import { AlertTriangle, Clock, Paperclip, Plus } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import { Button } from '@/components/ui/button';
 import { Money } from '@/components/ui/money';
 import { EmptyState } from '@/components/ui/states';
 import { Link } from '@/i18n/navigation';
 import { displayName } from '@/lib/display-name';
+import { formatTaka } from '@/lib/money';
 import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
 import { can } from '@/server/auth/rbac';
+import { getUpcomingDueLoans } from '@/server/ledger/loan';
 import { getDashboardData } from '@/server/reports/dashboard';
 
 function formatMonthDisplay(ym: string, locale: 'bn' | 'en'): string {
@@ -25,8 +27,10 @@ export default async function TenantHome({ params }: { params: Promise<{ locale:
   const ctx = await getCtx(slug);
   const lang = locale === 'en' ? 'en' : 'bn';
   const { db, client } = getAuth();
-  const [data, t] = await Promise.all([
+  const showDueLoans = ctx.tenant.modules.loans && ctx.role !== 'collector';
+  const [data, dueLoans, t] = await Promise.all([
     getDashboardData(ctx, { db, client }),
+    showDueLoans ? getUpcomingDueLoans(ctx, { db, client }) : Promise.resolve([]),
     getTranslations(),
   ]);
 
@@ -194,6 +198,59 @@ export default async function TenantHome({ params }: { params: Promise<{ locale:
           </ul>
         )}
       </section>
+
+      {showDueLoans && dueLoans.length > 0 && (
+        <section
+          aria-label={t('dashboard.loansDueTitle')}
+          data-testid="dash-loans-due"
+          className="flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white p-4"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="inline-flex items-center gap-1.5 text-base font-semibold text-slate-900">
+              <Clock aria-hidden="true" className="size-4 text-amber-700" />
+              <span>{t('dashboard.loansDueTitle')}</span>
+            </h2>
+            <Link
+              href={`/t/${ctx.tenant.slug}/loans`}
+              data-testid="dash-loans-due-all"
+              className="inline-flex min-h-11 items-center text-xs font-semibold text-brand underline underline-offset-4"
+            >
+              {t('dashboard.loansDueViewAll')}
+            </Link>
+          </div>
+          <ul className="flex flex-col gap-2">
+            {dueLoans.slice(0, 5).map((item) => {
+              const partyDisplay = displayName({ name: item.partyName, nameBn: item.partyNameBn }, lang);
+              return (
+                <li key={item.id}>
+                  <Link
+                    href={`/t/${ctx.tenant.slug}/loans/${item.id}`}
+                    data-testid={`dash-due-loan-${item.id}`}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5 hover:bg-slate-100"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-slate-900">{partyDisplay}</p>
+                      <p className="mt-0.5 text-xs text-slate-600">
+                        {item.direction === 'borrow' ? t('dashboard.loansDueBorrow') : t('dashboard.loansDueLend')} ·{' '}
+                        <span className={item.isOverdue ? 'font-semibold text-expense' : 'text-amber-800'}>
+                          {item.isOverdue
+                            ? t('dashboard.loansDueOverdue', { date: item.dueOn })
+                            : item.isDueToday
+                              ? t('dashboard.loansDueToday')
+                              : t('dashboard.loansDueUpcoming', { date: item.dueOn })}
+                        </span>
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-semibold tabular-nums text-slate-900">
+                      {formatTaka(item.remainingAmount, lang)}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       <div className="flex flex-col gap-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

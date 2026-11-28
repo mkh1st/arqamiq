@@ -148,7 +148,14 @@
     "fundGoods": "Goods",
     "totalBalance": "Total",
     "quickActions": "Quick actions",
-    "newEntry": "New entry"
+    "newEntry": "New entry",
+    "loansDueTitle": "Loans due soon & overdue",
+    "loansDueOverdue": "Overdue ({date})",
+    "loansDueToday": "Due today",
+    "loansDueUpcoming": "Due {date}",
+    "loansDueViewAll": "All loans",
+    "loansDueBorrow": "Payable",
+    "loansDueLend": "Receivable"
   },
   "institution": {
     "title": "Set up your institution",
@@ -326,6 +333,9 @@
       "SUBTYPE_INACTIVE": "The selected sub-type is inactive.",
       "PAYMENT_METHOD_INACTIVE": "The selected payment method is inactive.",
       "DONOR_INACTIVE": "The selected donor is inactive.",
+      "PARTY_INACTIVE": "The selected party is inactive.",
+      "LOAN_DIRECTION_MISMATCH": "This action does not match the loan's direction (borrow/lend).",
+      "LOAN_VOIDED": "This loan's opening entry has been reversed and cannot accept repayments.",
       "VOUCHER_REQUIRED": "A voucher photo or document is required for expenses at or above the limit.",
       "INVALID_ATTACHMENT": "The attached file is invalid or does not belong to this institution.",
       "FUTURE_DATE": "Entries cannot be dated in the future.",
@@ -498,7 +508,11 @@
       "goodsQuantity": "Quantity",
       "estimatedValue": "Estimated value",
       "unvaluedMemo": "Unvalued goods memo receipt",
-      "location": "Storage location"
+      "location": "Storage location",
+      "purpose": "Purpose",
+      "party": "Party",
+      "loanReceive": "Loan received (Borrowed)",
+      "loanCollect": "Loan collected"
     },
     "actions": {
       "shareWhatsapp": "Share on WhatsApp",
@@ -1534,6 +1548,140 @@
         "viewReceipt": "View receipt",
         "quantity": "Qty: {qty} {unit}"
       }
+    }
+  },
+  "loans": {
+    "title": "Loans",
+    "subtitle": "Track money borrowed from or lent to persons, banks, and organizations without affecting income or expense.",
+    "readonlyNotice": "This institution is suspended. Loan entries cannot be created or repaid.",
+    "noPartiesTitle": "No active parties yet",
+    "noPartiesDesc": "Add a person, bank, or organization under Settings → Modules & Parties before recording loans.",
+    "managePartiesLink": "Manage parties",
+    "summary": {
+      "borrowedOpen": "Total payable (borrowed)",
+      "lentOpen": "Total receivable (lent)",
+      "overdueCount": "{count, plural, one {# overdue loan} other {# overdue loans}}"
+    },
+    "tabs": {
+      "borrow": "Borrowed",
+      "lend": "Lent"
+    },
+    "actions": {
+      "openBorrow": "Borrow loan",
+      "openLend": "Give loan",
+      "repay": "Repay",
+      "collect": "Collect",
+      "viewDetail": "Details",
+      "viewReceipt": "Receipt",
+      "backToLoans": "Back to loans",
+      "reverse": "Reverse",
+      "close": "Close"
+    },
+    "partySummary": {
+      "title": "Outstanding by party",
+      "borrowOutstanding": "We owe",
+      "lendOutstanding": "Owed to us",
+      "openLoans": "{count, plural, one {# open} other {# open}}"
+    },
+    "list": {
+      "emptyBorrow": "No borrowed loans recorded yet.",
+      "emptyLend": "No lent loans recorded yet.",
+      "principal": "Principal",
+      "repaid": "Repaid",
+      "collected": "Collected",
+      "remaining": "Remaining",
+      "openedOn": "Opened {date}",
+      "dueOn": "Due {date}",
+      "overdueBadge": "Overdue",
+      "settledBadge": "Settled",
+      "openBadge": "Open",
+      "reversedBadge": "Reversed"
+    },
+    "partyTypes": {
+      "person": "Person",
+      "bank": "Bank",
+      "org": "Organization"
+    },
+    "form": {
+      "borrowTitle": "Record borrowed loan",
+      "borrowDesc": "Adds borrowed money to the selected fund and records a loan payable to the party.",
+      "lendTitle": "Record loan given",
+      "lendDesc": "Disburses money from the selected fund and records a loan receivable from the party.",
+      "fundLabel": "Fund",
+      "partyLabel": "Party",
+      "methodLabel": "Payment account",
+      "availableBalance": "Available: {amount}",
+      "principalLabel": "Principal amount (৳)",
+      "principalPlaceholder": "e.g. 5000",
+      "entryDateLabel": "Date",
+      "dueOnLabel": "Due date (optional)",
+      "noteLabel": "Note (optional)",
+      "notePlaceholder": "e.g. Qard Hasanah / Emergency advance",
+      "submitBorrow": "Save borrowed loan",
+      "submitLend": "Save loan given",
+      "submitting": "Saving...",
+      "borrowSuccess": "Borrowed loan recorded",
+      "lendSuccess": "Loan given recorded"
+    },
+    "settleForm": {
+      "repayTitle": "Repay loan",
+      "collectTitle": "Collect loan repayment",
+      "repayDesc": "Remaining payable: {remaining}",
+      "collectDesc": "Remaining receivable: {remaining}",
+      "methodLabel": "Payment account",
+      "amountLabel": "Amount (৳)",
+      "fullRemainingBtn": "Full ({amount})",
+      "entryDateLabel": "Date",
+      "memoLabel": "Note (optional)",
+      "submitRepay": "Confirm repayment",
+      "submitCollect": "Confirm collection",
+      "submitting": "Posting...",
+      "repaySuccess": "Loan repayment posted",
+      "collectSuccess": "Loan collection posted"
+    },
+    "detail": {
+      "title": "Loan details",
+      "directionBorrow": "Borrowed (Payable)",
+      "directionLend": "Lent (Receivable)",
+      "fundLabel": "Fund",
+      "partyLabel": "Party",
+      "openedOnLabel": "Opened on",
+      "dueOnLabel": "Due date",
+      "noDueDate": "Not set",
+      "methodLabel": "Account",
+      "recordedByLabel": "Recorded by",
+      "noteLabel": "Note",
+      "openReceiptLabel": "Opening receipt",
+      "partySummaryTitle": "Total position with {party}",
+      "timelineTitle": "Repayment & collection history",
+      "timelineEmpty": "No repayments or collections recorded yet.",
+      "reversalBadge": "Reversal",
+      "reversedBadge": "Reversed",
+      "voidedReceiptBadge": "Voided receipt",
+      "repayEntryLabel": "Repayment",
+      "collectEntryLabel": "Collection",
+      "reversalEntryLabel": "Reversal"
+    },
+    "reverse": {
+      "title": "Reverse loan entry",
+      "desc": "Posts a mirrored reversal entry, voids any receipt, and restores the loan balance.",
+      "reasonLabel": "Reason for reversal",
+      "reasonPlaceholder": "e.g. Wrong amount entered",
+      "reasonRequired": "Please enter a reason",
+      "submit": "Confirm reversal",
+      "submitting": "Reversing...",
+      "success": "Entry reversed"
+    },
+    "validation": {
+      "fundRequired": "Select a fund",
+      "partyRequired": "Select a party",
+      "methodRequired": "Select a payment account",
+      "amountRequired": "Enter an amount",
+      "amountPositive": "Amount must be greater than zero",
+      "amountInvalid": "Enter a valid Taka amount (e.g. 500 or 500.50)",
+      "amountTooManyDecimals": "Use at most 2 decimal places",
+      "amountTooLarge": "Amount exceeds the maximum allowed limit",
+      "exceedsRemaining": "Amount cannot exceed remaining balance ({remaining})"
     }
   }
 }

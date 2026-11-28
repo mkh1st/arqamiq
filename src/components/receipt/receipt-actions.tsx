@@ -71,6 +71,10 @@ export function ReceiptActions({ receipt, locale, shareUrl, tenantSlug, receiptI
       goodsItemLabel: t('labels.goodsItem'),
       goodsQuantityLabel: t('labels.goodsQuantity'),
       unvaluedMemoLabel: t('labels.unvaluedMemo'),
+      purposeLabel: t('labels.purpose'),
+      partyLabel: t('labels.party'),
+      loanReceiveLabel: t('labels.loanReceive'),
+      loanCollectLabel: t('labels.loanCollect'),
     }),
     [t, receipt.goods?.isValued],
   );

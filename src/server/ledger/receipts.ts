@@ -25,7 +25,7 @@ export interface PublicReceiptDto {
   receiptNo: string;
   entryDate: string;
   issuedAtIso: string;
-  type: 'income' | 'goods_receipt' | 'reversal' | string;
+  type: 'income' | 'goods_receipt' | 'loan_receive' | 'loan_collect' | 'reversal' | string;
   amount: number;
   isInKind: boolean;
   isVoided: boolean;
@@ -42,6 +42,8 @@ export interface PublicReceiptDto {
   payerName: string | null;
   donorName: string | null;
   donorCode: string | null;
+  partyName?: string | null;
+  partyNameBn?: string | null;
   collectorName: string;
   pledgePeriods?: string[];
   extraDonationAmount?: number;
@@ -75,7 +77,7 @@ async function hydrateReceiptRow(
     .limit(1);
   if (!entry) return null;
 
-  const [[tenant], fundRows, headRows, subtypeRows, pmRows, donorRows, [collector], allocRows, goodsRows] = await Promise.all([
+  const [[tenant], fundRows, headRows, subtypeRows, pmRows, donorRows, [collector], allocRows, goodsRows, loanPartyRows] = await Promise.all([
     db
       .select({ name: schema.tenants.name, nameBn: schema.tenants.nameBn, address: schema.tenants.address })
       .from(schema.tenants)
@@ -137,6 +139,22 @@ async function hydrateReceiptRow(
           .where(and(eq(schema.inventoryItems.receiptEntryId, entry.id), eq(schema.inventoryItems.tenantId, receipt.tenantId)))
           .limit(1)
       : Promise.resolve([]),
+    entry.type === 'loan_receive'
+      ? db
+          .select({ name: schema.parties.name, nameBn: schema.parties.nameBn })
+          .from(schema.loans)
+          .innerJoin(schema.parties, eq(schema.parties.id, schema.loans.partyId))
+          .where(and(eq(schema.loans.openEntryId, entry.id), eq(schema.loans.tenantId, receipt.tenantId)))
+          .limit(1)
+      : entry.type === 'loan_collect'
+        ? db
+            .select({ name: schema.parties.name, nameBn: schema.parties.nameBn })
+            .from(schema.loanPayments)
+            .innerJoin(schema.loans, eq(schema.loans.id, schema.loanPayments.loanId))
+            .innerJoin(schema.parties, eq(schema.parties.id, schema.loans.partyId))
+            .where(and(eq(schema.loanPayments.entryId, entry.id), eq(schema.loanPayments.tenantId, receipt.tenantId)))
+            .limit(1)
+        : Promise.resolve([]),
   ]);
 
   if (!tenant) return null;
@@ -146,6 +164,7 @@ async function hydrateReceiptRow(
   const pm = pmRows[0];
   const donor = donorRows[0];
   const goodsRow = goodsRows[0];
+  const loanPartyRow = loanPartyRows[0];
 
   const positiveAllocs = allocRows.filter((a) => a.amount > 0);
   const pledgePeriods = positiveAllocs.length > 0 ? [...new Set(positiveAllocs.map((a) => a.period))].sort() : undefined;
@@ -175,6 +194,7 @@ async function hydrateReceiptRow(
     payerName: entry.payerName,
     donorName: donor?.name ?? null,
     donorCode: donor?.donorCode ?? null,
+    ...(loanPartyRow ? { partyName: loanPartyRow.name, partyNameBn: loanPartyRow.nameBn } : {}),
     collectorName: collector?.name ?? '',
     ...(pledgePeriods ? { pledgePeriods } : {}),
     ...(extraDonationAmount !== undefined ? { extraDonationAmount } : {}),

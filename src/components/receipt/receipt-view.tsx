@@ -43,10 +43,14 @@ export async function ReceiptView({
   const subtype = receipt.subtypeName ? displayName({ name: receipt.subtypeName, nameBn: receipt.subtypeNameBn }, locale) : null;
   const goods = receipt.goods;
   const isGoods = receipt.type === 'goods_receipt' && goods !== null;
+  const isLoan = receipt.type === 'loan_receive' || receipt.type === 'loan_collect';
   const isUnvaluedGoods = isGoods && !goods.isValued;
   const goodsUnitLabel = goods ? displayName({ name: goods.unitName, nameBn: goods.unitNameBn }, locale) : '';
   const goodsQtyDisplay = goods ? `${formatQuantity(goods.quantityMilli, locale)} ${goodsUnitLabel}` : '';
   const words = !isUnvaluedGoods ? amountInWords(receipt.amount, locale) : null;
+  const partyDisplay = receipt.partyName
+    ? displayName({ name: receipt.partyName, nameBn: receipt.partyNameBn ?? null }, locale)
+    : receipt.payerName;
   const donorDisplay = receipt.donorName ?? receipt.payerName;
   const qr = buildQrSvgPath(shareUrl);
 
@@ -127,10 +131,10 @@ export async function ReceiptView({
               <Money
                 value={receipt.amount}
                 locale={locale}
-                kind="income"
-                kindLabel={tUi('moneyKind.income')}
+                kind={isLoan ? 'neutral' : 'income'}
+                kindLabel={tUi(isLoan ? 'moneyKind.neutral' : 'moneyKind.income')}
                 showSign={false}
-                className="text-2xl text-brand"
+                className={isLoan ? 'text-2xl text-slate-900' : 'text-2xl text-brand'}
               />
               {words && (
                 <p data-testid="receipt-words" className="text-sm text-slate-700">
@@ -153,11 +157,22 @@ export async function ReceiptView({
           <dt className="text-slate-500">{t('labels.fund')}</dt>
           <dd className="text-right font-medium text-slate-900">{fund}</dd>
 
-          <dt className="text-slate-500">{t('labels.head')}</dt>
-          <dd className="text-right font-medium text-slate-900">
-            {head}
-            {subtype ? ` · ${subtype}` : ''}
-          </dd>
+          {isLoan ? (
+            <>
+              <dt className="text-slate-500">{t('labels.purpose')}</dt>
+              <dd data-testid="receipt-loan-type" className="text-right font-medium text-slate-900">
+                {receipt.type === 'loan_receive' ? t('labels.loanReceive') : t('labels.loanCollect')}
+              </dd>
+            </>
+          ) : (
+            <>
+              <dt className="text-slate-500">{t('labels.head')}</dt>
+              <dd className="text-right font-medium text-slate-900">
+                {head}
+                {subtype ? ` · ${subtype}` : ''}
+              </dd>
+            </>
+          )}
 
           {isGoods && goods && (
             <>
@@ -179,11 +194,20 @@ export async function ReceiptView({
             </>
           )}
 
-          {donorDisplay && (
+          {isLoan && partyDisplay ? (
             <>
-              <dt className="text-slate-500">{t('labels.payer')}</dt>
-              <dd className="text-right font-medium text-slate-900">{donorDisplay}</dd>
+              <dt className="text-slate-500">{t('labels.party')}</dt>
+              <dd data-testid="receipt-party" className="text-right font-medium text-slate-900">
+                {partyDisplay}
+              </dd>
             </>
+          ) : (
+            donorDisplay && (
+              <>
+                <dt className="text-slate-500">{t('labels.payer')}</dt>
+                <dd className="text-right font-medium text-slate-900">{donorDisplay}</dd>
+              </>
+            )
           )}
 
           {receipt.donorCode && (

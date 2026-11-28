@@ -75,6 +75,13 @@ export async function reverseEntry(
         throw new LedgerError('ALREADY_REVERSED');
       }
 
+      if (target.type === 'loan_receive' || target.type === 'loan_give') {
+        const [loan] = await w.select(tables.loans, eq(tables.loans.openEntryId, target.id));
+        if (loan && loan.repaidAmount > 0) {
+          throw new LedgerError('BAD_REVERSAL');
+        }
+      }
+
       const origLines = (await w.select(tables.journalLines, eq(tables.journalLines.entryId, target.id))).sort(
         (a, b) => a.lineNo - b.lineNo,
       );
@@ -154,6 +161,35 @@ export async function reverseEntry(
         }
       }
 
+      // Mirror positive loan payments as negative un-payments, decrement `loans.repaid_amount`,
+      // and restore `loans.status = 'open'` when reversing `loan_repay` or `loan_collect`.
+      let reversedLoanPaymentsCount = 0;
+      if (target.type === 'loan_repay' || target.type === 'loan_collect') {
+        const origLoanPayments = await w.select(tables.loanPayments, eq(tables.loanPayments.entryId, target.id));
+        for (const lp of origLoanPayments) {
+          if (lp.amount > 0) {
+            const loan = await w.require(tables.loans, lp.loanId);
+            const nextRepaid = loan.repaidAmount - lp.amount;
+            if (nextRepaid < 0) {
+              throw new LedgerError('BAD_REVERSAL');
+            }
+            await w.insert(tables.loanPayments, {
+              id: ulid(),
+              loanId: lp.loanId,
+              entryId: posted.id,
+              amount: -lp.amount,
+              createdAt: now,
+            });
+            await w.update(tables.loans, loan.id, {
+              repaidAmount: nextRepaid,
+              status: 'open',
+              updatedAt: now,
+            });
+            reversedLoanPaymentsCount++;
+          }
+        }
+      }
+
       await audit(w, ctx, {
         action: 'entry.reverse',
         entityType: 'journal_entry',
@@ -175,6 +211,7 @@ export async function reverseEntry(
           voidedByEntryId: voidedReceipt?.voidedByEntryId ?? null,
           idempotencyKey: posted.idempotencyKey,
           ...(reversedAllocationsCount > 0 ? { reversedAllocationsCount } : {}),
+          ...(reversedLoanPaymentsCount > 0 ? { reversedLoanPaymentsCount } : {}),
         },
         ipAddress: opts.ipAddress ?? null,
         userAgent: opts.userAgent ?? null,
