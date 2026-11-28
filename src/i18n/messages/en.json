@@ -1785,7 +1785,9 @@
       "collector": "Collector",
       "pledge": "Pledges",
       "goods": "Goods",
-      "transfer": "Transfers"
+      "transfer": "Transfers",
+      "pnl": "Profit & Loss",
+      "position": "Balance Position"
     },
     "ranges": {
       "today": "Today",
@@ -1974,6 +1976,68 @@
       "approver": "Approved by",
       "reason": "Reason",
       "empty": "No inter-fund transfers in this range."
+    },
+    "pnl": {
+      "totalIncome": "Total income",
+      "totalExpense": "Total expense",
+      "netSurplus": "Net surplus",
+      "netDeficit": "Net deficit",
+      "surplusOrDeficit": "Surplus / Deficit (P&L)",
+      "excludedNote": "Loans, inter-fund transfers, opening balances, and cash/bank moves are excluded from Profit & Loss.",
+      "byFundTitle": "Fund-wise Profit & Loss",
+      "incomeHeadsTitle": "Income heads",
+      "expenseHeadsTitle": "Expense heads",
+      "emptyIncome": "No income entries in this range.",
+      "emptyExpense": "No expense entries in this range.",
+      "columns": {
+        "fund": "Fund",
+        "income": "Income",
+        "expense": "Expense",
+        "net": "Surplus / Deficit"
+      }
+    },
+    "position": {
+      "asOfNote": "Current cumulative balance position across all posted ledger accounts (filtered by fund if selected).",
+      "cash": "Cash in hand",
+      "bank": "Bank balance",
+      "mobile": "Mobile wallets",
+      "liquidTotal": "Total cash & bank",
+      "inventory": "Goods stock",
+      "receivable": "Loans receivable",
+      "totalAssets": "Total assets",
+      "payable": "Loans payable",
+      "netWorth": "Net worth",
+      "assetsTitle": "Assets & liabilities",
+      "equityTitle": "Equity & trial balance reconciliation",
+      "equityOpening": "Opening balance equity",
+      "cumulativeIncome": "Cumulative income",
+      "cumulativeExpense": "Cumulative expense",
+      "cumulativeSurplus": "Retained surplus / deficit",
+      "equityInterfund": "Net inter-fund transfers",
+      "totalEquity": "Total equity",
+      "reconciledBadge": "Reconciled (Trial balance = 0)",
+      "byFundTitle": "Position by fund",
+      "liquidAccountsTitle": "Cash, bank & mobile accounts",
+      "partyLoansTitle": "Loans by party",
+      "noPartyLoans": "No outstanding loans.",
+      "columns": {
+        "fund": "Fund",
+        "cash": "Cash",
+        "bank": "Bank",
+        "mobile": "Mobile",
+        "inventory": "Goods",
+        "receivable": "Receivable",
+        "payable": "Payable",
+        "netWorth": "Net worth",
+        "party": "Party",
+        "account": "Account",
+        "balance": "Balance"
+      },
+      "partyTypes": {
+        "person": "Person",
+        "bank": "Bank",
+        "org": "Organization"
+      }
     }
   },
   "reconcilePayments": {

@@ -250,7 +250,7 @@ async function seedReportDataset(info: Awaited<ReturnType<typeof setupAdmin>>) {
   return { sfx };
 }
 
-test('reports page renders all 7 tabs, range switches, hideReversed toggle, and passes mobile/desktop checks', async ({ page }) => {
+test('reports page renders all 9 tabs, range switches, hideReversed toggle, and passes mobile/desktop checks', async ({ page }) => {
   const violations = await watchViolations(page);
   const consoleErrors: string[] = [];
   page.on('console', (msg) => {
@@ -266,7 +266,7 @@ test('reports page renders all 7 tabs, range switches, hideReversed toggle, and 
   await expect(page.getByTestId('reports-page-title')).toBeVisible();
 
   // Touch target >= 44px on report tabs and range pills
-  for (const tid of ['report-tab-fund', 'report-tab-cashbook', 'range-pill-today', 'range-pill-month']) {
+  for (const tid of ['report-tab-fund', 'report-tab-cashbook', 'report-tab-pnl', 'report-tab-position', 'range-pill-today', 'range-pill-month']) {
     const box = (await page.getByTestId(tid).boundingBox())!;
     expect(box.height, `${tid} height >= 44`).toBeGreaterThanOrEqual(44);
   }
@@ -336,6 +336,24 @@ test('reports page renders all 7 tabs, range switches, hideReversed toggle, and 
   await expect(page.getByTestId('transfer-posted-amount')).toContainText('৳২০০.০০');
   await expect(page.getByTestId('report-transfer-list')).toContainText('মিসকিন সহায়তা');
   expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no horizontal scroll on transfer').toBeLessThanOrEqual(vw);
+
+  // 8. Profit & Loss tab
+  await page.getByTestId('report-tab-pnl').click();
+  await expect(page.getByTestId('report-panel-pnl')).toBeVisible();
+  await expect(page.getByTestId('pnl-total-income')).toContainText('৳১,০০০.০০');
+  await expect(page.getByTestId('pnl-total-expense')).toContainText('৳৩০০.০০');
+  await expect(page.getByTestId('pnl-net-surplus')).toContainText('৳৭০০.০০');
+  await expect(page.getByTestId(isDesktop ? 'report-pnl-fund-table' : 'report-pnl-fund-mobile')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no horizontal scroll on pnl').toBeLessThanOrEqual(vw);
+
+  // 9. Balance Position tab
+  await page.getByTestId('report-tab-position').click();
+  await expect(page.getByTestId('report-panel-position')).toBeVisible();
+  await expect(page.getByTestId('position-net-worth')).toContainText('৳৭০০.০০');
+  await expect(page.getByTestId('position-liquid-total')).toContainText('৳৭০০.০০');
+  await expect(page.getByTestId('position-reconciled-badge')).toBeVisible();
+  await expect(page.getByTestId(isDesktop ? 'report-position-fund-table' : 'report-position-fund-mobile')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no horizontal scroll on position').toBeLessThanOrEqual(vw);
 
   expect(consoleErrors, 'no console errors').toEqual([]);
   expect(await violations(), 'no CSP violations').toEqual([]);
