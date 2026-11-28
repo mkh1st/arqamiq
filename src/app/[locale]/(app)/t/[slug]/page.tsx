@@ -52,7 +52,7 @@ export default async function TenantHome({ params }: { params: Promise<{ locale:
         </p>
       </div>
 
-      {!ctx.writable && (
+      {ctx.tenant.status === 'suspended' && (
         <div role="status" data-testid="tenant-suspended" className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-900">
           {t('tenant.suspended')}
         </div>

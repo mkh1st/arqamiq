@@ -8,6 +8,7 @@ import { getCtx } from '@/server/auth/ctx';
 import { AuthzError } from '@/server/auth/rbac';
 import { TenantError } from '@/db/repo';
 import { updateInstitutionProfile } from './profile';
+import { currentAccess } from '@/server/auth/request-scope';
 import { currentUser } from '@/server/auth/session';
 import { createInstitution } from './signup';
 
@@ -29,6 +30,7 @@ function readFields(formData: FormData, fields: readonly string[]) {
 
 export async function createInstitutionAction(_prev: InstitutionFormState, formData: FormData): Promise<InstitutionFormState> {
   const locale = await getLocale();
+  if (await currentAccess()) return { code: 'FORBIDDEN' };
   const user = await currentUser();
   if (!user) redirect({ href: '/login', locale });
 

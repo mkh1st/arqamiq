@@ -278,7 +278,7 @@ async function postTransferJournalEntry(
     idempotencyKey,
     createdBy: ctx.user.id,
     actorUserId: ctx.actor.id,
-    impersonationSessionId: null,
+    impersonationSessionId: ctx.impersonation?.id ?? null,
     postedAt: null,
     createdAt: now,
   });
@@ -747,8 +747,10 @@ export async function approvePendingTransfer(
       const approvalMode: 'direct' | 'solo_admin' | 'maker_checker' =
         !fromFund.isRestricted ? 'direct' : adminCount === 1 ? 'solo_admin' : 'maker_checker';
 
-      if (approvalMode === 'maker_checker' && t.requestedBy === ctx.user.id) {
-        throw new LedgerError('MAKER_CHECKER_REQUIRED');
+      if (approvalMode === 'maker_checker') {
+        if (t.requestedBy === ctx.user.id) throw new LedgerError('MAKER_CHECKER_REQUIRED');
+        const [request] = await w.listAudit({ action: 'transfer.request', entityId: t.id, actor: ctx.actor.id });
+        if (request) throw new LedgerError('MAKER_CHECKER_REQUIRED');
       }
 
       if (fromFund.isRestricted && trimText(t.tamleekNote ?? '').length < 10) {

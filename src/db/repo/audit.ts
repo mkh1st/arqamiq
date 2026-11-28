@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, or, sql } from 'drizzle-orm';
 import * as s from '../schema';
 import type { Db } from '../write';
 
@@ -26,6 +26,7 @@ export async function insertAuditRow(d: Db, row: AuditRow): Promise<void> {
 export interface AuditFilters {
   actor?: string;
   action?: string;
+  entityId?: string;
   from?: Date;
   through?: Date;
   cursor?: string;
@@ -65,7 +66,10 @@ export async function listTenantAudit(d: Db, tenantId: string, filters: AuditFil
   }).from(log).leftJoin(s.users, eq(s.users.id, log.actorUserId)).where(and(
     tenant,
     filters.actor ? eq(log.actorUserId, filters.actor) : undefined,
-    filters.action ? eq(log.action, filters.action) : undefined,
+    filters.action === 'impersonation'
+      ? inArray(log.action, ['impersonation.start', 'impersonation.elevate', 'impersonation.end'])
+      : filters.action ? eq(log.action, filters.action) : undefined,
+    filters.entityId ? eq(log.entityId, filters.entityId) : undefined,
     filters.from ? gte(log.createdAt, filters.from) : undefined,
     filters.through ? lt(log.createdAt, filters.through) : undefined,
     cursor ? or(lt(log.createdAt, cursor.date), and(eq(log.createdAt, cursor.date), lt(log.id, cursor.id))) : undefined,

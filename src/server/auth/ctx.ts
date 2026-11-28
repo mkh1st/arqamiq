@@ -2,9 +2,10 @@ import { headers } from 'next/headers';
 import { getLocale } from 'next-intl/server';
 import { notFound, redirect as redirectPath } from 'next/navigation';
 import { redirect } from '@/i18n/navigation';
-import { createTenantDb, resolveCtx, type Ctx, type TenantDb } from '@/db/repo';
+import { createTenantDb, type Ctx, type TenantDb } from '@/db/repo';
 import { getAuth } from './auth';
 import { currentUser } from './session';
+import { resolveRequestCtx } from './request-scope';
 
 /**
  * The request context for /t/<slug>/... pages and actions. Call it FIRST in every tenant page, layout,
@@ -18,8 +19,7 @@ export async function getCtx(slug: string): Promise<Ctx> {
   const user = await currentUser();
   if (!user) redirect({ href: '/login', locale: await getLocale() });
   if (user!.mustChangePassword) redirect({ href: '/change-password', locale: await getLocale() });
-  const { db } = getAuth();
-  const ctx = await resolveCtx(db, user!, slug);
+  const ctx = await resolveRequestCtx(user!, slug);
   if (!ctx) notFound();
   if (ctx.tenant.slug !== slug) {
     const target = (await headers()).get('x-aq-tenant-url') ?? '';

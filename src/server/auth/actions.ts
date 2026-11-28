@@ -1,12 +1,13 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { getLocale } from 'next-intl/server';
 import { redirect } from '@/i18n/navigation';
 import { getAuth } from './auth';
 import { landingFor } from '@/server/tenants/signup';
 import { changePassword, signIn, signOut, signUp } from './service';
+import { accessCookie, endAccess } from './impersonation-store';
 import { currentUser } from './session';
 import { respondToInvitation } from './staff';
 
@@ -35,6 +36,7 @@ export async function signUpAction(_prev: FormState, formData: FormData): Promis
   if (!d) return { code: 'SERVER_ERROR', values };
   const r = await signUp({ ...d, headers: await headers() }, { ...values, password: text(formData, 'password') });
   if (!r.ok) return { code: r.code, values, ...('fieldErrors' in r ? { fieldErrors: r.fieldErrors } : {}), ...('retryAfterSec' in r ? { retryAfterSec: r.retryAfterSec } : {}) };
+  (await cookies()).delete(accessCookie);
   redirect({ href: await landingFor(d.db, r.user.id), locale: await getLocale() }); // the session cookie was set by Better Auth's nextCookies plugin
   return null;
 }
@@ -43,8 +45,13 @@ export async function signInAction(_prev: FormState, formData: FormData): Promis
   const values = { identifier: text(formData, 'identifier') };
   const d = deps();
   if (!d) return { code: 'SERVER_ERROR', values };
-  const r = await signIn({ ...d, headers: await headers() }, { identifier: values.identifier, password: text(formData, 'password') });
+  const jar = await cookies();
+  const hdrs = await headers();
+  const id = jar.get(accessCookie)?.value;
+  if (id) await endAccess(d, hdrs, id, 'logout');
+  const r = await signIn({ ...d, headers: hdrs }, { identifier: values.identifier, password: text(formData, 'password') });
   if (!r.ok) return { code: r.code, values, ...('retryAfterSec' in r ? { retryAfterSec: r.retryAfterSec } : {}) };
+  jar.delete(accessCookie);
   const locale = await getLocale();
   if (r.user.mustChangePassword) {
     redirect({ href: '/change-password', locale });
@@ -56,7 +63,19 @@ export async function signInAction(_prev: FormState, formData: FormData): Promis
 
 export async function signOutAction(): Promise<void> {
   const d = deps();
-  if (d) await signOut({ ...d, headers: await headers() });
+  if (d) {
+    const jar = await cookies();
+    const hdrs = await headers();
+    const id = jar.get(accessCookie)?.value;
+    try {
+      if (id) await endAccess(d, hdrs, id, 'logout');
+    } catch {
+      console.error({ action: 'impersonation.logout', error: 'Audit closure failed' });
+    } finally {
+      jar.delete(accessCookie);
+      await signOut({ ...d, headers: hdrs });
+    }
+  }
   redirect({ href: '/login', locale: await getLocale() });
 }
 
@@ -75,6 +94,7 @@ export async function changePasswordAction(
     redirect({ href: '/login', locale });
     return null;
   }
+  if ((await cookies()).has(accessCookie)) return { code: 'INVALID_CREDENTIALS' };
   const currentPassword = text(formData, 'currentPassword');
   const newPassword = text(formData, 'newPassword');
   const confirmPassword = text(formData, 'confirmPassword');
@@ -94,6 +114,7 @@ export async function respondInvitationAction(
   membershipId: string,
   decision: 'accept' | 'decline',
 ): Promise<{ ok: true; slug: string; decision: 'accept' | 'decline' } | { ok: false; code: 'UNAUTHORIZED' | 'NOT_FOUND' | 'TENANT_SUSPENDED' | 'SERVER_ERROR' }> {
+  if ((await cookies()).has(accessCookie)) return { ok: false, code: 'UNAUTHORIZED' };
   const user = await currentUser();
   if (!user) return { ok: false, code: 'UNAUTHORIZED' };
   const d = deps();

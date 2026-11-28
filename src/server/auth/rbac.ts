@@ -85,6 +85,7 @@ export type Capability = keyof typeof MATRIX;
  * entity field: false. `now` is injectable for tests. Never throws.
  */
 export function can(ctx: Ctx, capability: string, entity: Entity = {}, now: Date = new Date()): boolean {
+  if (ctx.impersonation && capability === 'donor.pin.reset') return false;
   if (!Object.hasOwn(MATRIX, capability)) return false;
   const row = MATRIX[capability as Capability] as Partial<Record<Role, Rule>>;
   if (!Object.hasOwn(RANK, ctx.role) || !Object.hasOwn(row, ctx.role)) return false;

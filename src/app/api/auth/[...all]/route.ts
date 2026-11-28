@@ -1,3 +1,5 @@
+import { cookies } from 'next/headers';
+import { accessCookie, endAccess } from '@/server/auth/impersonation-store';
 import { toNextJsHandler } from 'better-auth/next-js';
 import { getAuth } from '@/server/auth/auth';
 
@@ -8,7 +10,23 @@ export const runtime = 'nodejs';
 function handler(method: 'GET' | 'POST') {
   return async (req: Request) => {
     try {
-      return await toNextJsHandler(getAuth().auth)[method](req);
+      const d = getAuth();
+      const jar = await cookies();
+      const id = jar.get(accessCookie)?.value;
+      if (id && method === 'POST') {
+        const authOrigin = new URL(String(d.auth.options.baseURL)).origin;
+        if (new URL(req.url).pathname !== '/api/auth/sign-out' || req.headers.get('origin') !== authOrigin) {
+          return Response.json({ error: 'forbidden' }, { status: 403 });
+        }
+        try {
+          await endAccess(d, req.headers, id, 'logout');
+        } catch {
+          console.error({ action: 'impersonation.logout', error: 'Audit closure failed' });
+        } finally {
+          jar.delete(accessCookie);
+        }
+      }
+      return await toNextJsHandler(d.auth)[method](req);
     } catch (e) {
       // Incomplete environment (missing secret/database): fail closed with a generic answer.
       console.error({ action: 'auth.route', error: e instanceof Error ? e.message : String(e) });

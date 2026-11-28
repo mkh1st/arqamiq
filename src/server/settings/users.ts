@@ -506,6 +506,7 @@ export async function resetMemberPassword(
   try {
     requireCan(ctx, 'user.manage');
     assertWritable(ctx);
+    if (ctx.impersonation) return { ok: false, code: 'FORBIDDEN' };
     const input = parseOrThrow(resetPasswordSchema, rawInput);
     const tdb = createTenantDb(ctx, deps);
 

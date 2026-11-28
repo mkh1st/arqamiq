@@ -415,7 +415,7 @@ async function openLoan(
         idempotencyKey: input.idempotencyKey,
         createdBy: ctx.user.id,
         actorUserId: ctx.actor.id,
-        impersonationSessionId: null,
+        impersonationSessionId: ctx.impersonation?.id ?? null,
         postedAt: null,
         createdAt: now,
       });
@@ -628,7 +628,7 @@ async function settleLoanPayment(
         idempotencyKey: input.idempotencyKey,
         createdBy: ctx.user.id,
         actorUserId: ctx.actor.id,
-        impersonationSessionId: null,
+        impersonationSessionId: ctx.impersonation?.id ?? null,
         postedAt: null,
         createdAt: now,
       });

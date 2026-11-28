@@ -69,7 +69,7 @@ function clientIp(h: Headers): string {
   return /^[0-9a-fA-F:.]{3,45}$/.test(first) ? first : 'unknown';
 }
 
-const toPublic = (u: {
+export const toPublic = (u: {
   id: string;
   name: string;
   email: string;

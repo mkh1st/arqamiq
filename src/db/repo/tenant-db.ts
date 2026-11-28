@@ -1,8 +1,8 @@
 import type { Client } from '@libsql/client';
-import { and, eq, sql, type SQL } from 'drizzle-orm';
+import { and, eq, gt, isNull, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { isSyntheticEmail } from '@/lib/mobile';
-import { tenants, users, type ACCOUNT_TYPES, type MEMBER_ROLES } from '../schema';
+import { impersonationSessions, memberships, sessions, tenants, users, type ACCOUNT_TYPES, type MEMBER_ROLES } from '../schema';
 import { withWrite, type Db } from '../write';
 import { insertAuditRow, listTenantAudit, listTenantAuditActions, type AuditRow, type AuditFilters, type TenantAuditEvent } from './audit';
 import { readProfile, writeProfile, type InstitutionProfile } from './institution';
@@ -344,7 +344,27 @@ export function createTenantDb(ctx: Ctx, { db, client }: TenantDbDeps, opts: { l
     ...reader(db),
     async write(fn) {
       if (!ctx.writable) throw new TenantError('TENANT_SUSPENDED');
-      return withWrite(client, (tx) => fn(writer(tx)));
+      return withWrite(client, async (tx) => {
+        if (ctx.impersonation) {
+          const now = new Date();
+          const access = impersonationSessions;
+          const [active] = await tx.select({ id: access.id }).from(access)
+            .innerJoin(sessions, eq(sessions.id, ctx.impersonation.originalSessionId))
+            .innerJoin(users, eq(users.id, sessions.userId))
+            .innerJoin(memberships, eq(memberships.id, ctx.membership.id))
+            .where(and(
+            eq(access.id, ctx.impersonation.id), eq(access.tenantId, tenantId),
+            eq(access.targetUserId, ctx.user.id), eq(access.actorUserId, ctx.actor.id),
+            eq(access.mode, 'write'), isNull(access.endedAt), gt(access.expiresAt, now),
+            eq(sessions.userId, ctx.actor.id), gt(sessions.expiresAt, now),
+            eq(users.isActive, true), eq(users.isSuperAdmin, true),
+            eq(memberships.tenantId, tenantId), eq(memberships.userId, ctx.user.id),
+            eq(memberships.status, 'active'), eq(memberships.role, ctx.role),
+          )).limit(1);
+          if (!active) throw new TenantError('FORBIDDEN_FIELD');
+        }
+        return fn(writer(tx));
+      });
     },
   };
 }

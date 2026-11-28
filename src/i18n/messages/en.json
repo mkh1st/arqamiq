@@ -1,4 +1,21 @@
 {
+  "adminAccess": {
+    "title": "Admin access",
+    "member": "Institution and staff member",
+    "select": "Select a staff member",
+    "reason": "Reason",
+    "password": "Your Super Admin password",
+    "start": "Start read-only access",
+    "banner": "Viewing as {target} · {mode}",
+    "read": "Read-only",
+    "write": "Write access",
+    "exit": "Exit admin access",
+    "ended": "Admin access has ended.",
+    "elevate": "Request write access",
+    "confirm": "Enable writes",
+    "failed": "The request was denied. Check the details and try again.",
+    "log": "Admin access log"
+  },
   "adminConsole": {
     "title": "Super Admin",
     "account": "My account",

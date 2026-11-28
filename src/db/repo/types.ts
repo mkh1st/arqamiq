@@ -34,9 +34,9 @@ export interface Ctx {
   };
   readonly membership: { readonly id: string; readonly role: Role; readonly status: 'active' };
   readonly role: Role;
-  /** Set only by P11 impersonation; null today. */
-  readonly impersonation: null;
-  /** false for a suspended tenant (reads allowed, every write refused) and, later, read-only impersonation. */
+  /** The audited session authorizing the effective identity. */
+  readonly impersonation: { readonly id: string; readonly mode: 'read' | 'write'; readonly originalSessionId: string } | null;
+  /** false for a suspended tenant (reads allowed, every write refused) and read-only impersonation. */
   readonly writable: boolean;
 }
 

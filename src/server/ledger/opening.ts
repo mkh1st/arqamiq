@@ -147,7 +147,7 @@ export async function postOpeningBalance(
         idempotencyKey: input.idempotencyKey,
         createdBy: ctx.user.id,
         actorUserId: ctx.actor.id,
-        impersonationSessionId: null,
+        impersonationSessionId: ctx.impersonation?.id ?? null,
       });
 
       await w.insert(tables.journalLines, {

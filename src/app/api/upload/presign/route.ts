@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import { resolveCtx } from '@/db/repo';
-import { getAuth } from '@/server/auth/auth';
+import { resolveRequestCtx } from '@/server/auth/request-scope';
 import { currentUser } from '@/server/auth/session';
 import { presignRouteBodySchema } from '@/server/uploads/schemas';
 import { createUploadPresign } from '@/server/uploads/service';
@@ -37,15 +36,7 @@ export async function POST(req: Request) {
     );
   }
 
-  let db;
-  try {
-    db = getAuth().db;
-  } catch (err) {
-    console.error({ action: 'upload.presign.db', error: err instanceof Error ? err.message : String(err) });
-    return Response.json({ ok: false, code: 'SERVER_ERROR' }, { status: 503 });
-  }
-
-  const ctx = await resolveCtx(db, user, parsed.data.slug);
+  const ctx = await resolveRequestCtx(user, parsed.data.slug, req.headers);
   if (!ctx) {
     return Response.json({ ok: false, code: 'NOT_FOUND' }, { status: 404 });
   }

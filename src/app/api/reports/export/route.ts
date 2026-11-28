@@ -1,4 +1,4 @@
-import { resolveCtx } from '@/db/repo';
+import { resolveRequestCtx } from '@/server/auth/request-scope';
 import { displayName } from '@/lib/display-name';
 import { buildExportFilename } from '@/lib/reports/export-labels';
 import { buildReportWorkbookBuffer } from '@/lib/xlsx/report-xlsx';
@@ -55,7 +55,7 @@ export async function GET(req: Request) {
     return Response.json({ ok: false, code: 'SERVER_ERROR' }, { status: 503 });
   }
 
-  const ctx = await resolveCtx(db, user, slug);
+  const ctx = await resolveRequestCtx(user, slug, req.headers);
   if (!ctx) {
     return Response.json({ ok: false, code: 'NOT_FOUND' }, { status: 404 });
   }

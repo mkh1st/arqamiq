@@ -334,7 +334,7 @@ export async function postCashMove(
         idempotencyKey: idemKey,
         createdBy: ctx.user.id,
         actorUserId: ctx.actor.id,
-        impersonationSessionId: null, // ctx.impersonation is always null until P11
+        impersonationSessionId: ctx.impersonation?.id ?? null,
         postedAt: null,
         createdAt: now,
       });

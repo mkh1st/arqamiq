@@ -31,13 +31,13 @@ export default async function InstitutionAuditPage({ params, searchParams }: {
   const invalidDates = Boolean((from && !isEntryDate(from)) || (to && !isEntryDate(to)) || (from && to && from > to));
 
   const repo = tenantDb(ctx);
-  const [events, members, actions, t, format] = await Promise.all([
+  const [events, members, actions, t, format, access] = await Promise.all([
     invalidDates ? [] : repo.listAudit({
       actor, action, cursor,
       from: from ? dayStart(from) : undefined,
       through: to ? new Date(dayStart(to).getTime() + 86_400_000) : undefined,
     }),
-    repo.listTenantMembers(), repo.listAuditActions(), getTranslations('settings.audit'), getFormatter(),
+    repo.listTenantMembers(), repo.listAuditActions(), getTranslations('settings.audit'), getFormatter(), getTranslations('adminAccess'),
   ]);
   const route = `/t/${ctx.tenant.slug}/settings/audit`;
   const next = events.length > AUDIT_PAGE_SIZE ? events[AUDIT_PAGE_SIZE - 1]?.id : undefined;
@@ -51,6 +51,7 @@ export default async function InstitutionAuditPage({ params, searchParams }: {
     <main className="mx-auto flex w-full max-w-4xl flex-col gap-5 p-4 sm:p-6">
       <h1 className="text-xl font-semibold text-slate-900">{t('title')}</h1>
       <SettingsNav slug={ctx.tenant.slug} />
+      <Link href={`${route}?action=impersonation`} className="inline-flex min-h-11 items-center text-brand underline">{access('log')}</Link>
       <form method="get" className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2">
         <label className="grid min-w-0 gap-1 text-sm font-medium">
           {t('actor')}
