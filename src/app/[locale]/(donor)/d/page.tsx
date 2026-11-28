@@ -1,0 +1,33 @@
+import { DonorPortalView } from '@/components/donors/donor-portal-view';
+import { redirect } from '@/i18n/navigation';
+import { getAuth } from '@/server/auth/auth';
+import { getDonorPortalData } from '@/server/donors/portal';
+import { getCurrentDonorSession } from '@/server/donors/portal-session';
+
+export default async function DonorPortalPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<{ year?: string }>;
+}) {
+  const [{ locale }, query] = await Promise.all([params, searchParams]);
+  const session = await getCurrentDonorSession();
+  if (!session) {
+    redirect({ href: '/d/login', locale });
+  }
+
+  const lang = locale === 'en' ? 'en' : 'bn';
+  const parsedYear =
+    typeof query.year === 'string' && /^\d{4}$/.test(query.year)
+      ? Number(query.year)
+      : undefined;
+
+  const data = await getDonorPortalData(
+    { db: getAuth().db },
+    session!,
+    { year: parsedYear, locale: lang },
+  );
+
+  return <DonorPortalView data={data} locale={lang} />;
+}

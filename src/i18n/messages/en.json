@@ -1389,5 +1389,72 @@
     "messages": {
       "stored": "Storage location updated."
     }
+  },
+  "donorPortal": {
+    "badge": "Donor Portal",
+    "signOut": "Sign out",
+    "login": {
+      "title": "Donor Portal Sign In",
+      "subtitle": "View your pledge status, donation history, and digital receipts.",
+      "slugLabel": "Institution URL name",
+      "slugHint": "For example: al-noor-madrasa",
+      "donorCodeLabel": "Donor ID",
+      "donorCodeHint": "Printed on your receipt, e.g. D-0001",
+      "pinLabel": "6-digit PIN",
+      "pinHint": "Provided by the institution cashier or admin",
+      "showPin": "Show PIN",
+      "hidePin": "Hide PIN",
+      "submit": "Sign in to portal",
+      "pending": "Signing in…",
+      "staffLogin": "Institution staff? Log in here",
+      "fieldErrors": {
+        "required": "Please fill in this field",
+        "invalidSlug": "Use lowercase letters, numbers, and hyphens only",
+        "invalidCode": "Enter a valid Donor ID (e.g. D-0001)",
+        "invalidPin": "Enter a 6-digit PIN"
+      },
+      "errors": {
+        "INVALID_CREDENTIALS": "Institution URL name, Donor ID, or PIN is incorrect.",
+        "LOCKED": "Too many wrong PIN attempts. Portal login is locked for {minutes, plural, one {# minute} other {# minutes}}. Ask the institution cashier or admin to reset your PIN if needed.",
+        "RATE_LIMITED": "Too many attempts from this connection. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
+        "SERVER_ERROR": "Something went wrong. Please try again in a moment."
+      }
+    },
+    "portal": {
+      "title": "My Donations & Pledges",
+      "donorIdLabel": "Donor ID: {code}",
+      "summary": {
+        "totalDonated": "Total donated",
+        "donationsCount": "{count, plural, one {# donation} other {# donations}}",
+        "activePledges": "Active pledges",
+        "arrears": "Overdue periods"
+      },
+      "pledges": {
+        "title": "Pledge matrix",
+        "yearLabel": "Year",
+        "prevYear": "Previous year",
+        "nextYear": "Next year",
+        "emptyTitle": "No pledges yet",
+        "emptyDesc": "Any monthly or yearly pledge recorded for your Donor ID will appear here.",
+        "perPeriod": "{amount} / {freq}",
+        "arrearsBadge": "{count} overdue ({amount})",
+        "noArrears": "Up to date",
+        "totalPaid": "Total paid: {amount}",
+        "periodRange": "From {start}",
+        "periodRangeEnd": "{start} to {end}",
+        "paidOfDue": "{paid} / {due}"
+      },
+      "history": {
+        "title": "Donation history & receipts",
+        "emptyTitle": "No donations recorded yet",
+        "emptyDesc": "Your posted cash and in-kind donations with digital receipts will appear here.",
+        "goodsBadge": "In-kind goods",
+        "unvaluedBadge": "Unvalued memo",
+        "voidedBadge": "Voided",
+        "receiptNo": "Receipt {no}",
+        "viewReceipt": "View receipt",
+        "quantity": "Qty: {qty} {unit}"
+      }
+    }
   }
 }

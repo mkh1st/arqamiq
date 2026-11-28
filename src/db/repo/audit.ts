@@ -7,6 +7,7 @@ export interface AuditRow {
   tenantId: string | null;
   actorUserId: string | null;
   effectiveUserId: string | null;
+  actorDonorId?: string | null;
   impersonationSessionId: string | null;
   action: string;
   entityType: string | null;
@@ -19,7 +20,7 @@ export interface AuditRow {
 
 /** Append one row (the table is append-only by trigger I14). `d` is the caller's transaction or the plain db. */
 export async function insertAuditRow(d: Db, row: AuditRow): Promise<void> {
-  await d.insert(s.auditLogs).values(row);
+  await d.insert(s.auditLogs).values({ ...row, actorDonorId: row.actorDonorId ?? null });
 }
 
 export interface AuditFilters {

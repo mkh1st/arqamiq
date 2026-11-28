@@ -1389,5 +1389,72 @@
     "messages": {
       "stored": "পণ্যের সংরক্ষণের স্থান হালনাগাদ হয়েছে।"
     }
+  },
+  "donorPortal": {
+    "badge": "দাতা পোর্টাল",
+    "signOut": "লগ আউট",
+    "login": {
+      "title": "দাতা পোর্টাল লগইন",
+      "subtitle": "আপনার প্রতিশ্রুতির অবস্থা, দানের ইতিহাস এবং ডিজিটাল রসিদ দেখুন।",
+      "slugLabel": "প্রতিষ্ঠানের URL নাম",
+      "slugHint": "যেমন: al-noor-madrasa",
+      "donorCodeLabel": "দাতা আইডি",
+      "donorCodeHint": "রসিদে লেখা আইডি, যেমন: D-0001",
+      "pinLabel": "৬-অঙ্কের পিন",
+      "pinHint": "প্রতিষ্ঠানের ক্যাশিয়ার বা অ্যাডমিনের দেওয়া পিন",
+      "showPin": "পিন দেখুন",
+      "hidePin": "পিন লুকান",
+      "submit": "পোর্টালে প্রবেশ করুন",
+      "pending": "যাচাই হচ্ছে…",
+      "staffLogin": "প্রতিষ্ঠানের কর্মী? এখান থেকে লগইন করুন",
+      "fieldErrors": {
+        "required": "এই ঘরটি পূরণ করুন",
+        "invalidSlug": "শুধু ইংরেজি ছোট অক্ষর, সংখ্যা বা হাইফেন ব্যবহার করুন",
+        "invalidCode": "সঠিক দাতা আইডি দিন (যেমন: D-0001)",
+        "invalidPin": "৬ অঙ্কের পিন দিন"
+      },
+      "errors": {
+        "INVALID_CREDENTIALS": "প্রতিষ্ঠানের URL নাম, দাতা আইডি অথবা পিন সঠিক নয়।",
+        "LOCKED": "পরপর ভুল পিন দেওয়ার কারণে {minutes} মিনিটের জন্য লগইন লক করা হয়েছে। প্রয়োজনে ক্যাশিয়ার বা অ্যাডমিনের কাছ থেকে পিন রিসেট করে নিন।",
+        "RATE_LIMITED": "এই নেটওয়ার্ক থেকে অনেকবার চেষ্টা করা হয়েছে। {minutes} মিনিট পর আবার চেষ্টা করুন।",
+        "SERVER_ERROR": "কিছু সমস্যা হয়েছে। একটু পরে আবার চেষ্টা করুন।"
+      }
+    },
+    "portal": {
+      "title": "আমার দান ও প্রতিশ্রুতি",
+      "donorIdLabel": "দাতা আইডি: {code}",
+      "summary": {
+        "totalDonated": "মোট দান",
+        "donationsCount": "মোট {count}টি দান",
+        "activePledges": "সক্রিয় প্রতিশ্রুতি",
+        "arrears": "বকেয়া মেয়াদ"
+      },
+      "pledges": {
+        "title": "প্রতিশ্রুতির ছক",
+        "yearLabel": "বছর",
+        "prevYear": "আগের বছর",
+        "nextYear": "পরের বছর",
+        "emptyTitle": "এখনও কোনো প্রতিশ্রুতি নেই",
+        "emptyDesc": "আপনার দাতা আইডিতে কোনো মাসিক বা বার্ষিক প্রতিশ্রুতি যুক্ত হলে এখানে দেখাবে।",
+        "perPeriod": "{amount} / {freq}",
+        "arrearsBadge": "{count}টি বকেয়া ({amount})",
+        "noArrears": "হালনাগাদ আছে",
+        "totalPaid": "মোট পরিশোধ: {amount}",
+        "periodRange": "শুরু: {start}",
+        "periodRangeEnd": "{start} থেকে {end}",
+        "paidOfDue": "{paid} / {due}"
+      },
+      "history": {
+        "title": "দানের ইতিহাস ও রসিদ",
+        "emptyTitle": "এখনও কোনো দান রেকর্ড হয়নি",
+        "emptyDesc": "আপনার পরিশোধিত নগদ ও পণ্য দান এবং ডিজিটাল রসিদ এখানে দেখাবে।",
+        "goodsBadge": "পণ্য দান",
+        "unvaluedBadge": "অমূল্যায়িত মেমো",
+        "voidedBadge": "বাতিলকৃত",
+        "receiptNo": "রসিদ {no}",
+        "viewReceipt": "রসিদ দেখুন",
+        "quantity": "পরিমাণ: {qty} {unit}"
+      }
+    }
   }
 }
