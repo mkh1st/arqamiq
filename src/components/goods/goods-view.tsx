@@ -1,6 +1,16 @@
 'use client';
 
-import { FileText, Loader2, MapPin, Package, Plus, Warehouse } from 'lucide-react';
+import {
+  Banknote,
+  FileText,
+  HandHeart,
+  Loader2,
+  MapPin,
+  Package,
+  Plus,
+  Trash2,
+  Warehouse,
+} from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useId, useMemo, useState } from 'react';
 import { BottomSheet } from '@/components/layout/bottom-sheet';
@@ -10,13 +20,24 @@ import { EmptyState, ErrorState } from '@/components/ui/states';
 import { Link, useRouter } from '@/i18n/navigation';
 import { displayName } from '@/lib/display-name';
 import { formatQuantity } from '@/lib/goods';
+import { formatTaka } from '@/lib/money';
 import { trimText } from '@/lib/text';
 import { cn } from '@/lib/utils';
 import { LEDGER_ERROR_CODES, type LedgerErrorCode } from '@/server/ledger/error-codes';
-import type { GoodsItemDto, GoodsPageDataDto } from '@/server/ledger/goods';
+import type { DisposeGoodsResultData, GoodsItemDto, GoodsPageDataDto } from '@/server/ledger/goods';
 import { storeGoodsItemAction } from '@/server/ledger/goods-actions';
+import { GoodsDisposalSheets } from './goods-disposal-sheets';
 
-type GoodsFilter = 'all' | 'received' | 'stored' | 'valued' | 'unvalued';
+type GoodsFilter =
+  | 'all'
+  | 'received'
+  | 'stored'
+  | 'partially_disposed'
+  | 'sold'
+  | 'distributed'
+  | 'written_off'
+  | 'valued'
+  | 'unvalued';
 const KNOWN_ERRORS: ReadonlySet<string> = new Set(LEDGER_ERROR_CODES);
 
 function statusBadgeClass(status: GoodsItemDto['status']): string {
@@ -62,6 +83,10 @@ export function GoodsView({
   const [storeErr, setStoreErr] = useState<string | null>(null);
   const [storing, setStoring] = useState(false);
 
+  const [sellTarget, setSellTarget] = useState<GoodsItemDto | null>(null);
+  const [distributeTarget, setDistributeTarget] = useState<GoodsItemDto | null>(null);
+  const [writeOffTarget, setWriteOffTarget] = useState<GoodsItemDto | null>(null);
+
   const countFmt = useMemo(
     () => new Intl.NumberFormat(locale === 'en' ? 'en-IN' : 'bn-BD'),
     [locale],
@@ -71,6 +96,10 @@ export function GoodsView({
     return data.items.filter((item) => {
       if (filter === 'received') return item.status === 'received';
       if (filter === 'stored') return item.status === 'stored';
+      if (filter === 'partially_disposed') return item.status === 'partially_disposed';
+      if (filter === 'sold') return item.status === 'sold';
+      if (filter === 'distributed') return item.status === 'distributed';
+      if (filter === 'written_off') return item.status === 'written_off';
       if (filter === 'valued') return item.estimatedValue !== null;
       if (filter === 'unvalued') return item.estimatedValue === null;
       return true;
@@ -82,6 +111,50 @@ export function GoodsView({
     setStoreLocation(item.location ?? '');
     setStoreNote('');
     setStoreErr(null);
+  }
+
+  function applyDisposalResult(res: DisposeGoodsResultData, message: string) {
+    const updatedItem = res.item;
+    const mv = res.movement;
+    setData((prev) => {
+      const nextItems = prev.items.map((it) =>
+        it.id === updatedItem.id
+          ? {
+              ...it,
+              remainingMilli: updatedItem.remainingMilli,
+              bookValue: updatedItem.bookValue,
+              status: updatedItem.status,
+              movements: [
+                {
+                  id: mv.id,
+                  type: mv.type,
+                  quantityMilli: mv.quantityMilli,
+                  bookValueOut: mv.bookValueOut,
+                  proceeds: mv.proceeds,
+                  entryId: mv.entryId,
+                  note: mv.note,
+                  createdAtIso: mv.createdAt.toISOString(),
+                },
+                ...it.movements,
+              ],
+            }
+          : it,
+      );
+      return {
+        ...prev,
+        items: nextItems,
+        summary: {
+          ...prev.summary,
+          valuedBookTotal: nextItems.reduce((sum, it) => sum + it.bookValue, 0),
+          storedCount: nextItems.filter((it) => it.status === 'stored').length,
+        },
+      };
+    });
+    setSellTarget(null);
+    setDistributeTarget(null);
+    setWriteOffTarget(null);
+    setBanner(message);
+    router.refresh();
   }
 
   async function handleConfirmStore() {
@@ -121,6 +194,9 @@ export function GoodsView({
                     id: mv.id,
                     type: mv.type,
                     quantityMilli: mv.quantityMilli,
+                    bookValueOut: mv.bookValueOut,
+                    proceeds: mv.proceeds,
+                    entryId: mv.entryId,
                     note: mv.note,
                     createdAtIso: mv.createdAt.toISOString(),
                   },
@@ -152,6 +228,10 @@ export function GoodsView({
     { id: 'all', label: t('filters.all') },
     { id: 'received', label: t('filters.received') },
     { id: 'stored', label: t('filters.stored') },
+    { id: 'partially_disposed', label: t('filters.partially_disposed') },
+    { id: 'sold', label: t('filters.sold') },
+    { id: 'distributed', label: t('filters.distributed') },
+    { id: 'written_off', label: t('filters.written_off') },
     { id: 'valued', label: t('filters.valued') },
     { id: 'unvalued', label: t('filters.unvalued') },
   ];
@@ -198,7 +278,7 @@ export function GoodsView({
 
       {/* Filter pills + Receive action */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div role="tablist" aria-label={t('filters.label')} className="flex gap-2 overflow-x-auto pb-1">
+        <div role="tablist" aria-label={t('filters.label')} className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1">
           {filterTabs.map((tab) => {
             const active = filter === tab.id;
             return (
@@ -250,18 +330,27 @@ export function GoodsView({
         <ul data-testid="goods-list" className="flex flex-col gap-3">
           {filteredItems.map((item) => {
             const unitLabel = displayName({ name: item.unitName, nameBn: item.unitNameBn }, locale);
-            const qtyDisplay = `${formatQuantity(item.remainingMilli, locale)} ${unitLabel}`;
+            const remStr = formatQuantity(item.remainingMilli, locale);
+            const origStr = formatQuantity(item.quantityMilli, locale);
+            const qtyDisplay =
+              item.remainingMilli === item.quantityMilli
+                ? `${remStr} ${unitLabel}`
+                : t('qtyRemainingOf', { remaining: remStr, total: origStr, unit: unitLabel });
             const fundLabel = displayName({ name: item.fundName, nameBn: item.fundNameBn }, locale);
             const headLabel = displayName({ name: item.headName, nameBn: item.headNameBn }, locale);
             const donorDisplay = item.donorName
               ? `${displayName({ name: item.donorName, nameBn: item.donorNameBn }, locale)}${item.donorCode ? ` (${item.donorCode})` : ''}`
               : item.payerName;
+            const hasRemaining = item.remainingMilli > 0;
             const storable =
               data.canStore &&
-              item.remainingMilli > 0 &&
+              hasRemaining &&
               item.status !== 'sold' &&
               item.status !== 'distributed' &&
               item.status !== 'written_off';
+            const disposable = data.canDispose && hasRemaining;
+            const writeOffable = data.canWriteOff && hasRemaining;
+            const hasActions = Boolean(item.receiptId || storable || disposable || writeOffable);
 
             return (
               <li
@@ -283,20 +372,30 @@ export function GoodsView({
                         {t(`statuses.${item.status}`)}
                       </span>
                     </div>
-                    <p className="mt-1 text-sm font-semibold tabular-nums text-goods">
+                    <p
+                      data-testid={`goods-qty-${item.id}`}
+                      className="mt-1 text-sm font-semibold tabular-nums text-goods"
+                    >
                       {qtyDisplay}
                     </p>
                   </div>
 
                   <div className="shrink-0 text-right">
                     {item.estimatedValue !== null ? (
-                      <Money
-                        value={item.bookValue}
-                        locale={locale}
-                        kind="goods"
-                        kindLabel={tUi('moneyKind.goods')}
-                        className="text-base"
-                      />
+                      <div data-testid={`goods-book-value-${item.id}`} className="flex flex-col items-end gap-0.5">
+                        <Money
+                          value={item.bookValue}
+                          locale={locale}
+                          kind="goods"
+                          kindLabel={tUi('moneyKind.goods')}
+                          className="text-base"
+                        />
+                        {item.bookValue !== item.estimatedValue && (
+                          <span className="text-xs tabular-nums text-slate-500">
+                            {t('fields.estimatedValue')}: {formatTaka(item.estimatedValue, locale)}
+                          </span>
+                        )}
+                      </div>
                     ) : (
                       <span
                         data-testid={`goods-unvalued-badge-${item.id}`}
@@ -321,6 +420,12 @@ export function GoodsView({
                     <dt className="text-slate-500">{t('fields.date')}</dt>
                     <dd className="font-medium tabular-nums text-slate-800">{item.entryDate}</dd>
                   </div>
+                  <div>
+                    <dt className="text-slate-500">{t('fields.originalQty')}</dt>
+                    <dd className="font-medium tabular-nums text-slate-800">
+                      {origStr} {unitLabel}
+                    </dd>
+                  </div>
                   {donorDisplay && (
                     <div>
                       <dt className="text-slate-500">{t('fields.donor')}</dt>
@@ -341,7 +446,31 @@ export function GoodsView({
                   )}
                 </dl>
 
-                {(item.receiptId || storable) && (
+                {item.movements.length > 0 && (
+                  <div
+                    data-testid={`goods-movements-${item.id}`}
+                    className="flex flex-col gap-1.5 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2 text-xs"
+                  >
+                    <span className="font-medium text-slate-600">{t('fields.recentMovements')}</span>
+                    <ul className="flex flex-col gap-1">
+                      {item.movements.slice(0, 4).map((mv) => (
+                        <li key={mv.id} className="flex flex-wrap items-center justify-between gap-2 text-slate-700">
+                          <span className="font-medium">
+                            {t(`movementTypes.${mv.type}`)} · {formatQuantity(mv.quantityMilli, locale)} {unitLabel}
+                            {mv.note ? ` — ${mv.note}` : ''}
+                          </span>
+                          {(mv.proceeds > 0 || mv.bookValueOut > 0) && (
+                            <span className="tabular-nums text-slate-600">
+                              {mv.proceeds > 0 ? formatTaka(mv.proceeds, locale) : formatTaka(mv.bookValueOut, locale)}
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {hasActions && (
                   <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-2.5">
                     {item.receiptId && (
                       <Button asChild variant="outline" size="default" className="min-h-11">
@@ -365,6 +494,45 @@ export function GoodsView({
                       >
                         <Warehouse aria-hidden="true" className="size-4" />
                         <span>{item.location ? t('actions.updateLocation') : t('actions.store')}</span>
+                      </Button>
+                    )}
+                    {disposable && data.paymentMethods.length > 0 && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="default"
+                        data-testid={`goods-sell-btn-${item.id}`}
+                        onClick={() => setSellTarget(item)}
+                        className="min-h-11"
+                      >
+                        <Banknote aria-hidden="true" className="size-4" />
+                        <span>{t('actions.sell')}</span>
+                      </Button>
+                    )}
+                    {disposable && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="default"
+                        data-testid={`goods-distribute-btn-${item.id}`}
+                        onClick={() => setDistributeTarget(item)}
+                        className="min-h-11"
+                      >
+                        <HandHeart aria-hidden="true" className="size-4" />
+                        <span>{t('actions.distribute')}</span>
+                      </Button>
+                    )}
+                    {writeOffable && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="default"
+                        data-testid={`goods-writeoff-btn-${item.id}`}
+                        onClick={() => setWriteOffTarget(item)}
+                        className="min-h-11 border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                      >
+                        <Trash2 aria-hidden="true" className="size-4" />
+                        <span>{t('actions.writeOff')}</span>
                       </Button>
                     )}
                   </div>
@@ -443,6 +611,21 @@ export function GoodsView({
           </Button>
         </div>
       </BottomSheet>
+
+      <GoodsDisposalSheets
+        slug={slug}
+        locale={locale}
+        paymentMethods={data.paymentMethods}
+        sellTarget={sellTarget}
+        distributeTarget={distributeTarget}
+        writeOffTarget={writeOffTarget}
+        onCloseSell={() => setSellTarget(null)}
+        onCloseDistribute={() => setDistributeTarget(null)}
+        onCloseWriteOff={() => setWriteOffTarget(null)}
+        onSold={(res) => applyDisposalResult(res, t('messages.sold'))}
+        onDistributed={(res) => applyDisposalResult(res, t('messages.distributed'))}
+        onWrittenOff={(res) => applyDisposalResult(res, t('messages.writtenOff'))}
+      />
     </div>
   );
 }

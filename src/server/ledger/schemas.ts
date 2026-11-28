@@ -164,6 +164,19 @@ export const quantityStringSchema = z.string().transform((raw, ctx): number => {
   }
 });
 
+function checkQuantityPair(
+  val: { quantity?: number; quantityMilli?: number },
+  ctx: z.RefinementCtx,
+): void {
+  if (val.quantity === undefined && val.quantityMilli === undefined) {
+    ctx.addIssue({ code: 'custom', path: ['quantity'], message: 'required' });
+    return;
+  }
+  if (val.quantity !== undefined && val.quantityMilli !== undefined && val.quantity !== val.quantityMilli) {
+    ctx.addIssue({ code: 'custom', path: ['quantity'], message: 'invalid' });
+  }
+}
+
 export const receiveGoodsSchema = z
   .object({
     fundId: requiredId,
@@ -186,15 +199,7 @@ export const receiveGoodsSchema = z
     idempotencyKey: idempotencyKeySchema,
     attachments: z.array(attachmentInputSchema).max(5, 'tooMany').default([]),
   })
-  .superRefine((val, ctx) => {
-    if (val.quantity === undefined && val.quantityMilli === undefined) {
-      ctx.addIssue({ code: 'custom', path: ['quantity'], message: 'required' });
-      return;
-    }
-    if (val.quantity !== undefined && val.quantityMilli !== undefined && val.quantity !== val.quantityMilli) {
-      ctx.addIssue({ code: 'custom', path: ['quantity'], message: 'invalid' });
-    }
-  })
+  .superRefine(checkQuantityPair)
   .transform(({ quantity, quantityMilli, ...rest }) => ({
     ...rest,
     quantityMilli: (quantityMilli ?? quantity)!,
@@ -213,3 +218,60 @@ export const storeGoodsSchema = z.object({
 });
 
 export type StoreGoodsInput = z.infer<typeof storeGoodsSchema>;
+
+export const sellGoodsSchema = z
+  .object({
+    itemId: requiredId,
+    quantity: quantityStringSchema.optional(),
+    quantityMilli: milliUnitsSchema.optional(),
+    proceeds: poishaAmountSchema,
+    paymentMethodId: requiredId,
+    entryDate: entryDateSchema.optional(),
+    note: optionalNullableText(500),
+    idempotencyKey: idempotencyKeySchema,
+  })
+  .superRefine(checkQuantityPair)
+  .transform(({ quantity, quantityMilli, ...rest }) => ({
+    ...rest,
+    quantityMilli: (quantityMilli ?? quantity)!,
+  }));
+
+export type SellGoodsInput = z.infer<typeof sellGoodsSchema>;
+
+export const distributeGoodsSchema = z
+  .object({
+    itemId: requiredId,
+    quantity: quantityStringSchema.optional(),
+    quantityMilli: milliUnitsSchema.optional(),
+    entryDate: entryDateSchema.optional(),
+    note: optionalNullableText(500),
+    idempotencyKey: idempotencyKeySchema,
+  })
+  .superRefine(checkQuantityPair)
+  .transform(({ quantity, quantityMilli, ...rest }) => ({
+    ...rest,
+    quantityMilli: (quantityMilli ?? quantity)!,
+  }));
+
+export type DistributeGoodsInput = z.infer<typeof distributeGoodsSchema>;
+
+export const writeOffGoodsSchema = z
+  .object({
+    itemId: requiredId,
+    quantity: quantityStringSchema.optional(),
+    quantityMilli: milliUnitsSchema.optional(),
+    reason: z
+      .string()
+      .transform(trimText)
+      .refine((v) => v.length >= 5, 'tooShort')
+      .refine((v) => v.length <= 500, 'tooLong'),
+    entryDate: entryDateSchema.optional(),
+    idempotencyKey: idempotencyKeySchema,
+  })
+  .superRefine(checkQuantityPair)
+  .transform(({ quantity, quantityMilli, ...rest }) => ({
+    ...rest,
+    quantityMilli: (quantityMilli ?? quantity)!,
+  }));
+
+export type WriteOffGoodsInput = z.infer<typeof writeOffGoodsSchema>;
