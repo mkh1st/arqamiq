@@ -1535,5 +1535,86 @@
         "quantity": "Qty: {qty} {unit}"
       }
     }
+  },
+  "bankMove": {
+    "title": "Bank & Cash Moves",
+    "subtitle": "Deposit cash into a bank or mobile wallet, withdraw to the cash box, or move between liquid accounts inside the same fund.",
+    "readOnlyNotice": "Bank and cash moves cannot be posted in your current read-only mode.",
+    "needTwoMethods": "At least two active liquid payment methods (such as Cash Box and a Bank/bKash account) are required to move money inside a fund.",
+    "goToSettings": "Manage payment methods",
+    "balancesTitle": "Liquid balances in {fund}",
+    "totalLiquid": "Total liquid",
+    "cashBoxFallback": "Cash box",
+    "pmTypes": {
+      "cash": "Cash",
+      "bank": "Bank",
+      "bkash": "bKash",
+      "nagad": "Nagad",
+      "bangla_qr": "Bangla QR"
+    },
+    "modes": {
+      "label": "Move type",
+      "deposit": "Deposit",
+      "depositSub": "Cash → Bank",
+      "withdraw": "Withdraw",
+      "withdrawSub": "Bank → Cash",
+      "custom": "Custom Move",
+      "customSub": "Any → Any"
+    },
+    "form": {
+      "fundLabel": "Fund",
+      "fromAccount": "From account",
+      "toAccount": "To account",
+      "available": "Available: {balance}",
+      "amountLabel": "Amount (৳)",
+      "amountPlaceholder": "e.g. 5000 or ৫০০০",
+      "maxBtn": "Full balance",
+      "dateLabel": "Move date",
+      "memoLabel": "Memo / Slip reference (optional)",
+      "memoPlaceholder": "e.g. Deposit slip #104 or cheque #221",
+      "slipSection": "Bank / deposit slip (optional)",
+      "slipHint": "Attach a photo or PDF of the deposit slip or withdrawal receipt.",
+      "reviewSubmit": "Review & confirm"
+    },
+    "confirm": {
+      "title": "Confirm cash / bank move",
+      "desc": "Review the fund and accounts before posting to the ledger.",
+      "close": "Close confirmation",
+      "fund": "Fund",
+      "mode": "Move type",
+      "from": "From",
+      "to": "To",
+      "date": "Date",
+      "memo": "Memo",
+      "attachments": "Attachments",
+      "submit": "Confirm & post",
+      "submitting": "Posting..."
+    },
+    "recentTitle": "Recent cash & bank moves",
+    "emptyTitle": "No cash or bank moves yet",
+    "emptyDesc": "Deposits to bank, withdrawals to cash box, and intra-fund wallet moves will appear here.",
+    "reversedBadge": "Reversed",
+    "attachmentCount": "{count, plural, one {# slip} other {# slips}}",
+    "reverseBtn": "Reverse",
+    "reverse": {
+      "title": "Reverse move",
+      "desc": "This posts an opposite entry to restore both cash and bank balances. The original entry remains in the audit trail.",
+      "close": "Close reversal",
+      "reasonLabel": "Reason for reversal",
+      "reasonPlaceholder": "e.g. Wrong amount or wrong bank account",
+      "reasonRequired": "Please enter a reason for reversal.",
+      "submit": "Confirm reversal",
+      "submitting": "Reversing...",
+      "success": "Move reversed and balances restored."
+    },
+    "messages": {
+      "posted": "Move posted and balances updated."
+    },
+    "fieldErrors": {
+      "sameMethod": "Source and destination accounts must be different.",
+      "noNonCashMethod": "No active bank or mobile account found for this mode.",
+      "invalidDate": "Please enter a valid date.",
+      "futureDate": "Future dates are not allowed."
+    }
   }
 }
