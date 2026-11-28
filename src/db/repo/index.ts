@@ -50,3 +50,20 @@ export type {
   PaymentIntentRow,
   PaymentMethodRow,
 } from './payments';
+export {
+  listTenantIdsBatch,
+  findBalanceDriftForTenants,
+  findTrialBalanceViolationsForTenants,
+  findInterfundViolationsForTenants,
+  findReceiptAggregatesForTenants,
+  listReceiptSequencesForTenants,
+  insertIntegrityAlerts,
+} from './integrity';
+export type {
+  IntegrityCheckType,
+  BalanceDriftRow,
+  TenantBalanceSumRow,
+  ReceiptYearAggregateRow,
+  ReceiptSequenceRow,
+  NewIntegrityAlert,
+} from './integrity';

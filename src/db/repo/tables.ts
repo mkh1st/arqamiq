@@ -45,6 +45,7 @@ export type TenantTable = (typeof tables)[keyof typeof tables];
 export const EXEMPT_TABLES = {
   goodsUnits: 'Global system units have tenant_id NULL and tenant units have a tenant: needs a dedicated repo function that returns both.',
   auditLogs: 'Platform-level events have no tenant. Written only by the audit writer (P2-S03) and read by dedicated, role-checked functions.',
+  integrityAlerts: 'Platform-level Super Admin integrity alerts table with nullable tenant_id, read/written only by src/server/admin/integrity.ts via dedicated repo helpers.',
 } as const;
 
 /**
