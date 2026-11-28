@@ -22,3 +22,20 @@ export {
   requireGoodsUnitInTx,
 } from './goods-units';
 export type { GoodsUnitRow } from './goods-units';
+export {
+  findActiveTenantBySlugOrAlias,
+  findActiveDonorByCode,
+  recordDonorPinFailure,
+  createDonorSessionTx,
+  findDonorSessionByTokenHash,
+  deleteDonorSessionByTokenHash,
+  loadDonorPortalRecords,
+} from './donor-portal';
+export type {
+  DonorPortalTenantRow,
+  DonorAuthRow,
+  DonorSessionLookupRow,
+  RecordDonorPinFailureParams,
+  RecordDonorPinFailureResult,
+  CreateDonorSessionParams,
+} from './donor-portal';
