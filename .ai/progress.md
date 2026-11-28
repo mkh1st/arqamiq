@@ -72,3 +72,24 @@ Parallel steps P5-S04 polish, P6-S01 (Donors & PIN, 0004 migration), P8-S01 (Int
 - `e2e/*`
 
 ---
+
+## 2026-11-28 00:57 UTC — Phase P5: Module toggles and parties management
+
+**Status**: 🔄 in progress
+**Next action**: Settings screen for modules (audited); Parties list/add/edit (no hard delete)
+
+### Notes
+Fixed P6-S01/P8-S01 review gaps (0005 migration) and merged/verified 4 parallel steps: P2-S05 (signup presets, 0006 migration, unblocking P5-S05), P6-S02 (pledges FIFO/advance/waive/reversal), P7-S01 (goods receive valued & unvalued memo + /goods), and P12-S01 (PWA manifest/icons/sw/offline/install prompt). Typecheck 0, lint 0, i18n ok, 105 ledger smoke, 208 Vitest across 12 files, 90 Playwright Chrome tests across 360/375/1280px. Next: P5-S05.
+
+### Files changed
+- `src/db/schema.ts`
+- `drizzle/0005_spicy_wrecker.sql`
+- `drizzle/0006_moaning_jigsaw.sql`
+- `src/server/tenants/*`
+- `src/server/ledger/*`
+- `src/db/repo/goods-units.ts`
+- `src/app/[locale]/*`
+- `public/sw.js`
+- `e2e/*`
+
+---

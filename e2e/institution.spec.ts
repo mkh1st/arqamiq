@@ -170,7 +170,9 @@ test('landing: 0 institutions -> create form, 1 -> its workspace, 2 -> the list;
   // a second institution: now the list, with both
   await createViaForm(page, `Route Two ${tag}`);
   await page.getByTestId('to-profile').click();
+  await expect(page).toHaveURL(/\/en\/me$/);
   await page.getByRole('button', { name: 'Log out', exact: true }).click();
+  await expect(page).toHaveURL(/\/en\/login$/);
   await signIn();
   await expect(page).toHaveURL(/\/en\/me$/); // 2
   await expect(page.getByTestId('institution-list').locator('li')).toHaveCount(2);

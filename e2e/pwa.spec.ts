@@ -134,6 +134,9 @@ test('install prompt banner appears only after the 3rd visit and can be dismisse
 
   // Visit 1: count becomes 1 -> banner must stay hidden even if beforeinstallprompt fires.
   await page.goto('/bn');
+  await expect
+    .poll(() => page.evaluate(() => window.localStorage.getItem('aq_visit_count')))
+    .toBe('1');
   await page.evaluate(() => {
     const ev = new Event('beforeinstallprompt', { cancelable: true }) as Event & {
       prompt: () => Promise<void>;
@@ -153,8 +156,9 @@ test('install prompt banner appears only after the 3rd visit and can be dismisse
   });
   await page.reload();
 
-  const visitCount = await page.evaluate(() => window.localStorage.getItem('aq_visit_count'));
-  expect(visitCount).toBe('3');
+  await expect
+    .poll(() => page.evaluate(() => window.localStorage.getItem('aq_visit_count')))
+    .toBe('3');
 
   await page.evaluate(() => {
     const ev = new Event('beforeinstallprompt', { cancelable: true }) as Event & {

@@ -61,7 +61,8 @@
       "2026-11-27: P5-S02 improvement (proactive pending-transfer notice) & P5-S03 done (period locks/unlocks with reason, overdraft toggle + red negative badge on dashboard & controls, one-time opening balance per empty fund, settings.backdateDays). Verified: typecheck 0, lint 0, i18n ok, test:ledger 105, vitest 5 files/87 passed, e2e 6/6 passed (360/375/1280px). Next: P5-S04.",
       "2026-11-28: P5-S04 complete, including the admin overdraft shortcut. Targeted verification passed (108 Vitest, 105 ledger, 30 Chrome). Next: P5-S05.",
       "2026-11-28: Completed parallel batch P6-S01 (Donors & PIN, review_state=pending), P8-S01 (Inter-fund transfers, review_state=pending), P9-S01 (Dashboard), plus P5-S04 polish. Verified: typecheck 0, lint 0, i18n:check ok, 105 ledger, 16 Vitest files/177 tests, 81 Playwright browser tests (360/375/1280px). Next remains P5-S05.",
-      "2026-11-28: Fixed P6-S01 & P8-S01 review findings (backdateDays enforcement, restricted transfer idempotency 0005 migration, collector PIN gating). Both marked review_state=fixed. Verified: typecheck 0, lint 0, 105 ledger, 26 targeted Vitest, 15 Chrome Playwright tests (360/375/1280px)."
+      "2026-11-28: Fixed P6-S01 & P8-S01 review findings (backdateDays enforcement, restricted transfer idempotency 0005 migration, collector PIN gating). Both marked review_state=fixed. Verified: typecheck 0, lint 0, 105 ledger, 26 targeted Vitest, 15 Chrome Playwright tests (360/375/1280px).",
+      "2026-11-28: Completed 4-branch parallel batch — P2-S05 (institution signup presets, 0006 migration, unblocks P5-S05), P6-S02 (pledges FIFO/advance/pause/reversal), P7-S01 (goods receive valued & unvalued memo + /goods), and P12-S01 (PWA manifest/icons/sw/offline/install prompt). Verified: typecheck 0, lint 0, i18n ok, 105 ledger smoke, 12 Vitest files/208 tests, 90 Playwright tests (360/375/1280px). Next: P5-S05."
     ]
   },
   "agent_protocol": [
@@ -1142,9 +1143,9 @@
       "review_state": "pending"
     },
     {
-      "done": false,
+      "done": true,
       "next": false,
-      "status": "todo",
+      "status": "done",
       "refs": [
         "CR07"
       ],
@@ -1155,9 +1156,15 @@
       "review_focus": [
         "Seed runs in the signup transaction with audit rows"
       ],
-      "verify": [],
-      "completed_at": null,
-      "notes": [],
+      "verify": [
+        "Vitest src/server/tenants/signup.test.ts (47 tests)",
+        "Playwright e2e/presets.spec.ts & e2e/institution.spec.ts (360/375/1280px)"
+      ],
+      "completed_at": "2026-11-28T00:57:07.558Z",
+      "notes": [
+        "2026-11-28: Added INSTITUTION_TYPES + tenants.type (drizzle/0006_moaning_jigsaw.sql), src/server/tenants/presets.ts (8 presets + MODULE_KEYS + resolveTenantModules), seedTenant type-aware seeding, signup selector UI, and AppShell/BottomNav module hiding.",
+        "2026-11-28: Verified: typecheck 0, lint 0, i18n:check ok, ledger smoke 105, signup.test.ts (47) green, e2e/presets.spec.ts (6/6) + e2e/institution.spec.ts (21/21) passed across 360/375/1280px."
+      ],
       "id": "P2-S05",
       "phase": "P2",
       "title": "Institution type presets at signup",
@@ -1181,7 +1188,8 @@
       "acceptance": [
         "Each type seeds the expected funds/heads",
         "Menu hides disabled modules"
-      ]
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P3-S01",
@@ -1980,9 +1988,9 @@
       "id": "P6-S02",
       "phase": "P6",
       "title": "Pledges: periods, FIFO allocation, advance, pause, reversal",
-      "done": false,
+      "done": true,
       "next": false,
-      "status": "todo",
+      "status": "done",
       "depends_on": [
         "P6-S01",
         "P3-S02"
@@ -2019,10 +2027,15 @@
         "Allocation sums equal entry amount minus extra donation"
       ],
       "verify": [
-        "npx vitest run src/server/ledger/pledge.test.ts"
+        "Vitest src/server/ledger/pledge.test.ts (7 tests)",
+        "Playwright e2e/pledges.spec.ts (360/375/1280px)"
       ],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-11-28T00:57:07.558Z",
+      "notes": [
+        "2026-11-28: Added src/server/ledger/pledge.ts & pledge-actions.ts (lazy period snapshots, picked/FIFO/advance allocation, extra donation beyond end_period, pause/cancel waiving future unpaid periods, postEntryTx reuse, negative mirrored allocations in reverse.ts, receipt DTO fields) and /t/[slug]/pledges 12-cell matrix UI.",
+        "2026-11-28: Verified: typecheck 0, lint 0, i18n:check ok, ledger smoke 105, pledge.test.ts (7/7) green, e2e/pledges.spec.ts (3/3) passed across 360/375/1280px."
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P6-S03",
@@ -2071,9 +2084,9 @@
       "id": "P7-S01",
       "phase": "P7",
       "title": "Goods receive (valued and unvalued memo) with receipt",
-      "done": false,
+      "done": true,
       "next": false,
-      "status": "todo",
+      "status": "done",
       "depends_on": [
         "P4-S03"
       ],
@@ -2107,9 +2120,16 @@
       "review_focus": [
         "Memo entry rules match I1 exception"
       ],
-      "verify": [],
-      "completed_at": null,
-      "notes": []
+      "verify": [
+        "Vitest src/server/ledger/goods.test.ts (6 tests) & src/db/repo/repo.test.ts (59 tests)",
+        "Playwright e2e/goods.spec.ts & e2e/entry.spec.ts (360/375/1280px)"
+      ],
+      "completed_at": "2026-11-28T00:57:07.558Z",
+      "notes": [
+        "2026-11-28: Added src/db/repo/goods-units.ts (ensureSystemGoodsUnits, listGoodsUnits, requireGoodsUnit) + cross-tenant unit isolation test, src/lib/goods.ts integer milli-unit parser, src/server/ledger/goods.ts & goods-actions.ts (valued asset_inventory vs 0-line unvalued memo, store movement), EntryForm goods receive panel, unvalued receipt display (no currency sign), and /t/[slug]/goods register.",
+        "2026-11-28: Verified: typecheck 0, lint 0, i18n:check ok, ledger smoke 105, goods.test.ts (6/6) + repo.test.ts (59/59) green, e2e/goods.spec.ts (3/3) + e2e/entry.spec.ts (9/9) passed across 360/375/1280px."
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P7-S02",
@@ -2728,9 +2748,9 @@
       "id": "P12-S01",
       "phase": "P12",
       "title": "PWA: manifest, icons, offline fallback, install prompt",
-      "done": false,
+      "done": true,
       "next": false,
-      "status": "todo",
+      "status": "done",
       "depends_on": [
         "P4-S01"
       ],
@@ -2759,9 +2779,15 @@
       "review": "none",
       "pitfalls": [],
       "review_focus": [],
-      "verify": [],
-      "completed_at": null,
-      "notes": []
+      "verify": [
+        "Vitest src/app/manifest.test.ts (2 tests) & src/lib/csp.test.ts (15 tests)",
+        "Playwright e2e/pwa.spec.ts & e2e/csp.spec.ts (360/375/1280px)"
+      ],
+      "completed_at": "2026-11-28T00:57:07.558Z",
+      "notes": [
+        "2026-11-28: Added public/icons/* (PNG & maskable icons from concept-logo.jpg), src/app/manifest.ts, static public/offline.html + localized /[locale]/offline fallback, shell-only public/sw.js (never caches /t/*, /d/*, /me, /admin, /api/*, POST/actions), CSP manifest-src + proxy bypass, and PwaManager 3rd-visit install banner.",
+        "2026-11-28: Verified: typecheck 0, lint 0, i18n:check ok, manifest/csp Vitest (17/17) green, e2e/pwa.spec.ts (18/18) + e2e/csp.spec.ts (21/21) passed across 360/375/1280px."
+      ]
     },
     {
       "id": "P13-S01",
@@ -2900,6 +2926,6 @@
       ]
     }
   ],
-  "last_saved": "2026-11-27T19:58:44Z",
-  "last_full_progress_save": "2026-11-27T19:58:44Z"
+  "last_saved": "2026-11-28T00:57:07Z",
+  "last_full_progress_save": "2026-11-28T00:57:07Z"
 }

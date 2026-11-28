@@ -94,7 +94,7 @@ test('shop preset: seeds single Business Fund and hides donors/transfers from si
 
   // Routes remain safe if navigated directly
   await page.goto(`/en/t/rahim-traders-${tag}/donors`);
-  await expect(page.locator('main')).toBeVisible();
+  await expect(page.getByTestId('donors-page-title')).toBeVisible();
 
   violations.push(...(await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp)));
   expect(violations, 'no CSP violations').toEqual([]);

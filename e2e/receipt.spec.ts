@@ -51,7 +51,7 @@ async function setupWithIncomeReceipt(page: Page) {
   await page.getByTestId('head-chip-DONATION').click();
   await page.getByTestId('quick-amount-500').click();
   await page.getByTestId('entry-details-toggle').click();
-  await page.getByPlaceholder('যেমন: হাজী আব্দুল করিম').fill('হাজী রহমতুল্লাহ');
+  await page.getByTestId('donor-search-input').fill('হাজী রহমতুল্লাহ');
   await page.getByPlaceholder('সংক্ষিপ্ত মন্তব্য লিখুন').fill('SECRET_STAFF_MEMO_991');
   await page.getByTestId('entry-review-btn').click();
   await page.getByTestId('entry-confirm-btn').click();
