@@ -19,7 +19,10 @@ const config: NextConfig = {
   // @libsql/client and the PDF/Excel libs need the Node runtime, never Edge (CONTEXT section 2).
   serverExternalPackages: ['@libsql/client', 'libsql'],
   async headers() {
-    return [{ source: '/:path*', headers: securityHeaders }];
+    return [
+      { source: '/:path*', headers: securityHeaders },
+      { source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache, must-revalidate' }] },
+    ];
   },
 };
 export default withNextIntl(config);

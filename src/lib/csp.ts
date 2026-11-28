@@ -34,6 +34,7 @@ export function buildCsp({ nonce, dev, imgOrigins = [], connectOrigins = [] }: C
     `img-src ${["'self'", 'data:', 'blob:', ...imgOrigins].join(' ')}`,
     `font-src 'self'`,
     `worker-src 'self' blob:`,
+    `manifest-src 'self'`,
     `connect-src ${["'self'", ...connectOrigins].join(' ')}`,
     `object-src 'none'`,
     `base-uri 'self'`,
