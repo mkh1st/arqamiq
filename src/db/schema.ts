@@ -766,11 +766,13 @@ export const interfundTransfers = sqliteTable(
     adminCountAtApproval: integer('admin_count_at_approval'),
     decisionNote: text('decision_note'),
     entryId: text('entry_id').references(() => journalEntries.id),
+    idempotencyKey: text('idempotency_key'),
     createdAt: createdAt(),
     decidedAt: integer('decided_at', { mode: 'timestamp_ms' }),
   },
   (t) => [
     index('ift_tenant_status_idx').on(t.tenantId, t.status),
+    uniqueIndex('ift_idem_uq').on(t.tenantId, t.idempotencyKey),
     check('ift_amount_ck', sql`${t.amount} > 0`),
     check('ift_funds_ck', sql`${t.fromFundId} <> ${t.toFundId}`),
     uniqueIndex('ift_entry_uq').on(t.entryId), // one posting entry settles at most one transfer

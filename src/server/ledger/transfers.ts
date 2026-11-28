@@ -6,8 +6,29 @@ import { ulid } from '@/lib/ulid';
 import { audit } from '@/server/audit';
 import { assertWritable, requireCan } from '@/server/auth/rbac';
 import { LedgerError, mapLedgerError, type ActionResult } from './errors';
-import { accountKey, liquidAccountType, type JournalEntryRow } from './post';
+import { accountKey, DEFAULT_BACKDATE_DAYS, liquidAccountType, type JournalEntryRow } from './post';
 import { entryDateSchema, idempotencyKeySchema, poishaAmountSchema, trimText } from './schemas';
+
+const MS_PER_DAY = 86_400_000;
+
+function parseUtcDayMs(ymd: string): number {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return Date.UTC(y!, m! - 1, d!);
+}
+
+function readIntSetting(settings: Readonly<Record<string, unknown>>, key: string, fallback: number): number {
+  const v = settings[key];
+  return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : fallback;
+}
+
+function shiftEntryDate(ymd: string, deltaDays: number): string {
+  const dt = new Date(parseUtcDayMs(ymd) + deltaDays * MS_PER_DAY);
+  return [
+    String(dt.getUTCFullYear()).padStart(4, '0'),
+    String(dt.getUTCMonth() + 1).padStart(2, '0'),
+    String(dt.getUTCDate()).padStart(2, '0'),
+  ].join('-');
+}
 
 export type InterfundTransferRow = InferSelectModel<typeof tables.interfundTransfers>;
 export type FundRow = InferSelectModel<typeof tables.funds>;
@@ -171,6 +192,7 @@ export interface TransfersPageDataDto {
   writable: boolean;
   currentUserId: string;
   today: string;
+  minDate: string;
   activeAdminCount: number;
   funds: TransferFundOptionDto[];
   paymentMethods: TransferPaymentMethodOptionDto[];
@@ -293,7 +315,8 @@ export async function listTransfersData(
   requireCan(ctx, 'transfer.manage', {}, now);
   const tdb = createTenantDb(ctx, deps);
 
-  const [rawFunds, rawPms, rawAccounts, rawTransfers, members, rawAttachments] = await Promise.all([
+  const [tenantMeta, rawFunds, rawPms, rawAccounts, rawTransfers, members, rawAttachments] = await Promise.all([
+    tdb.tenantMeta(),
     tdb.select(tables.funds),
     tdb.select(tables.paymentMethods),
     tdb.select(tables.ledgerAccounts),
@@ -412,12 +435,15 @@ export async function listTransfersData(
     }));
 
   const activeAdminCount = members.filter((m) => m.role === 'inst_admin' && m.status === 'active').length;
+  const today = todayDhaka(now);
+  const backdateDays = readIntSetting(tenantMeta.settings, 'backdateDays', DEFAULT_BACKDATE_DAYS);
 
   return {
     tenantId: ctx.tenant.id,
     writable: ctx.writable,
     currentUserId: ctx.user.id,
-    today: todayDhaka(now),
+    today,
+    minDate: shiftEntryDate(today, -backdateDays),
     activeAdminCount,
     funds,
     paymentMethods,
@@ -462,40 +488,10 @@ export async function requestOrPostTransfer(
 
       const today = todayDhaka(now);
       const entryDate = input.entryDate ?? today;
-      if (entryDate > today) throw new LedgerError('FUTURE_DATE');
-
-      // Idempotency check (for direct transfers when idempotencyKey is provided)
-      if (input.idempotencyKey) {
-        const [existingEntry] = await w.select(
-          tables.journalEntries,
-          eq(tables.journalEntries.idempotencyKey, input.idempotencyKey),
-        );
-        if (existingEntry) {
-          if (
-            existingEntry.type !== 'transfer' ||
-            existingEntry.status !== 'posted' ||
-            existingEntry.createdBy !== ctx.user.id ||
-            existingEntry.actorUserId !== ctx.actor.id
-          ) {
-            throw new LedgerError('IDEMPOTENCY_CONFLICT');
-          }
-          const [existingTransfer] = await w.select(
-            tables.interfundTransfers,
-            eq(tables.interfundTransfers.entryId, existingEntry.id),
-          );
-          if (
-            !existingTransfer ||
-            existingTransfer.fromFundId !== input.fromFundId ||
-            existingTransfer.toFundId !== input.toFundId ||
-            existingTransfer.amount !== input.amount ||
-            existingTransfer.reason !== input.reason ||
-            existingEntry.entryDate !== entryDate
-          ) {
-            throw new LedgerError('IDEMPOTENCY_CONFLICT');
-          }
-          return { transfer: existingTransfer, entry: existingEntry, mode: 'direct', replay: true };
-        }
-      }
+      const diffDays = (parseUtcDayMs(today) - parseUtcDayMs(entryDate)) / MS_PER_DAY;
+      if (diffDays < 0) throw new LedgerError('FUTURE_DATE');
+      const backdateDays = readIntSetting(tenantMeta.settings, 'backdateDays', DEFAULT_BACKDATE_DAYS);
+      if (diffDays > backdateDays) throw new LedgerError('BACKDATE_EXCEEDED');
 
       const fromFund = await w.require(tables.funds, input.fromFundId);
       if (!fromFund.isActive) throw new LedgerError('FUND_INACTIVE');
@@ -518,6 +514,68 @@ export async function requestOrPostTransfer(
         }
       } else if (cleanTamleek.length > 0 && cleanTamleek.length < 10) {
         throw new LedgerError('INVALID_INPUT', { tamleekNote: ['tamleekTooShort'] });
+      }
+
+      // Idempotency check for both direct and restricted transfers
+      if (input.idempotencyKey) {
+        const expectedFromType = liquidAccountType(fromPm.type);
+        const expectedToType = liquidAccountType(toPm.type);
+        const expectedFromKey = accountKey(
+          fromFund.id,
+          expectedFromType,
+          null,
+          expectedFromType === 'asset_cash' ? null : fromPm.id,
+        );
+        const expectedToKey = accountKey(
+          toFund.id,
+          expectedToType,
+          null,
+          expectedToType === 'asset_cash' ? null : toPm.id,
+        );
+
+        const [existingTransfer] = await w.select(
+          tables.interfundTransfers,
+          eq(tables.interfundTransfers.idempotencyKey, input.idempotencyKey),
+        );
+        if (existingTransfer) {
+          if (existingTransfer.requestedBy !== ctx.user.id) {
+            throw new LedgerError('IDEMPOTENCY_CONFLICT');
+          }
+          const [fromAcc, toAcc] = await Promise.all([
+            w.require(tables.ledgerAccounts, existingTransfer.fromAccountId),
+            w.require(tables.ledgerAccounts, existingTransfer.toAccountId),
+          ]);
+          const existingEntry = existingTransfer.entryId
+            ? await w.get(tables.journalEntries, existingTransfer.entryId)
+            : null;
+          if (
+            existingTransfer.fromFundId !== input.fromFundId ||
+            existingTransfer.toFundId !== input.toFundId ||
+            fromAcc.key !== expectedFromKey ||
+            toAcc.key !== expectedToKey ||
+            existingTransfer.amount !== input.amount ||
+            existingTransfer.reason !== input.reason ||
+            (existingTransfer.tamleekNote ?? null) !== (fromFund.isRestricted ? cleanTamleek : null) ||
+            (existingTransfer.tamleekAttachmentId ?? null) !== (input.tamleekAttachmentId ?? null) ||
+            (!fromFund.isRestricted && existingEntry?.entryDate !== entryDate)
+          ) {
+            throw new LedgerError('IDEMPOTENCY_CONFLICT');
+          }
+          return {
+            transfer: existingTransfer,
+            entry: existingEntry,
+            mode: fromFund.isRestricted ? 'pending_approval' : 'direct',
+            replay: true,
+          };
+        }
+
+        const [existingEntry] = await w.select(
+          tables.journalEntries,
+          eq(tables.journalEntries.idempotencyKey, input.idempotencyKey),
+        );
+        if (existingEntry) {
+          throw new LedgerError('IDEMPOTENCY_CONFLICT');
+        }
       }
 
       if (!fromFund.isRestricted) {
@@ -547,6 +605,7 @@ export async function requestOrPostTransfer(
         adminCountAtApproval: null,
         decisionNote: null,
         entryId: null,
+        idempotencyKey: input.idempotencyKey ?? null,
         createdAt: now,
         decidedAt: null,
       });

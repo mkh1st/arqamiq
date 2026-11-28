@@ -18,6 +18,7 @@ export interface DonorComboboxProps {
   slug: string;
   locale: 'bn' | 'en';
   writable: boolean;
+  canIssuePin?: boolean;
   selectedDonor: DonorDto | null;
   payerName: string;
   onSelectDonor: (donor: DonorDto | null) => void;
@@ -29,6 +30,7 @@ export function DonorCombobox({
   slug,
   locale,
   writable,
+  canIssuePin = false,
   selectedDonor,
   payerName,
   onSelectDonor,
@@ -139,7 +141,7 @@ export function DonorCombobox({
       nameBn: qaNameBn,
       mobile: qaMobile,
       address: qaAddress,
-      issuePin: qaIssuePin,
+      issuePin: canIssuePin && qaIssuePin,
     });
     setQaPending(false);
 
@@ -385,16 +387,18 @@ export function DonorCombobox({
             />
           </div>
 
-          <label className="inline-flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800">
-            <input
-              type="checkbox"
-              checked={qaIssuePin}
-              onChange={(e) => setQaIssuePin(e.target.checked)}
-              data-testid="qa-donor-issue-pin"
-              className="size-5 rounded border-slate-300 text-brand focus-visible:outline-2 focus-visible:outline-brand"
-            />
-            <span>{tDonors('form.issuePinLabel')}</span>
-          </label>
+          {canIssuePin && (
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800">
+              <input
+                type="checkbox"
+                checked={qaIssuePin}
+                onChange={(e) => setQaIssuePin(e.target.checked)}
+                data-testid="qa-donor-issue-pin"
+                className="size-5 rounded border-slate-300 text-brand focus-visible:outline-2 focus-visible:outline-brand"
+              />
+              <span>{tDonors('form.issuePinLabel')}</span>
+            </label>
+          )}
 
           {qaErr && <ErrorState title={qaErr} />}
 

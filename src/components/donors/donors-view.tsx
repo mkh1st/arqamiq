@@ -109,7 +109,7 @@ export function DonorsView({
   const [email, setEmail] = useState('');
   const [address, setAddress] = useState('');
   const [donorCode, setDonorCode] = useState('');
-  const [issuePin, setIssuePin] = useState(true);
+  const [issuePin, setIssuePin] = useState(canResetPin);
   const [pending, setPending] = useState(false);
   const [formErr, setFormErr] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]> | undefined>();
@@ -156,7 +156,7 @@ export function DonorsView({
     setEmail('');
     setAddress('');
     setDonorCode('');
-    setIssuePin(true);
+    setIssuePin(canResetPin);
     setFormErr(null);
     setFieldErrors(undefined);
     setSheet({ mode: 'create' });
@@ -197,7 +197,7 @@ export function DonorsView({
         email,
         address,
         donorCode: trimText(donorCode) || null,
-        issuePin,
+        issuePin: canResetPin && issuePin,
       });
       setPending(false);
 
@@ -653,16 +653,18 @@ export function DonorsView({
                 )}
               </div>
 
-              <label className="inline-flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800">
-                <input
-                  type="checkbox"
-                  checked={issuePin}
-                  onChange={(e) => setIssuePin(e.target.checked)}
-                  data-testid="donor-form-issue-pin"
-                  className="size-5 rounded border-slate-300 text-brand focus-visible:outline-2 focus-visible:outline-brand"
-                />
-                <span>{t('form.issuePinLabel')}</span>
-              </label>
+              {canResetPin && (
+                <label className="inline-flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800">
+                  <input
+                    type="checkbox"
+                    checked={issuePin}
+                    onChange={(e) => setIssuePin(e.target.checked)}
+                    data-testid="donor-form-issue-pin"
+                    className="size-5 rounded border-slate-300 text-brand focus-visible:outline-2 focus-visible:outline-brand"
+                  />
+                  <span>{t('form.issuePinLabel')}</span>
+                </label>
+              )}
             </>
           )}
 

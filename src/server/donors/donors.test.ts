@@ -170,7 +170,15 @@ describe('Donor CRUD, search, PIN reset, RBAC, and tenant isolation', () => {
     });
     expect(dupMob).toEqual({ ok: false, code: 'DUPLICATE_MOBILE', fieldErrors: { mobile: ['duplicate'] } });
 
-    // Collector CAN quick-add a second donor -> gets D-0002
+    // Collector CANNOT issue a PIN during quick-add
+    const colPinAttempt = await createDonor(collectorA, { db, client }, {
+      name: 'Collector Pin Bypass Attempt',
+      mobile: '01811223345',
+      issuePin: true,
+    });
+    expect(colPinAttempt).toEqual({ ok: false, code: 'FORBIDDEN' });
+
+    // Collector CAN quick-add a second donor without PIN -> gets D-0002
     const r2 = await createDonor(collectorA, { db, client }, {
       name: 'Rahim Uddin',
       nameBn: 'রহিম উদ্দিন',

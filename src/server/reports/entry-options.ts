@@ -43,6 +43,7 @@ export interface EntryFormOptions {
   writable: boolean;
   isCollector: boolean;
   canExpense: boolean;
+  canIssuePin: boolean;
   today: string;
   minDate: string;
   voucherRequiredAbove: number;
@@ -177,6 +178,7 @@ export async function getEntryFormOptions(
     writable: ctx.writable,
     isCollector,
     canExpense,
+    canIssuePin: can(ctx, 'donor.pin.reset', {}, now),
     today,
     minDate,
     voucherRequiredAbove,

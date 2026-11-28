@@ -92,6 +92,9 @@ export function mapLedgerError(err: unknown): ActionErr<LedgerErrorCode> {
     if (msg.includes('je_fy_ck') || msg.includes('je_amount_ck') || msg.includes('je_reversal_ck')) {
       return { ok: false, code: 'INVALID_INPUT' };
     }
+    if (msg.includes('ift_idem_uq')) {
+      return { ok: false, code: 'IDEMPOTENCY_CONFLICT' };
+    }
     if (msg.includes('ift_entry_uq')) {
       return { ok: false, code: 'TRANSFER_ENTRY_MISMATCH' };
     }

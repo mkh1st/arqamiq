@@ -239,6 +239,9 @@ export async function createDonor(
     requireCan(ctx, 'donor.quickadd');
     assertWritable(ctx);
     const input = parseOrThrow(createDonorSchema, rawInput);
+    if (input.issuePin) {
+      requireCan(ctx, 'donor.pin.reset');
+    }
     const tdb = createTenantDb(ctx, deps);
 
     const data = await tdb.write(async (w): Promise<CreateDonorResultData> => {

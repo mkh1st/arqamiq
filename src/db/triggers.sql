@@ -211,6 +211,7 @@ WHEN NEW.id IS NOT OLD.id OR NEW.tenant_id IS NOT OLD.tenant_id
   OR NEW.from_fund_id IS NOT OLD.from_fund_id OR NEW.to_fund_id IS NOT OLD.to_fund_id
   OR NEW.from_account_id IS NOT OLD.from_account_id OR NEW.to_account_id IS NOT OLD.to_account_id
   OR NEW.amount IS NOT OLD.amount OR NEW.requested_by IS NOT OLD.requested_by
+  OR NEW.idempotency_key IS NOT OLD.idempotency_key
 BEGIN SELECT RAISE(ABORT, 'LEDGER:TRANSFER_FIELDS_IMMUTABLE'); END;
 
 -- I13b: approval rules at posting.

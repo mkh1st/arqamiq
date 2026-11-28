@@ -464,6 +464,7 @@ export function EntryForm({ options }: { options: EntryFormOptions }) {
                     slug={options.slug}
                     locale={options.locale}
                     writable={options.writable}
+                    canIssuePin={options.canIssuePin}
                     selectedDonor={selectedDonor}
                     payerName={payerName}
                     onSelectDonor={setSelectedDonor}

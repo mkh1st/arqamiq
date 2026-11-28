@@ -60,7 +60,8 @@
       "2026-11-27: P5-S01 improvements (client validation + fund code badges) & P5-S02 done (users, roles, collector scopes, CR05 password reset, CR06 temp-password + invite consent, ADMIN_CHANGE_BLOCKED + cancel transfer, 0002 migration). Verified: typecheck 0, lint 0, i18n ok, test:ledger 105, vitest 7 files/255 passed, e2e 6/6 passed (360/375/1280px). Next: P5-S03.",
       "2026-11-27: P5-S02 improvement (proactive pending-transfer notice) & P5-S03 done (period locks/unlocks with reason, overdraft toggle + red negative badge on dashboard & controls, one-time opening balance per empty fund, settings.backdateDays). Verified: typecheck 0, lint 0, i18n ok, test:ledger 105, vitest 5 files/87 passed, e2e 6/6 passed (360/375/1280px). Next: P5-S04.",
       "2026-11-28: P5-S04 complete, including the admin overdraft shortcut. Targeted verification passed (108 Vitest, 105 ledger, 30 Chrome). Next: P5-S05.",
-      "2026-11-28: Completed parallel batch P6-S01 (Donors & PIN, review_state=pending), P8-S01 (Inter-fund transfers, review_state=pending), P9-S01 (Dashboard), plus P5-S04 polish. Verified: typecheck 0, lint 0, i18n:check ok, 105 ledger, 16 Vitest files/177 tests, 81 Playwright browser tests (360/375/1280px). Next remains P5-S05."
+      "2026-11-28: Completed parallel batch P6-S01 (Donors & PIN, review_state=pending), P8-S01 (Inter-fund transfers, review_state=pending), P9-S01 (Dashboard), plus P5-S04 polish. Verified: typecheck 0, lint 0, i18n:check ok, 105 ledger, 16 Vitest files/177 tests, 81 Playwright browser tests (360/375/1280px). Next remains P5-S05.",
+      "2026-11-28: Fixed P6-S01 & P8-S01 review findings (backdateDays enforcement, restricted transfer idempotency 0005 migration, collector PIN gating). Both marked review_state=fixed. Verified: typecheck 0, lint 0, 105 ledger, 26 targeted Vitest, 15 Chrome Playwright tests (360/375/1280px)."
     ]
   },
   "agent_protocol": [
@@ -1970,9 +1971,10 @@
       "completed_at": "2026-11-27T19:58:44.057Z",
       "notes": [
         "2026-11-28: Implemented donors CRUD (soft deactivate), gapless D-0001.. donor codes, scrypt PIN hashing + admin/cashier reset (plain PIN never stored or audited), DonorCombobox + quick-add BottomSheet in /entry, /t/[slug]/donors UI, and 0004 migration.",
-        "2026-11-28: Verified: typecheck 0, lint 0, i18n:check ok, 105 ledger smoke, targeted Vitest green, e2e/donors.spec.ts 3/3 passed (360/375/1280px)."
+        "2026-11-28: Verified: typecheck 0, lint 0, i18n:check ok, 105 ledger smoke, targeted Vitest green, e2e/donors.spec.ts 3/3 passed (360/375/1280px).",
+        "2026-11-28: Review fix — enforced donor.pin.reset on createDonor when issuePin is requested and hid PIN checkbox for collectors in DonorCombobox and DonorsView (collector quick-add without PIN stays enabled). Re-verified donors.test.ts (7/7) + Playwright e2e/donors.spec.ts."
       ],
-      "review_state": "pending"
+      "review_state": "fixed"
     },
     {
       "id": "P6-S02",
@@ -2205,9 +2207,10 @@
       "completed_at": "2026-11-27T19:58:44.057Z",
       "notes": [
         "2026-11-28: Implemented inter-fund transfers (direct GF->FF, restricted MF->GF solo_admin vs maker_checker admin_count_at_approval snapshot in tx, requester self-approval blocked, tamleek >= 10 chars, reject/cancel), constraint error mappings, and /t/[slug]/transfers UI.",
-        "2026-11-28: Verified: typecheck 0, lint 0, i18n:check ok, 105 ledger smoke, 8 Vitest transfer tests green, e2e/transfers.spec.ts 3/3 passed (360/375/1280px)."
+        "2026-11-28: Verified: typecheck 0, lint 0, i18n:check ok, 105 ledger smoke, 8 Vitest transfer tests green, e2e/transfers.spec.ts 3/3 passed (360/375/1280px).",
+        "2026-11-28: Review fixes — enforced settings.backdateDays on requestOrPostTransfer + minDate UI check; added interfund_transfers.idempotency_key (drizzle/0005_spicy_wrecker.sql) + ift_idem_uq + trigger immutability so retried restricted requests replay without duplicate pending rows. Re-verified ledger-smoke (105/105), transfers.test.ts (9/9) + Playwright e2e/transfers.spec.ts."
       ],
-      "review_state": "pending"
+      "review_state": "fixed"
     },
     {
       "done": false,

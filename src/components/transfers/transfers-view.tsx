@@ -253,6 +253,10 @@ export function TransfersView({
       setCreateErr(t('fieldErrors.futureDate'));
       return;
     }
+    if (!isRestricted && entryDate < data.minDate) {
+      setCreateErr(tLedgerErr('BACKDATE_EXCEEDED'));
+      return;
+    }
 
     setCreatePending(true);
     setCreateErr(null);
@@ -1020,6 +1024,7 @@ export function TransfersView({
                   id={dateInputId}
                   data-testid="transfer-date"
                   type="date"
+                  min={data.minDate}
                   max={data.today}
                   value={entryDate}
                   onChange={(e) => setEntryDate(e.target.value)}

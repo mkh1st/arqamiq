@@ -336,7 +336,42 @@ describe('Inter-fund transfers (P8-S01)', () => {
     );
     expect(future).toEqual({ ok: false, code: 'FUTURE_DATE' });
 
-    // Lock 2026-10 and verify direct transfer into locked month returns PERIOD_LOCKED
+    // Default backdate limit (7 days): 8 days ago fails, 7 days ago succeeds; backdateDays=0 rejects yesterday
+    const tooOld = await requestOrPostTransfer(
+      tA.adminCtx,
+      deps(),
+      {
+        fromFundId: tA.gfId,
+        toFundId: tA.ffId,
+        fromPaymentMethodId: tA.cashId,
+        toPaymentMethodId: tA.cashId,
+        amount: 1_000,
+        entryDate: '2026-11-16',
+        reason: 'Eight days old transfer',
+      },
+      { now: NOW },
+    );
+    expect(tooOld).toEqual({ ok: false, code: 'BACKDATE_EXCEEDED' });
+
+    await exec('UPDATE tenants SET settings = ? WHERE id = ?', [JSON.stringify({ backdateDays: 0 }), tA.tenantId]);
+    const zeroLimitYesterday = await requestOrPostTransfer(
+      tA.adminCtx,
+      deps(),
+      {
+        fromFundId: tA.gfId,
+        toFundId: tA.ffId,
+        fromPaymentMethodId: tA.cashId,
+        toPaymentMethodId: tA.cashId,
+        amount: 1_000,
+        entryDate: '2026-11-23',
+        reason: 'Yesterday blocked when backdateDays is 0',
+      },
+      { now: NOW },
+    );
+    expect(zeroLimitYesterday).toEqual({ ok: false, code: 'BACKDATE_EXCEEDED' });
+
+    // Lock 2026-10 (with generous backdateDays=60) and verify direct transfer into locked month returns PERIOD_LOCKED
+    await exec('UPDATE tenants SET settings = ? WHERE id = ?', [JSON.stringify({ backdateDays: 60 }), tA.tenantId]);
     await exec(
       'INSERT INTO period_locks (tenant_id, period, locked_by, locked_at) VALUES (?,?,?,?)',
       [tA.tenantId, '2026-10', tA.adminUser.id, Date.now()],
@@ -356,6 +391,7 @@ describe('Inter-fund transfers (P8-S01)', () => {
       { now: NOW },
     );
     expect(lockedRes).toEqual({ ok: false, code: 'PERIOD_LOCKED' });
+    await exec('UPDATE tenants SET settings = ? WHERE id = ?', [JSON.stringify({}), tA.tenantId]);
   });
 
   it('requires Tamleek (>= 10 non-whitespace chars) on restricted fund and completes solo_admin approval when 1 admin', async () => {
@@ -731,5 +767,52 @@ describe('Inter-fund transfers (P8-S01)', () => {
     await cancelPendingTransfer(tA.adminCtx, deps(), pendingA.data.transfer.id);
     await assertLedgerInvariants(tA.tenantId);
     await assertLedgerInvariants(tB.tenantId);
+  });
+
+  it('replays a restricted pending transfer cleanly on same idempotencyKey without creating a duplicate request', async () => {
+    const idem = key('rest-idem');
+    const payload = {
+      fromFundId: tA.mfId,
+      toFundId: tA.gfId,
+      fromPaymentMethodId: tA.cashId,
+      toPaymentMethodId: tA.cashId,
+      amount: 3_000,
+      reason: 'Restricted transfer retry test',
+      tamleekNote: 'Tamleek completed cleanly for retry verification test',
+      idempotencyKey: idem,
+    };
+
+    const first = await requestOrPostTransfer(tA.adminCtx, deps(), payload, { now: NOW });
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    expect(first.data.mode).toBe('pending_approval');
+    expect(first.data.replay).toBe(false);
+
+    // Retry with identical key & payload -> returns the exact same pending row, no duplicate
+    const retry = await requestOrPostTransfer(tA.adminCtx, deps(), payload, { now: NOW });
+    expect(retry.ok).toBe(true);
+    if (!retry.ok) return;
+    expect(retry.data.replay).toBe(true);
+    expect(retry.data.mode).toBe('pending_approval');
+    expect(retry.data.transfer.id).toBe(first.data.transfer.id);
+    expect(retry.data.entry).toBeNull();
+
+    const matchingRows = await rows(
+      'SELECT id FROM interfund_transfers WHERE tenant_id = ? AND idempotency_key = ?',
+      [tA.tenantId, idem],
+    );
+    expect(matchingRows).toHaveLength(1);
+
+    // Reuse same key with altered amount -> IDEMPOTENCY_CONFLICT
+    const conflict = await requestOrPostTransfer(
+      tA.adminCtx,
+      deps(),
+      { ...payload, amount: 3_500 },
+      { now: NOW },
+    );
+    expect(conflict).toEqual({ ok: false, code: 'IDEMPOTENCY_CONFLICT' });
+
+    await cancelPendingTransfer(tA.adminCtx, deps(), first.data.transfer.id);
+    await assertLedgerInvariants(tA.tenantId);
   });
 });
