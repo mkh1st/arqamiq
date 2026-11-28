@@ -1,16 +1,15 @@
 {
   "project": "ArqamiQ — Intelligent Ledger for Modern Institutions",
   "stack": "Next.js 15 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
-  "current_phase": "P8",
+  "current_phase": "P9",
   "current_task": {
-    "id": "P8-S02",
-    "title": "Loans: borrow, lend, part repayments, outstanding per party",
-    "details": "A fund records debt taken or given, repays or collects in parts, and sees the outstanding balance and history per party and per loan.",
-    "next_action": "Implement src/server/ledger/loan.ts (receive/repay/give/collect on postEntryTx), /t/[slug]/loans UI, dashboard due-date widget, and e2e/loans.spec.ts",
+    "id": "P9-S03",
+    "title": "Excel and PDF exports in Bangla",
+    "details": "Every report exports to Excel (exceljs, server) and PDF (pdfmake, client, lazy).",
+    "next_action": "Implement streamed ExcelJS exports under src/lib/xlsx/* and lazy client pdfmake exports with Bangla font under src/lib/pdf/* wired to /t/[slug]/reports",
     "files": [
-      "src/server/ledger/loan.ts",
-      "src/app/[locale]/(app)/t/[slug]/loans/*",
-      "e2e/loans.spec.ts"
+      "src/lib/xlsx/*",
+      "src/lib/pdf/*"
     ],
     "notes": []
   },
@@ -65,7 +64,8 @@
       "2026-11-28: Completed parallel batch P6-S01 (Donors & PIN, review_state=pending), P8-S01 (Inter-fund transfers, review_state=pending), P9-S01 (Dashboard), plus P5-S04 polish. Verified: typecheck 0, lint 0, i18n:check ok, 105 ledger, 16 Vitest files/177 tests, 81 Playwright browser tests (360/375/1280px). Next remains P5-S05.",
       "2026-11-28: Fixed P6-S01 & P8-S01 review findings (backdateDays enforcement, restricted transfer idempotency 0005 migration, collector PIN gating). Both marked review_state=fixed. Verified: typecheck 0, lint 0, 105 ledger, 26 targeted Vitest, 15 Chrome Playwright tests (360/375/1280px).",
       "2026-11-28: Completed 4-branch parallel batch — P2-S05 (institution signup presets, 0006 migration, unblocks P5-S05), P6-S02 (pledges FIFO/advance/pause/reversal), P7-S01 (goods receive valued & unvalued memo + /goods), and P12-S01 (PWA manifest/icons/sw/offline/install prompt). Verified: typecheck 0, lint 0, i18n ok, 105 ledger smoke, 12 Vitest files/208 tests, 90 Playwright tests (360/375/1280px). Next: P5-S05.",
-      "2026-11-28: Completed 4-branch parallel batch — P0-S06 (loan/cash_move schema 0007 + triggers + 125 smoke, review_state=pending), P5-S05 (modules & parties settings, closes Phase P5), P6-S03 (donor portal + matrix + receipts, closes Phase P6, review_state=pending), P7-S02 (goods sell/distribute/write-off, closes Phase P7, review_state=pending), and P10-S01 (bKash tokenized checkout & verified webhooks, review_state=pending). Full gate green: typecheck 0, lint 0, 40 Vitest files/633 tests, i18n ok, 125 ledger smoke, 279 Playwright Chrome tests (360/375/1280px). Next: P8-S02."
+      "2026-11-28: Completed 4-branch parallel batch — P0-S06 (loan/cash_move schema 0007 + triggers + 125 smoke, review_state=pending), P5-S05 (modules & parties settings, closes Phase P5), P6-S03 (donor portal + matrix + receipts, closes Phase P6, review_state=pending), P7-S02 (goods sell/distribute/write-off, closes Phase P7, review_state=pending), and P10-S01 (bKash tokenized checkout & verified webhooks, review_state=pending). Full gate green: typecheck 0, lint 0, 40 Vitest files/633 tests, i18n ok, 125 ledger smoke, 279 Playwright Chrome tests (360/375/1280px). Next: P8-S02.",
+      "2026-11-28: Completed 4-branch parallel batch — P8-S02 (loans borrow/lend/repay/collect, loan_payments 0008 migration, reversals, receipts, dashboard due widget, review_state=pending), P8-S03 (intra-fund cash_move + /bank + optional slip, review_state=pending), P9-S02 (all 7 reports + range presets + collector SQL isolation + hideReversed, review_state=pending), and P10-S02 (static Bangla QR on /payments, receipts & donor portal + bank slip pending intents + single-use cashier reconcile with separate GATEWAY_FEE, review_state=pending), closing Mother Phases P8 and P10. Full gate green: typecheck 0, lint 0 errors, 44 Vitest files/667 tests, i18n ok, 125 ledger smoke, 297 Playwright Chrome tests (360/375/1280px). Next: P9-S03."
     ]
   },
   "agent_protocol": [
@@ -2259,9 +2259,9 @@
       "review_state": "fixed"
     },
     {
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "refs": [
         "CR07"
       ],
@@ -2273,9 +2273,15 @@
         "Idempotency of repay",
         "Overpayment race"
       ],
-      "verify": [],
-      "completed_at": null,
-      "notes": [],
+      "verify": [
+        "Vitest src/server/ledger/loan.test.ts (6 tests), reverse.test.ts (8), repo.test.ts (60)",
+        "Playwright e2e/loans.spec.ts (9/9 across 360/375/1280px)"
+      ],
+      "completed_at": "2026-11-28T08:05:14Z",
+      "notes": [
+        "2026-11-28: Added loanPayments table & drizzle/0008_sharp_slayback.sql, src/server/ledger/loan.ts & loan-actions.ts (receiveLoan/repayLoan/giveLoan/collectLoan), reverse.ts loan reversal support (blocking opening reversal while repaidAmount > 0), receipts.ts & ReceiptView/PDF party display, /t/[slug]/loans & /loans/[id] UI, dashboard due-date widget (dash-loans-due), and BottomNav wiring. Verified with full Phase P8 gate (typecheck 0, lint 0 errors, 44 Vitest files/667 tests, 125 ledger smoke, 297 Chrome Playwright tests)."
+      ],
+      "review_state": "pending",
       "id": "P8-S02",
       "phase": "P8",
       "title": "Loans: borrow, lend, part repayments, outstanding per party",
@@ -2305,9 +2311,9 @@
       ]
     },
     {
-      "done": false,
+      "done": true,
       "next": false,
-      "status": "todo",
+      "status": "done",
       "refs": [
         "CR07"
       ],
@@ -2318,9 +2324,15 @@
       "review_focus": [
         "Same-fund check enforced in DB, not just app"
       ],
-      "verify": [],
-      "completed_at": null,
-      "notes": [],
+      "verify": [
+        "Vitest src/server/ledger/cashMove.test.ts (9 passed)",
+        "Playwright e2e/bank-move.spec.ts (3/3 across 360/375/1280px)"
+      ],
+      "completed_at": "2026-11-28T08:05:14Z",
+      "notes": [
+        "2026-11-28: Added src/server/ledger/cashMove.ts & cashMove-actions.ts (intra-fund 2-line cash_move with I6/CASH_MOVE_INVALID trigger enforcement, idempotency replay, optional R2 slip attachment, atomic audit), /t/[slug]/bank UI (deposit/withdraw/custom moves + reversal), and BottomNav wiring. Verified with full Phase P8 gate (44 Vitest files/667 tests, 125 ledger smoke, 297 Chrome Playwright tests), closing Phase P8."
+      ],
+      "review_state": "pending",
       "id": "P8-S03",
       "phase": "P8",
       "title": "Bank deposit and withdraw inside a fund",
@@ -2393,9 +2405,9 @@
       "id": "P9-S02",
       "phase": "P9",
       "title": "Reports: fund-wise, head-wise, cash book, collector, pledge, goods, transfers",
-      "done": false,
+      "done": true,
       "next": false,
-      "status": "todo",
+      "status": "done",
       "depends_on": [
         "P9-S01",
         "P6-S02",
@@ -2431,16 +2443,22 @@
       "review_focus": [
         "Reversal netting and range boundaries in Dhaka time"
       ],
-      "verify": [],
-      "completed_at": null,
-      "notes": []
+      "verify": [
+        "Vitest src/server/reports/reports.test.ts (9 passed incl. cross-tenant & collector scoping)",
+        "Playwright e2e/reports.spec.ts (3/3 across 360/375/1280px)"
+      ],
+      "completed_at": "2026-11-28T08:05:14Z",
+      "notes": [
+        "2026-11-28: Added src/server/reports/reports.ts & reports-actions.ts (all 7 reports: fund, head, cashbook, collector, pledge, goods, transfer) with Asia/Dhaka presets/custom ranges, optimistic hideReversed pairs toggle, collector SQL scoping, and /t/[slug]/reports UI. Verified in full gate (44 Vitest files/667 tests, 297 Chrome Playwright tests)."
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P9-S03",
       "phase": "P9",
       "title": "Excel and PDF exports in Bangla",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P9-S02"
@@ -2614,9 +2632,9 @@
       "id": "P10-S02",
       "phase": "P10",
       "title": "Bangla QR, bank transfer slips and manual reconciliation",
-      "done": false,
+      "done": true,
       "next": false,
-      "status": "todo",
+      "status": "done",
       "depends_on": [
         "P10-S01",
         "P3-S03"
@@ -2649,9 +2667,15 @@
       "review_focus": [
         "Double reconciliation race"
       ],
-      "verify": [],
-      "completed_at": null,
-      "notes": []
+      "verify": [
+        "Vitest src/server/payments/reconcile.test.ts (10), bkash.test.ts (12), errors.test.ts (10)",
+        "Playwright e2e/payments-reconcile.spec.ts (3/3 across 360/375/1280px)"
+      ],
+      "completed_at": "2026-11-28T08:05:14Z",
+      "notes": [
+        "2026-11-28: Added EMVCo static Bangla QR payload builder (src/server/payments/banglaqr.ts), BanglaQrCard mounted on /t/[slug]/payments, public/staff receipts, and /d donor portal, plus pending QR/bank-slip intent submission, slip preview, cashier-only single-use manual reconciliation (ALREADY_RECONCILED + separate GATEWAY_FEE expense via allowSystemHead), and rejection. Verified with full Phase P10 gate (44 Vitest files/667 tests, 125 ledger smoke, 297 Chrome Playwright tests), closing Phase P10."
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P11-S01",
@@ -2955,6 +2979,6 @@
       ]
     }
   ],
-  "last_saved": "2026-11-28T02:50:38Z",
+  "last_saved": "2026-11-28T08:07:09Z",
   "last_full_progress_save": "2026-11-28T02:50:38Z"
 }
