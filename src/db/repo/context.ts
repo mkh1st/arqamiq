@@ -1,4 +1,5 @@
 import { and, eq, or } from 'drizzle-orm';
+import { resolveTenantModules } from '@/server/tenants/presets';
 import * as schema from '../schema';
 import type { Db } from '../write';
 import type { Ctx, CtxUser } from './types';
@@ -26,9 +27,11 @@ export async function resolveCtx(db: Db, user: CtxUser, slug: string): Promise<C
         slug: schema.tenants.slug,
         name: schema.tenants.name,
         nameBn: schema.tenants.nameBn,
+        type: schema.tenants.type,
         status: schema.tenants.status,
         receiptPrefix: schema.tenants.receiptPrefix,
         defaultLocale: schema.tenants.defaultLocale,
+        settings: schema.tenants.settings,
       },
       membership: { id: schema.memberships.id, role: schema.memberships.role },
     })
@@ -50,11 +53,12 @@ export async function resolveCtx(db: Db, user: CtxUser, slug: string): Promise<C
     .limit(1);
   if (!row) return null;
 
+  const { settings, ...tenantFields } = row.tenant;
   const u = Object.freeze({ ...user });
   return Object.freeze({
     user: u,
     actor: u,
-    tenant: Object.freeze({ ...row.tenant }),
+    tenant: Object.freeze({ ...tenantFields, modules: Object.freeze(resolveTenantModules(settings)) }),
     membership: Object.freeze({ id: row.membership.id, role: row.membership.role, status: 'active' as const }),
     role: row.membership.role,
     impersonation: null,

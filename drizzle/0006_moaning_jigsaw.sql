@@ -1,0 +1,1 @@
+ALTER TABLE `tenants` ADD `type` text DEFAULT 'madrasah' NOT NULL;

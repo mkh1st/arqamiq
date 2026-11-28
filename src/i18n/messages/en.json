@@ -152,8 +152,11 @@
   },
   "institution": {
     "title": "Set up your institution",
-    "intro": "We will create the three default funds and the standard income and expense heads. You can change them later.",
+    "intro": "Choose your institution type and we will set up matching funds, income/expense heads, and modules. You can customize them later.",
     "fields": {
+      "type": {
+        "label": "Institution type"
+      },
       "name": {
         "label": "Institution name"
       },
@@ -180,6 +183,26 @@
       "invalid": "Enter a valid value",
       "tooLong": "This is too long",
       "taken": "This URL name is already in use or reserved."
+    },
+    "types": {
+      "madrasah": "Madrasah",
+      "mosque": "Mosque",
+      "school": "School / College",
+      "orphanage": "Orphanage",
+      "shop": "Shop / Business",
+      "club": "Club / Association",
+      "committee": "Committee / Welfare",
+      "personal": "Personal / Family"
+    },
+    "typeHints": {
+      "madrasah": "Creates General, Miskin (restricted), and Fatiha funds with all modules enabled.",
+      "mosque": "Creates General, Miskin (restricted), and Development funds with Jummah and donation heads.",
+      "school": "Creates General, Scholarship, and Development funds with tuition and fee heads.",
+      "orphanage": "Creates General, Miskin (restricted), and Fatiha funds with sponsorship and care heads.",
+      "shop": "Creates a single Business Fund with sales and expense heads, hiding donor, pledge, and transfer menus.",
+      "club": "Creates General and Event funds with membership dues and event heads.",
+      "committee": "Creates General and Welfare (restricted) funds with member contribution and relief heads.",
+      "personal": "Creates a Personal Fund with income, household, and loan heads, hiding donor and transfer menus."
     },
     "submit": "Create institution",
     "pending": "Creating...",

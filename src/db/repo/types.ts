@@ -1,3 +1,4 @@
+import type { InstitutionType, TenantModules } from '@/server/tenants/presets';
 import type { MEMBER_ROLES } from '../schema';
 
 export type Role = (typeof MEMBER_ROLES)[number];
@@ -25,9 +26,11 @@ export interface Ctx {
     readonly slug: string;
     readonly name: string;
     readonly nameBn: string | null;
+    readonly type: InstitutionType;
     readonly status: 'active' | 'suspended';
     readonly receiptPrefix: string;
     readonly defaultLocale: 'bn' | 'en';
+    readonly modules: TenantModules;
   };
   readonly membership: { readonly id: string; readonly role: Role; readonly status: 'active' };
   readonly role: Role;

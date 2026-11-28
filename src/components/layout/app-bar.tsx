@@ -5,11 +5,13 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { Link, usePathname } from '@/i18n/navigation';
 import { signOutAction } from '@/server/auth/actions';
+import type { TenantModules } from '@/server/tenants/presets';
 
 export interface BarInstitution {
   slug: string;
   label: string;
   role: 'inst_admin' | 'cashier' | 'collector';
+  modules?: TenantModules;
 }
 
 const item = 'flex min-h-12 w-full items-center gap-3 px-4 text-left text-base active:bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';

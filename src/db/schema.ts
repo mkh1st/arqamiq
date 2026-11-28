@@ -43,6 +43,7 @@ const updatedAt = () =>
 const money = (name: string) => integer(name).notNull().default(0); // poisha
 
 // ───────────────────────── enums (TS-level; critical ones also CHECKed) ─────────────────────────
+export const INSTITUTION_TYPES = ['madrasah', 'mosque', 'school', 'orphanage', 'shop', 'club', 'committee', 'personal'] as const;
 export const MEMBER_ROLES = ['inst_admin', 'cashier', 'collector'] as const;
 export const HEAD_KINDS = ['income', 'expense'] as const;
 export const ACCOUNT_TYPES = [
@@ -165,6 +166,7 @@ export const tenants = sqliteTable(
   {
     id: id(),
     slug: text('slug').notNull(), // used in URLs & receipt share links
+    type: text('type', { enum: INSTITUTION_TYPES }).notNull().default('madrasah'),
     name: text('name').notNull(),
     nameBn: text('name_bn'),
     mobile: text('mobile').notNull(),

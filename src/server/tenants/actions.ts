@@ -18,7 +18,7 @@ export type InstitutionFormState = {
   values?: Record<string, string>;
 } | null;
 
-const FIELDS = ['name', 'nameBn', 'mobile', 'email', 'address', 'slug', 'idempotencyKey'] as const;
+const FIELDS = ['type', 'name', 'nameBn', 'mobile', 'email', 'address', 'slug', 'idempotencyKey'] as const;
 
 function readFields(formData: FormData, fields: readonly string[]) {
   return Object.fromEntries(fields.map((field) => {

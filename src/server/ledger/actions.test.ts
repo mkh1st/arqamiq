@@ -23,6 +23,7 @@ vi.mock('next/cache', () => ({ revalidatePath: (...args: unknown[]) => mockReval
 vi.mock('./post', () => ({ postEntry: (...args: unknown[]) => mockPostEntry(...args) }));
 vi.mock('./reverse', () => ({ reverseEntry: (...args: unknown[]) => mockReverseEntry(...args) }));
 
+import { ALL_MODULES_ENABLED } from '@/server/tenants/presets';
 import { postEntryAction, reverseEntryAction } from './actions';
 
 function makeCtx(role: 'inst_admin' | 'cashier' | 'collector', writable = true): Ctx {
@@ -35,9 +36,11 @@ function makeCtx(role: 'inst_admin' | 'cashier' | 'collector', writable = true):
       slug: 'my-madrasa',
       name: 'My Madrasa',
       nameBn: null,
+      type: 'madrasah' as const,
       status: writable ? ('active' as const) : ('suspended' as const),
       receiptPrefix: 'MM',
       defaultLocale: 'bn' as const,
+      modules: ALL_MODULES_ENABLED,
     }),
     membership: Object.freeze({ id: 'mem-1', role, status: 'active' as const }),
     role,

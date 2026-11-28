@@ -12,6 +12,7 @@ import { ulid } from '@/lib/ulid';
 import { AuthzError } from '@/server/auth/rbac';
 import { LedgerError } from '@/server/ledger/errors';
 import { postEntry } from '@/server/ledger/post';
+import { ALL_MODULES_ENABLED } from '@/server/tenants/presets';
 import { getPublicReceiptByToken, getTenantReceiptById } from '@/server/ledger/receipts';
 import { recordShareAudit } from './audit';
 import { listShareRecipients } from './recipients';
@@ -49,9 +50,11 @@ function makeCtx(t: TenantFixture, userId: string, role: Role, opts?: { status?:
       slug: t.slug,
       name: 'Org',
       nameBn: null,
+      type: 'madrasah',
       receiptPrefix: 'AQ',
       defaultLocale: 'bn',
       status,
+      modules: ALL_MODULES_ENABLED,
     },
     membership: { id: ulid(), role, status: 'active' },
     role,
@@ -131,9 +134,11 @@ async function setupTenant(tag: string, donorMobile: string): Promise<TenantFixt
       slug,
       name: `Org ${tag}`,
       nameBn: null,
+      type: 'madrasah',
       receiptPrefix: 'AQ',
       defaultLocale: 'bn',
       status: 'active',
+      modules: ALL_MODULES_ENABLED,
     },
     membership: { id: ulid(), role: 'inst_admin', status: 'active' },
     role: 'inst_admin',

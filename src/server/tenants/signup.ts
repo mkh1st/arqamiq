@@ -7,7 +7,8 @@ import { seedTenant } from '@/db/seed';
 import { withWrite, type Db } from '@/db/write';
 import { ulid } from '@/lib/ulid';
 import { hitLimit, limitKey, type Rule } from '@/server/auth/limiter';
-import { customSlug, optional, profileFields, RESERVED_SLUGS } from './schemas';
+import { INSTITUTION_PRESETS, resolveTenantModules, type InstitutionType, type TenantModules } from './presets';
+import { customSlug, institutionType, optional, profileFields, RESERVED_SLUGS } from './schemas';
 
 export const CREATE_LIMIT: Rule = { max: 5, windowSec: 60 * 60 }; // institutions per person per hour
 
@@ -16,6 +17,7 @@ export { RESERVED_SLUGS } from './schemas';
 
 const inputSchema = z.object({
   ...profileFields,
+  type: institutionType,
   slug: optional(customSlug),
   email: optional(z.string().trim().toLowerCase().max(254, 'tooLong').pipe(z.email('invalid'))),
   idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/, 'invalid'),
@@ -102,9 +104,11 @@ export async function createInstitution(
         return { ok: false as const, code: 'INVALID_INPUT' as const, fieldErrors: { slug: ['taken'] } };
       }
       const slug = v.slug ?? await freeSlug(tx, slugBase(v.name));
+      const preset = INSTITUTION_PRESETS[v.type];
       await tx.insert(schema.tenants).values({
         id,
         slug,
+        type: v.type,
         name: v.name,
         nameBn: v.nameBn ?? null,
         mobile: v.mobile,
@@ -112,11 +116,11 @@ export async function createInstitution(
         address: v.address,
         receiptPrefix: receiptPrefixOf(v.name),
         defaultLocale: locale,
-        settings: { signupKey: v.idempotencyKey },
+        settings: { signupKey: v.idempotencyKey, modules: preset.modules },
         createdBy: user.id,
       });
       await tx.insert(schema.memberships).values({ tenantId: id, userId: user.id, role: 'inst_admin', status: 'active' });
-      await seedTenant(tx, id);
+      await seedTenant(tx, id, v.type);
       await insertAuditRow(tx, {
         tenantId: id,
         actorUserId: user.id,
@@ -126,7 +130,7 @@ export async function createInstitution(
         entityType: 'tenant',
         entityId: id,
         before: null,
-        after: { slug },
+        after: { slug, type: v.type, modules: preset.modules },
         ipAddress: null,
         userAgent: null,
       });
@@ -143,16 +147,34 @@ export interface MyInstitution {
   name: string;
   nameBn: string | null;
   role: 'inst_admin' | 'cashier' | 'collector';
+  type: InstitutionType;
+  modules: TenantModules;
 }
 
 /** Institutions this user is an active member of (for the /me page). */
 export async function listMyInstitutions(db: Db, userId: string): Promise<MyInstitution[]> {
   const rows = await db
-    .select({ slug: schema.tenants.slug, name: schema.tenants.name, nameBn: schema.tenants.nameBn, role: schema.memberships.role })
+    .select({
+      slug: schema.tenants.slug,
+      name: schema.tenants.name,
+      nameBn: schema.tenants.nameBn,
+      type: schema.tenants.type,
+      settings: schema.tenants.settings,
+      role: schema.memberships.role,
+    })
     .from(schema.memberships)
     .innerJoin(schema.tenants, eq(schema.tenants.id, schema.memberships.tenantId))
     .where(and(eq(schema.memberships.userId, userId), eq(schema.memberships.status, 'active')));
-  return rows.sort((a, b) => a.name.localeCompare(b.name));
+  return rows
+    .map((r) => ({
+      slug: r.slug,
+      name: r.name,
+      nameBn: r.nameBn,
+      role: r.role,
+      type: r.type,
+      modules: resolveTenantModules(r.settings),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /**

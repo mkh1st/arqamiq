@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Link, usePathname } from '@/i18n/navigation';
 import { cn } from '@/lib/utils';
+import { ALL_MODULES_ENABLED, type TenantModules } from '@/server/tenants/presets';
 import { BottomSheet } from './bottom-sheet';
 
 const NAV_ITEMS = [
@@ -14,7 +15,15 @@ const NAV_ITEMS = [
   { key: 'reports', path: '/reports', Icon: BarChart3 },
 ] as const;
 
-export function BottomNav({ slug, role }: { slug: string; role: 'inst_admin' | 'cashier' | 'collector' }) {
+export function BottomNav({
+  slug,
+  role,
+  modules,
+}: {
+  slug: string;
+  role: 'inst_admin' | 'cashier' | 'collector';
+  modules?: TenantModules;
+}) {
   const t = useTranslations();
   const pathname = usePathname();
   const [morePath, setMorePath] = useState<string | null>(null);
@@ -23,6 +32,7 @@ export function BottomNav({ slug, role }: { slug: string; role: 'inst_admin' | '
   const base = `/t/${slug}`;
   const isActive = (suffix: string) => (suffix === '' ? pathname === base : pathname === `${base}${suffix}` || pathname.startsWith(`${base}${suffix}/`));
   const isAdmin = role === 'inst_admin';
+  const activeModules = modules ?? ALL_MODULES_ENABLED;
 
   const sheetLink =
     'flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-base font-medium text-slate-800 hover:bg-slate-50 active:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
@@ -71,9 +81,9 @@ export function BottomNav({ slug, role }: { slug: string; role: 'inst_admin' | '
               onClick={() => setMorePath(moreOpen ? null : pathname)}
               className={cn(
                 'flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-medium transition-colors active:scale-[0.97] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
-                pathname.startsWith(`${base}/donors`) ||
+                (activeModules.donors && pathname.startsWith(`${base}/donors`)) ||
                 pathname.startsWith(`${base}/uploads`) ||
-                pathname.startsWith(`${base}/transfers`) ||
+                (activeModules.transfers && pathname.startsWith(`${base}/transfers`)) ||
                 pathname.startsWith(`${base}/settings`) ||
                 moreOpen
                   ? 'font-semibold text-brand'
@@ -113,20 +123,22 @@ export function BottomNav({ slug, role }: { slug: string; role: 'inst_admin' | '
             </Link>
           );
         })}
-        <Link
-          href={`${base}/donors`}
-          aria-current={isActive('/donors') ? 'page' : undefined}
-          data-testid="side-donors"
-          className={cn(
-            'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
-            isActive('/donors')
-              ? 'border border-brand/20 bg-brand-soft font-semibold text-brand'
-              : 'text-slate-700 hover:bg-slate-100',
-          )}
-        >
-          <Users aria-hidden="true" className="size-5 shrink-0" />
-          <span>{t('shell.donors')}</span>
-        </Link>
+        {activeModules.donors && (
+          <Link
+            href={`${base}/donors`}
+            aria-current={isActive('/donors') ? 'page' : undefined}
+            data-testid="side-donors"
+            className={cn(
+              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+              isActive('/donors')
+                ? 'border border-brand/20 bg-brand-soft font-semibold text-brand'
+                : 'text-slate-700 hover:bg-slate-100',
+            )}
+          >
+            <Users aria-hidden="true" className="size-5 shrink-0" />
+            <span>{t('shell.donors')}</span>
+          </Link>
+        )}
         <Link
           href={`${base}/uploads`}
           aria-current={isActive('/uploads') ? 'page' : undefined}
@@ -141,7 +153,7 @@ export function BottomNav({ slug, role }: { slug: string; role: 'inst_admin' | '
           <Paperclip aria-hidden="true" className="size-5 shrink-0" />
           <span>{t('shell.uploads')}</span>
         </Link>
-        {isAdmin && (
+        {isAdmin && activeModules.transfers && (
           <Link
             href={`${base}/transfers`}
             aria-current={isActive('/transfers') ? 'page' : undefined}
@@ -182,19 +194,21 @@ export function BottomNav({ slug, role }: { slug: string; role: 'inst_admin' | '
         closeLabel={t('shell.close')}
       >
         <ul className="flex flex-col gap-1 pb-2">
-          <li>
-            <Link href={`${base}/donors`} onClick={() => setMorePath(null)} data-testid="more-donors" className={sheetLink}>
-              <Users aria-hidden="true" className="size-5 text-brand" />
-              <span>{t('shell.donors')}</span>
-            </Link>
-          </li>
+          {activeModules.donors && (
+            <li>
+              <Link href={`${base}/donors`} onClick={() => setMorePath(null)} data-testid="more-donors" className={sheetLink}>
+                <Users aria-hidden="true" className="size-5 text-brand" />
+                <span>{t('shell.donors')}</span>
+              </Link>
+            </li>
+          )}
           <li>
             <Link href={`${base}/uploads`} onClick={() => setMorePath(null)} data-testid="more-uploads" className={sheetLink}>
               <Paperclip aria-hidden="true" className="size-5 text-brand" />
               <span>{t('shell.uploads')}</span>
             </Link>
           </li>
-          {isAdmin && (
+          {isAdmin && activeModules.transfers && (
             <li>
               <Link href={`${base}/transfers`} onClick={() => setMorePath(null)} data-testid="more-transfers" className={sheetLink}>
                 <ArrowLeftRight aria-hidden="true" className="size-5 text-brand" />

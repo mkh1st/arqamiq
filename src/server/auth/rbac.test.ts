@@ -1,6 +1,7 @@
 /** RBAC: every cell of the CONTEXT §5 matrix (3 tenant roles x every capability), conditions, fail-closed paths. */
 import { describe, expect, it } from 'vitest';
 import type { Ctx, Role } from '@/db/repo';
+import { ALL_MODULES_ENABLED } from '@/server/tenants/presets';
 import { AuthzError, MATRIX, assertWritable, can, requireCan, requireRole, type Capability, type Entity } from './rbac';
 
 const ROLES: Role[] = ['inst_admin', 'cashier', 'collector'];
@@ -11,7 +12,17 @@ function ctxOf(role: Role, o: { writable?: boolean; status?: 'active' | 'suspend
   return Object.freeze({
     user,
     actor: user,
-    tenant: { id: 't1', slug: 's', name: 'T', nameBn: null, status: o.status ?? 'active', receiptPrefix: 'R', defaultLocale: 'bn' as const },
+    tenant: {
+      id: 't1',
+      slug: 's',
+      name: 'T',
+      nameBn: null,
+      type: 'madrasah' as const,
+      status: o.status ?? 'active',
+      receiptPrefix: 'R',
+      defaultLocale: 'bn' as const,
+      modules: ALL_MODULES_ENABLED,
+    },
     membership: { id: 'm1', role, status: 'active' as const },
     role,
     impersonation: null,

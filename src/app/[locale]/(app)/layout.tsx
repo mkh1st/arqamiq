@@ -15,6 +15,7 @@ export default async function AppLayout({ children, params }: { children: React.
     slug: i.slug,
     label: displayName({ name: i.name, nameBn: i.nameBn }, lang),
     role: i.role,
+    modules: i.modules,
   }));
   return (
     <AppShell institutions={institutions} userName={user.name}>

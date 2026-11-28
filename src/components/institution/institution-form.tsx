@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Link } from '@/i18n/navigation';
 import { createInstitutionAction, updateInstitutionAction } from '@/server/tenants/actions';
+import { INSTITUTION_TYPES, type InstitutionType } from '@/server/tenants/presets';
 
 const KEYS = ['required', 'invalid', 'tooLong', 'taken'] as const;
 const keyOf = (m?: string) => ((KEYS as readonly string[]).includes(m ?? '') ? m! : 'invalid');
@@ -28,6 +29,11 @@ export function InstitutionForm({ defaultMobile, profile }: { defaultMobile: str
   const [state, formAction, pending] = useActionState(profile ? updateInstitutionAction.bind(null, profile.slug) : createInstitutionAction, null);
   // generated once per form mount: a double tap or a retry cannot create a second institution
   const [key] = useState(() => crypto.randomUUID());
+  const [selectedType, setSelectedType] = useState<InstitutionType>(() =>
+    state?.values?.type && (INSTITUTION_TYPES as readonly string[]).includes(state.values.type)
+      ? (state.values.type as InstitutionType)
+      : 'madrasah',
+  );
   const uid = useId();
   const err = (f: string) => (state?.fieldErrors?.[f]?.[0] !== undefined ? t(`fieldErrors.${keyOf(state.fieldErrors[f]![0])}`) : null);
   const banner = state?.code && state.code !== 'INVALID_INPUT' ? state.code : null;
@@ -61,6 +67,27 @@ export function InstitutionForm({ defaultMobile, profile }: { defaultMobile: str
         ? <input type="hidden" name="version" value={state?.values?.version ?? profile.version} />
         : <input type="hidden" name="idempotencyKey" value={key} />}
       <fieldset disabled={pending || (profile && !profile.writable)} className="flex min-w-0 flex-col gap-4">
+        {!profile && (
+          <div>
+            <label htmlFor={`${uid}-type`} className="mb-1 block text-sm font-medium">{t('fields.type.label')}</label>
+            <select
+              id={`${uid}-type`}
+              name="type"
+              data-testid="institution-type-select"
+              value={selectedType}
+              onChange={(e) => setSelectedType(e.target.value as InstitutionType)}
+              aria-invalid={err('type') ? true : undefined}
+              aria-describedby={[err('type') ? `${uid}-type-err` : '', `${uid}-type-hint`].filter(Boolean).join(' ')}
+              className="min-h-12 w-full rounded-lg border border-slate-300 bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            >
+              {INSTITUTION_TYPES.map((typeKey) => (
+                <option key={typeKey} value={typeKey}>{t(`types.${typeKey}`)}</option>
+              ))}
+            </select>
+            <p id={`${uid}-type-hint`} className="mt-1 text-sm text-slate-500">{t(`typeHints.${selectedType}`)}</p>
+            {err('type') && <p id={`${uid}-type-err`} className="mt-1 text-sm text-rose-700">{err('type')}</p>}
+          </div>
+        )}
         {row('name', { maxLength: 100, required: true, autoComplete: 'organization' })}
         {row('nameBn', { maxLength: 100, lang: 'bn' })}
         {row('mobile', { type: 'tel', inputMode: 'tel', maxLength: 30, required: true, autoComplete: 'tel' }, true)}

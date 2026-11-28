@@ -11,8 +11,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrateDb } from '@/db/migrate';
 import { createTenantDb, resolveCtx, tables } from '@/db/repo';
 import * as schema from '@/db/schema';
-import { SEED_FUNDS, SEED_HEADS, seedTenant } from '@/db/seed';
+import { SEED_FUNDS, SEED_HEADS, SYSTEM_HEADS, seedTenant } from '@/db/seed';
 import { withWrite } from '@/db/write';
+import {
+  ALL_MODULES_ENABLED,
+  INSTITUTION_PRESETS,
+  INSTITUTION_TYPES,
+  MODULE_KEYS,
+  resolveTenantModules,
+} from './presets';
 import { CREATE_LIMIT, RESERVED_SLUGS, createInstitution, landingFor, listMyInstitutions, receiptPrefixOf, slugBase } from './signup';
 
 const SECRET = 'test-secret-test-secret-test-secret-1234';
@@ -56,7 +63,8 @@ describe('createInstitution: what a new institution gets', () => {
     if (!r.ok) return;
 
     const [t] = await rows('SELECT * FROM tenants WHERE slug = ?', [r.slug]);
-    expect(t).toMatchObject({ name: 'Al Amin Madrasa', name_bn: 'আল আমীন মাদরাসা', mobile: '+8801712345678', email: 'office@example.com', receipt_prefix: 'AAM', default_locale: 'bn', status: 'active', created_by: u.id });
+    expect(t).toMatchObject({ type: 'madrasah', name: 'Al Amin Madrasa', name_bn: 'আল আমীন মাদরাসা', mobile: '+8801712345678', email: 'office@example.com', receipt_prefix: 'AAM', default_locale: 'bn', status: 'active', created_by: u.id });
+    expect(JSON.parse(String(t!.settings))).toMatchObject({ modules: ALL_MODULES_ENABLED });
     const tid = String(t!.id);
 
     expect(await rows('SELECT user_id, role, status FROM memberships WHERE tenant_id = ?', [tid])).toEqual([{ user_id: u.id, role: 'inst_admin', status: 'active' }]);
@@ -83,13 +91,25 @@ describe('createInstitution: what a new institution gets', () => {
 
     const [a] = await rows("SELECT actor_user_id, effective_user_id, entity_id, after FROM audit_logs WHERE tenant_id = ? AND action = 'tenant.create'", [tid]);
     expect(a).toMatchObject({ actor_user_id: u.id, effective_user_id: u.id, entity_id: tid });
+    expect(JSON.parse(String(a!.after))).toEqual({ slug: r.slug, type: 'madrasah', modules: ALL_MODULES_ENABLED });
     expect(String(a!.after)).not.toContain('1712345678'); // no phone number in the audit payload
 
     // the creator can use it straight away: context resolves, repo shows exactly the 3 funds
     const ctx = (await resolveCtx(db, u, r.slug))!;
     expect(ctx.role).toBe('inst_admin');
+    expect(ctx.tenant.type).toBe('madrasah');
+    expect(ctx.tenant.modules).toEqual(ALL_MODULES_ENABLED);
     expect((await createTenantDb(ctx, { db, client }).select(tables.funds)).map((f) => f.code).sort()).toEqual(['FF', 'GF', 'MF']);
-    expect(await listMyInstitutions(db, u.id)).toEqual([{ slug: r.slug, name: 'Al Amin Madrasa', nameBn: 'আল আমীন মাদরাসা', role: 'inst_admin' }]);
+    expect(await listMyInstitutions(db, u.id)).toEqual([
+      {
+        slug: r.slug,
+        name: 'Al Amin Madrasa',
+        nameBn: 'আল আমীন মাদরাসা',
+        role: 'inst_admin',
+        type: 'madrasah',
+        modules: ALL_MODULES_ENABLED,
+      },
+    ]);
   });
 
   it('English locale is stored as the default language of the tenant', async () => {
@@ -306,4 +326,160 @@ it('reserves custom names and keeps former URLs private to their institution', a
   const rivalCtx = (await resolveCtx(db, other, 'rival-institution'))!;
   expect(await createTenantDb(rivalCtx, { db, client }).listAudit({ action: 'tenant.profile.update' })).toEqual([]);
   await expect(exec("UPDATE tenants SET slug = 'custom-institution' WHERE id = ?", [rivalCtx.tenant.id])).rejects.toThrow('TENANT:SLUG_TAKEN');
+});
+
+describe('institution type presets (P2-S05)', () => {
+  it('schema INSTITUTION_TYPES matches presets INSTITUTION_TYPES and every preset has bilingual labels', () => {
+    expect(INSTITUTION_TYPES).toEqual(schema.INSTITUTION_TYPES);
+    expect(INSTITUTION_TYPES).toHaveLength(8);
+    for (const type of INSTITUTION_TYPES) {
+      const p = INSTITUTION_PRESETS[type];
+      expect(p.type).toBe(type);
+      expect(p.label.en.length).toBeGreaterThan(0);
+      expect(p.label.bn.length).toBeGreaterThan(0);
+      expect(p.funds.filter((f) => f.isDefault)).toHaveLength(1);
+      expect(p.heads.some((h) => h.kind === 'income')).toBe(true);
+      expect(p.heads.some((h) => h.kind === 'expense')).toBe(true);
+    }
+  });
+
+  it.each(INSTITUTION_TYPES)('creates %s preset with its funds, heads, subtypes, system heads, cash box, and modules', async (type) => {
+    const preset = INSTITUTION_PRESETS[type];
+    const u = await mkUser();
+    const r = await createInstitution(deps(), u, form({ type, name: `${type} Org` }), 'en');
+    expect(r).toMatchObject({ ok: true, replay: false });
+    if (!r.ok) return;
+
+    const [t] = await rows('SELECT id, type, settings FROM tenants WHERE slug = ?', [r.slug]);
+    expect(t!.type).toBe(type);
+    const tid = String(t!.id);
+    expect(JSON.parse(String(t!.settings))).toMatchObject({ modules: preset.modules });
+
+    const funds = await rows('SELECT code, name, name_bn, is_default, is_restricted, is_system FROM funds WHERE tenant_id = ? ORDER BY sort_order', [tid]);
+    expect(funds.map((f) => f.code)).toEqual(preset.funds.map((f) => f.code));
+    expect(funds.map((f) => [f.is_default === 1, f.is_restricted === 1])).toEqual(preset.funds.map((f) => [f.isDefault, f.isRestricted]));
+    expect(funds.every((f) => f.name_bn && f.is_system === 1)).toBe(true);
+
+    expect(await rows('SELECT type, label FROM payment_methods WHERE tenant_id = ?', [tid])).toEqual([{ type: 'cash', label: 'Cash Box' }]);
+
+    const heads = await rows('SELECT code, kind, is_system, name_bn FROM heads WHERE tenant_id = ? ORDER BY sort_order', [tid]);
+    expect(heads.map((h) => h.code)).toEqual([...preset.heads.map((h) => h.code), ...SYSTEM_HEADS.map((h) => h.code)]);
+    expect(heads.every((h) => Boolean(h.name_bn))).toBe(true);
+
+    const subs = await rows('SELECT h.code hc, s.code sc FROM head_subtypes s JOIN heads h ON h.id = s.head_id WHERE s.tenant_id = ?', [tid]);
+    const expectedSubCount = preset.heads.reduce((sum, h) => sum + (h.subtypes?.length ?? 0), 0);
+    expect(subs).toHaveLength(expectedSubCount);
+
+    const ctx = (await resolveCtx(db, u, r.slug))!;
+    expect(ctx.tenant.type).toBe(type);
+    expect(ctx.tenant.modules).toEqual(preset.modules);
+
+    const listed = await listMyInstitutions(db, u.id);
+    expect(listed).toEqual([
+      {
+        slug: r.slug,
+        name: `${type} Org`,
+        nameBn: 'আল আমীন মাদরাসা',
+        role: 'inst_admin',
+        type,
+        modules: preset.modules,
+      },
+    ]);
+  });
+
+  it('shop preset has one Business fund (BIZ) and disables donors/pledges/transfers', async () => {
+    const u = await mkUser();
+    const r = await createInstitution(deps(), u, form({ type: 'shop', name: 'Bismillah Store' }));
+    if (!r.ok) throw new Error('failed');
+    const ctx = (await resolveCtx(db, u, r.slug))!;
+    const funds = await createTenantDb(ctx, { db, client }).select(tables.funds);
+    expect(funds.map((f) => f.code)).toEqual(['BIZ']);
+    expect(funds[0]!.isDefault).toBe(true);
+    expect(funds[0]!.isRestricted).toBe(false);
+    expect(ctx.tenant.modules).toEqual({
+      donors: false,
+      pledges: false,
+      goods: false,
+      loans: true,
+      transfers: false,
+      online_pay: true,
+    });
+  });
+
+  it('madrasah and orphanage get GF, restricted MF, FF and all modules enabled', () => {
+    for (const type of ['madrasah', 'orphanage'] as const) {
+      const p = INSTITUTION_PRESETS[type];
+      expect(p.funds.map((f) => [f.code, f.isDefault, f.isRestricted])).toEqual([
+        ['GF', true, false],
+        ['MF', false, true],
+        ['FF', false, false],
+      ]);
+      expect(p.modules).toEqual(ALL_MODULES_ENABLED);
+    }
+  });
+
+  it('seedTenant idempotency works for non-madrasah presets and preserves edited names', async () => {
+    const u = await mkUser();
+    const r = await createInstitution(deps(), u, form({ type: 'shop', name: 'Idem Shop' }));
+    if (!r.ok) throw new Error('failed');
+    const tid = String((await rows('SELECT id FROM tenants WHERE slug = ?', [r.slug]))[0]!.id);
+    const snap = async () => ({ f: await count('funds', tid), h: await count('heads', tid), s: await count('head_subtypes', tid), p: await count('payment_methods', tid) });
+    const before = await snap();
+
+    await withWrite(client, (tx) => seedTenant(tx, tid, 'shop'));
+    await exec("UPDATE funds SET name = 'Custom Biz' WHERE tenant_id = ? AND code = 'BIZ'", [tid]);
+    await withWrite(client, (tx) => seedTenant(tx, tid, 'shop'));
+    expect((await rows("SELECT name FROM funds WHERE tenant_id = ? AND code = 'BIZ'", [tid]))[0]!.name).toBe('Custom Biz');
+    expect(await snap()).toEqual(before);
+  });
+
+  it('omitted or blank type defaults to madrasah; invalid type is rejected cleanly', async () => {
+    const u = await mkUser();
+    const blank = await createInstitution(deps(), u, form({ type: '', name: 'Blank Type Org' }));
+    expect(blank).toMatchObject({ ok: true });
+    if (blank.ok) {
+      const [t] = await rows('SELECT type FROM tenants WHERE slug = ?', [blank.slug]);
+      expect(t!.type).toBe('madrasah');
+    }
+
+    const bad = await createInstitution(deps(), u, form({ type: 'invalid_preset', name: 'Bad Type Org' }));
+    expect(bad).toMatchObject({ ok: false, code: 'INVALID_INPUT' });
+    if (!bad.ok && bad.code === 'INVALID_INPUT') {
+      expect(Object.keys(bad.fieldErrors)).toContain('type');
+    }
+    expect(await rows("SELECT id FROM tenants WHERE name = 'Bad Type Org'")).toHaveLength(0);
+  });
+
+  it('resolveTenantModules defaults all keys to true when settings.modules is absent (legacy tenant compatibility)', async () => {
+    expect(resolveTenantModules(null)).toEqual(ALL_MODULES_ENABLED);
+    expect(resolveTenantModules({})).toEqual(ALL_MODULES_ENABLED);
+    expect(resolveTenantModules({ signupKey: 'k1' })).toEqual(ALL_MODULES_ENABLED);
+    expect(resolveTenantModules({ modules: { donors: false, transfers: false } })).toEqual({
+      donors: false,
+      pledges: true,
+      goods: true,
+      loans: true,
+      transfers: false,
+      online_pay: true,
+    });
+    for (const k of MODULE_KEYS) {
+      expect(typeof resolveTenantModules({})[k]).toBe('boolean');
+    }
+
+    // Also test resolveCtx on a legacy tenant row whose settings has no `modules`
+    const legacyOwner = await mkUser();
+    const tid = `t-legacy-${++n}`;
+    const slug = `legacy-org-${n}`;
+    await exec(
+      'INSERT INTO tenants (id,slug,name,mobile,address,status,settings,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      [tid, slug, 'Legacy Madrasa', '+8801700000099', 'Dhaka', 'active', JSON.stringify({ signupKey: 'old' }), legacyOwner.id, now, now],
+    );
+    await exec(
+      'INSERT INTO memberships (id,tenant_id,user_id,role,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
+      [`m-leg-${n}`, tid, legacyOwner.id, 'inst_admin', 'active', now, now],
+    );
+    const legacyCtx = (await resolveCtx(db, legacyOwner, slug))!;
+    expect(legacyCtx.tenant.type).toBe('madrasah');
+    expect(legacyCtx.tenant.modules).toEqual(ALL_MODULES_ENABLED);
+  });
 });
