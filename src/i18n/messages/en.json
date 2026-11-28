@@ -1047,5 +1047,17 @@
       "invalidDate": "Choose a valid date.",
       "futureDate": "Transfer date cannot be in the future."
     }
+  },
+  "offline": {
+    "title": "No internet connection",
+    "subtitle": "Please check your mobile data or Wi-Fi connection and try again once you are back online.",
+    "retry": "Try again",
+    "home": "Back to home"
+  },
+  "pwa": {
+    "installTitle": "Install ArqamiQ app",
+    "installDesc": "Add ArqamiQ to your home screen for quick one-tap access.",
+    "installButton": "Install",
+    "dismiss": "Dismiss"
   }
 }

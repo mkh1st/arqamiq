@@ -36,8 +36,11 @@ describe('buildCsp (production)', () => {
   it('allows images from self, data: and blob: (receipt previews, compression output)', () => {
     expect(d['img-src']).toEqual(["'self'", 'data:', 'blob:']);
   });
-  it('allows workers from self and blob: for browser-image-compression and pdfjs', () => {
+  it('allows workers from self and blob: for browser-image-compression, pdfjs, and service worker', () => {
     expect(d['worker-src']).toEqual(["'self'", 'blob:']);
+  });
+  it('allows web app manifest only from self', () => {
+    expect(d['manifest-src']).toEqual(["'self'"]);
   });
   it('upgrades insecure requests in production only', () => {
     expect('upgrade-insecure-requests' in d).toBe(true);
