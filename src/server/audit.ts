@@ -38,10 +38,32 @@ const clip = (s: string | null | undefined, n: number) => (s ? s.slice(0, n) : n
  * whose permissions applied; they differ only while a Super Admin impersonates (P11).
  */
 export function audit(w: TenantWriter, ctx: Ctx, e: AuditEntry): Promise<void> {
+  const imp = ctx.impersonation as { id?: string; sessionId?: string } | null;
   return w.audit({
     actorUserId: ctx.actor.id,
     effectiveUserId: ctx.user.id,
-    impersonationSessionId: null, // ctx.impersonation is always null until P11
+    impersonationSessionId: imp?.id ?? imp?.sessionId ?? null,
+    action: e.action,
+    entityType: e.entityType ?? null,
+    entityId: e.entityId ?? null,
+    before: e.before === undefined ? null : redact(e.before),
+    after: e.after === undefined ? null : redact(e.after),
+    ipAddress: clip(e.ipAddress, 45),
+    userAgent: clip(e.userAgent, 200),
+  });
+}
+
+/**
+ * Records a read/export event directly to `audit_logs` without requiring `ctx.writable`
+ * (read-only impersonation and suspended tenants may still export reports and must be audited).
+ */
+export async function auditExport(db: Db, ctx: Ctx, e: AuditEntry): Promise<void> {
+  const imp = ctx.impersonation as { id?: string; sessionId?: string } | null;
+  await insertAuditRow(db, {
+    tenantId: ctx.tenant.id,
+    actorUserId: ctx.actor.id,
+    effectiveUserId: ctx.user.id,
+    impersonationSessionId: imp?.id ?? imp?.sessionId ?? null,
     action: e.action,
     entityType: e.entityType ?? null,
     entityId: e.entityId ?? null,

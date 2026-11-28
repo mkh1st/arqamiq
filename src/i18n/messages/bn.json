@@ -1974,6 +1974,15 @@
       "approver": "অনুমোদনকারী",
       "reason": "কারণ",
       "empty": "এই সময়সীমায় কোনো তহবিল স্থানান্তর নেই।"
+    },
+    "exports": {
+      "excel": "Excel ডাউনলোড",
+      "pdf": "PDF ডাউনলোড",
+      "exportingExcel": "Excel তৈরি হচ্ছে…",
+      "exportingPdf": "PDF তৈরি হচ্ছে…",
+      "excelSuccess": "Excel ফাইল ডাউনলোড হয়েছে।",
+      "pdfSuccess": "PDF ফাইল ডাউনলোড হয়েছে।",
+      "exportError": "রিপোর্ট এক্সপোর্ট করা যায়নি।"
     }
   },
   "reconcilePayments": {

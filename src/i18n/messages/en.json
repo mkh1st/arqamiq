@@ -1974,6 +1974,15 @@
       "approver": "Approved by",
       "reason": "Reason",
       "empty": "No inter-fund transfers in this range."
+    },
+    "exports": {
+      "excel": "Export Excel",
+      "pdf": "Export PDF",
+      "exportingExcel": "Exporting Excel…",
+      "exportingPdf": "Exporting PDF…",
+      "excelSuccess": "Excel file downloaded.",
+      "pdfSuccess": "PDF file downloaded.",
+      "exportError": "Could not export report."
     }
   },
   "reconcilePayments": {
