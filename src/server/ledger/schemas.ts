@@ -275,3 +275,45 @@ export const writeOffGoodsSchema = z
   }));
 
 export type WriteOffGoodsInput = z.infer<typeof writeOffGoodsSchema>;
+
+const optionalNullableDate = z
+  .string()
+  .transform((v) => {
+    const trimmed = trimText(v);
+    return trimmed.length === 0 ? null : trimmed;
+  })
+  .refine((v) => v === null || isEntryDate(v), 'invalid')
+  .nullish()
+  .transform((v) => v ?? null);
+
+const baseOpenLoanSchema = z.object({
+  fundId: requiredId,
+  partyId: requiredId,
+  paymentMethodId: requiredId,
+  principal: poishaAmountSchema,
+  entryDate: entryDateSchema.optional(),
+  dueOn: optionalNullableDate,
+  note: optionalNullableText(500),
+  idempotencyKey: idempotencyKeySchema,
+});
+
+export const receiveLoanSchema = baseOpenLoanSchema;
+export const giveLoanSchema = baseOpenLoanSchema;
+
+export type ReceiveLoanInput = z.infer<typeof receiveLoanSchema>;
+export type GiveLoanInput = z.infer<typeof giveLoanSchema>;
+
+const baseLoanPaymentSchema = z.object({
+  loanId: requiredId,
+  paymentMethodId: requiredId,
+  amount: poishaAmountSchema,
+  entryDate: entryDateSchema.optional(),
+  memo: optionalNullableText(500),
+  idempotencyKey: idempotencyKeySchema,
+});
+
+export const repayLoanSchema = baseLoanPaymentSchema;
+export const collectLoanSchema = baseLoanPaymentSchema;
+
+export type RepayLoanInput = z.infer<typeof repayLoanSchema>;
+export type CollectLoanInput = z.infer<typeof collectLoanSchema>;

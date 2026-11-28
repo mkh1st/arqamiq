@@ -22,6 +22,10 @@ export interface ReceiptPdfLabels {
   goodsItemLabel?: string;
   goodsQuantityLabel?: string;
   unvaluedMemoLabel?: string;
+  purposeLabel?: string;
+  partyLabel?: string;
+  loanReceiveLabel?: string;
+  loanCollectLabel?: string;
 }
 
 /** Builds the pure `pdfmake` document definition using embedded `NotoSansBengali` (no bold/italic duplicate font needed). */
@@ -36,13 +40,16 @@ export function buildReceiptDocDefinition(
   const head = displayName({ name: receipt.headName, nameBn: receipt.headNameBn }, locale);
   const subtype = receipt.subtypeName ? displayName({ name: receipt.subtypeName, nameBn: receipt.subtypeNameBn }, locale) : null;
   const goods = receipt.goods;
+  const isLoan = receipt.type === 'loan_receive' || receipt.type === 'loan_collect';
   const isUnvaluedGoods = receipt.type === 'goods_receipt' && goods !== null && !goods.isValued;
   const goodsQtyDisplay = goods
     ? `${formatQuantity(goods.quantityMilli, locale)} ${displayName({ name: goods.unitName, nameBn: goods.unitNameBn }, locale)}`
     : '';
   const amountText = formatTaka(receipt.amount, locale);
   const words = !isUnvaluedGoods ? amountInWords(receipt.amount, locale) : '';
-  const donorDisplay = receipt.donorName ?? receipt.payerName ?? '—';
+  const donorDisplay = receipt.partyName
+    ? displayName({ name: receipt.partyName, nameBn: receipt.partyNameBn ?? null }, locale)
+    : (receipt.donorName ?? receipt.payerName ?? '—');
 
   const rows: Content[][] = [
     [
@@ -57,10 +64,21 @@ export function buildReceiptDocDefinition(
       { text: labels.fundLabel, color: '#475569' },
       { text: fund, alignment: 'right' },
     ],
-    [
-      { text: labels.headLabel, color: '#475569' },
-      { text: subtype ? `${head} · ${subtype}` : head, alignment: 'right' },
-    ],
+    isLoan
+      ? [
+          { text: labels.purposeLabel ?? labels.headLabel, color: '#475569' },
+          {
+            text:
+              receipt.type === 'loan_receive'
+                ? (labels.loanReceiveLabel ?? (locale === 'bn' ? 'ঋণ গ্রহণ' : 'Loan received'))
+                : (labels.loanCollectLabel ?? (locale === 'bn' ? 'ঋণ আদায়' : 'Loan collected')),
+            alignment: 'right',
+          },
+        ]
+      : [
+          { text: labels.headLabel, color: '#475569' },
+          { text: subtype ? `${head} · ${subtype}` : head, alignment: 'right' },
+        ],
   ];
 
   if (goods) {
@@ -84,7 +102,7 @@ export function buildReceiptDocDefinition(
   }
 
   rows.push([
-    { text: labels.payerLabel, color: '#475569' },
+    { text: isLoan ? (labels.partyLabel ?? labels.payerLabel) : labels.payerLabel, color: '#475569' },
     { text: donorDisplay, alignment: 'right' },
   ]);
 

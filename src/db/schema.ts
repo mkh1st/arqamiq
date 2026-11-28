@@ -990,6 +990,28 @@ export const loans = sqliteTable(
   ],
 );
 
+/** Links posted loan_repay / loan_collect (and their reversals) to individual loans. */
+export const loanPayments = sqliteTable(
+  'loan_payments',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    loanId: text('loan_id')
+      .notNull()
+      .references(() => loans.id),
+    entryId: text('entry_id')
+      .notNull()
+      .references(() => journalEntries.id),
+    amount: integer('amount').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('lp_tenant_loan_idx').on(t.tenantId, t.loanId),
+    index('lp_entry_idx').on(t.entryId),
+    check('lp_amount_ck', sql`${t.amount} <> 0`),
+  ],
+);
+
 // ═════════════════════════ VIEWS ═════════════════════════
 /** Per-fund balances derived from the trigger-maintained account balances. */
 export const vFundBalances = sqliteView('v_fund_balances', {
