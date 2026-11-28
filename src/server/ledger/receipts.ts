@@ -1,7 +1,9 @@
 import { and, eq } from 'drizzle-orm';
 import { createTenantDb, tables, type Ctx, type Db, type TenantDbDeps } from '@/db/repo';
 import * as schema from '@/db/schema';
+import { displayName } from '@/lib/display-name';
 import { can } from '@/server/auth/rbac';
+import { buildBanglaQrDisplays, type BanglaQrDisplayDto } from '@/server/payments/banglaqr';
 import { LedgerError } from './errors';
 
 const SHARE_TOKEN_RE = /^[A-Za-z0-9_-]{16,128}$/;
@@ -48,6 +50,7 @@ export interface PublicReceiptDto {
   pledgePeriods?: string[];
   extraDonationAmount?: number;
   goods: PublicReceiptGoodsDto | null;
+  banglaQr?: BanglaQrDisplayDto | null;
 }
 
 /** Authenticated staff DTO adds internal receipt/entry IDs, donor mobile, and staff memo for `/t/[slug]/receipts/[id]`. */
@@ -77,9 +80,9 @@ async function hydrateReceiptRow(
     .limit(1);
   if (!entry) return null;
 
-  const [[tenant], fundRows, headRows, subtypeRows, pmRows, donorRows, [collector], allocRows, goodsRows, loanPartyRows] = await Promise.all([
+  const [[tenant], fundRows, headRows, subtypeRows, pmRows, donorRows, [collector], allocRows, goodsRows, loanPartyRows, banglaQrRows] = await Promise.all([
     db
-      .select({ name: schema.tenants.name, nameBn: schema.tenants.nameBn, address: schema.tenants.address })
+      .select({ name: schema.tenants.name, nameBn: schema.tenants.nameBn, address: schema.tenants.address, defaultLocale: schema.tenants.defaultLocale })
       .from(schema.tenants)
       .where(eq(schema.tenants.id, receipt.tenantId))
       .limit(1),
@@ -155,6 +158,24 @@ async function hydrateReceiptRow(
             .where(and(eq(schema.loanPayments.entryId, entry.id), eq(schema.loanPayments.tenantId, receipt.tenantId)))
             .limit(1)
         : Promise.resolve([]),
+    entry.type === 'income' && receipt.voidedByEntryId === null
+      ? db
+          .select({
+            id: schema.paymentMethods.id,
+            type: schema.paymentMethods.type,
+            label: schema.paymentMethods.label,
+            accountNumber: schema.paymentMethods.accountNumber,
+            isActive: schema.paymentMethods.isActive,
+          })
+          .from(schema.paymentMethods)
+          .where(
+            and(
+              eq(schema.paymentMethods.tenantId, receipt.tenantId),
+              eq(schema.paymentMethods.type, 'bangla_qr'),
+              eq(schema.paymentMethods.isActive, true),
+            ),
+          )
+      : Promise.resolve([]),
   ]);
 
   if (!tenant) return null;
@@ -165,6 +186,13 @@ async function hydrateReceiptRow(
   const donor = donorRows[0];
   const goodsRow = goodsRows[0];
   const loanPartyRow = loanPartyRows[0];
+  const banglaQr =
+    banglaQrRows.length > 0
+      ? buildBanglaQrDisplays(
+          banglaQrRows,
+          displayName({ name: tenant.name, nameBn: tenant.nameBn }, tenant.defaultLocale),
+        )[0] ?? null
+      : null;
 
   const positiveAllocs = allocRows.filter((a) => a.amount > 0);
   const pledgePeriods = positiveAllocs.length > 0 ? [...new Set(positiveAllocs.map((a) => a.period))].sort() : undefined;
@@ -208,6 +236,7 @@ async function hydrateReceiptRow(
           isValued: goodsRow.estimatedValue !== null && goodsRow.estimatedValue > 0,
         }
       : null,
+    ...(banglaQr ? { banglaQr } : {}),
   };
 
   return {

@@ -26,23 +26,24 @@ import { formatQuantity } from '@/lib/goods';
 import { formatTaka } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import { LEDGER_ERROR_CODES, type LedgerErrorCode } from '@/server/ledger/error-codes';
-import {
-  RANGE_PRESETS,
-  type CashBookEntryDto,
-  type CashBookReportDto,
-  type CollectorReportDto,
-  type FundSummaryReportDto,
-  type GoodsRegisterReportDto,
-  type HeadSummaryReportDto,
-  type HeadSummaryRowDto,
-  type PledgeMatrixReportDto,
-  type RangePreset,
-  type ReportKind,
-  type ReportPledgeCellStatus,
-  type ReportsWorkspaceDto,
-  type TransferRegisterReportDto,
+import type {
+  CashBookEntryDto,
+  CashBookReportDto,
+  CollectorReportDto,
+  FundSummaryReportDto,
+  GoodsRegisterReportDto,
+  HeadSummaryReportDto,
+  HeadSummaryRowDto,
+  PledgeMatrixReportDto,
+  RangePreset,
+  ReportKind,
+  ReportPledgeCellStatus,
+  ReportsWorkspaceDto,
+  TransferRegisterReportDto,
 } from '@/server/reports/reports';
 import { fetchReportsAction } from '@/server/reports/reports-actions';
+
+const RANGE_PRESETS: readonly RangePreset[] = ['today', 'month', 'year', 'custom'];
 
 const KNOWN_ERRORS: ReadonlySet<string> = new Set(LEDGER_ERROR_CODES);
 
@@ -166,6 +167,7 @@ export function ReportsView({
   const hideRevId = useId();
 
   const [data, setData] = useState<ReportsWorkspaceDto>(initialData);
+  const [hideReversedUi, setHideReversedUi] = useState(initialData.filters.hideReversed);
   const [customFrom, setCustomFrom] = useState(initialData.filters.dateFrom);
   const [customTo, setCustomTo] = useState(initialData.filters.dateTo);
   const [rangeError, setRangeError] = useState<string | null>(null);
@@ -200,6 +202,9 @@ export function ReportsView({
       }
     }
     setRangeError(null);
+    if (overrides.hideReversed !== undefined) {
+      setHideReversedUi(overrides.hideReversed);
+    }
     setLoading(true);
     setErrorMsg(null);
 
@@ -221,6 +226,7 @@ export function ReportsView({
       }
 
       setData(res.data);
+      setHideReversedUi(res.data.filters.hideReversed);
       setCustomFrom(res.data.filters.dateFrom);
       setCustomTo(res.data.filters.dateTo);
       syncBrowserUrl(slug, res.data.filters);
@@ -428,7 +434,7 @@ export function ReportsView({
               id={hideRevId}
               type="checkbox"
               data-testid="hide-reversed-toggle"
-              checked={activeFilters.hideReversed}
+              checked={hideReversedUi}
               onChange={(e) => void runQuery({ hideReversed: e.target.checked })}
               className="size-5 accent-brand"
             />

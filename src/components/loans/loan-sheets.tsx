@@ -63,6 +63,7 @@ export function OpenLoanSheet({
   onSuccess: (message: string) => void;
 }) {
   const t = useTranslations('loans');
+  const tShell = useTranslations('shell');
   const tUi = useTranslations('ui');
   const tLedgerErr = useTranslations('errors.ledger');
 
@@ -176,7 +177,7 @@ export function OpenLoanSheet({
       onClose={handleClose}
       title={direction === 'borrow' ? t('form.borrowTitle') : t('form.lendTitle')}
       description={direction === 'borrow' ? t('form.borrowDesc') : t('form.lendDesc')}
-      closeLabel={tUi('close')}
+      closeLabel={tShell('close')}
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-3.5 pb-2">
         {error && <ErrorState title={error} />}
@@ -347,6 +348,7 @@ export function SettleLoanSheet({
   onSuccess: (message: string) => void;
 }) {
   const t = useTranslations('loans');
+  const tShell = useTranslations('shell');
   const tUi = useTranslations('ui');
   const tLedgerErr = useTranslations('errors.ledger');
 
@@ -461,7 +463,7 @@ export function SettleLoanSheet({
             : t('settleForm.collectDesc', { remaining: remainingText })
           : undefined
       }
-      closeLabel={tUi('close')}
+      closeLabel={tShell('close')}
     >
       {loan && (
         <form onSubmit={handleSubmit} className="flex flex-col gap-3.5 pb-2">
@@ -588,6 +590,7 @@ export function ReverseLoanEntrySheet({
   onSuccess: (message: string) => void;
 }) {
   const t = useTranslations('loans');
+  const tShell = useTranslations('shell');
   const tUi = useTranslations('ui');
   const tLedgerErr = useTranslations('errors.ledger');
 
@@ -644,7 +647,7 @@ export function ReverseLoanEntrySheet({
       onClose={handleClose}
       title={t('reverse.title')}
       description={t('reverse.desc')}
-      closeLabel={tUi('close')}
+      closeLabel={tShell('close')}
     >
       {target && (
         <form onSubmit={handleSubmit} className="flex flex-col gap-3.5 pb-2">

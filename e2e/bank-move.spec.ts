@@ -192,7 +192,7 @@ test('cash -> bank deposit, bank -> cash withdraw, overdraw block, and reversal 
     'নির্বাচিত মাধ্যমে পর্যাপ্ত জমা নেই',
   );
   // Close confirm sheet and verify balances did not change
-  await page.getByRole('button', { name: 'নিশ্চিতকরণ বন্ধ করুন' }).click();
+  await page.getByTestId('bottom-sheet-close').click();
   await expect(page.getByTestId('bank-acc-bal-cash')).toContainText('১,১০০.০০');
   await expect(page.getByTestId(`bank-acc-bal-${bankPmId}`)).toContainText('৯০০.০০');
 

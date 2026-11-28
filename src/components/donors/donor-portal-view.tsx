@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { BanglaQrCard } from '@/components/payments/bangla-qr-card';
 import { Button } from '@/components/ui/button';
 import { Money } from '@/components/ui/money';
 import { EmptyState } from '@/components/ui/states';
@@ -293,6 +294,22 @@ export function DonorPortalView({
           </div>
         )}
       </section>
+
+      {data.banglaQrMethods.length > 0 && (
+        <section aria-labelledby="donor-qr-heading" data-testid="donor-bangla-qr-section" className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            <h2 id="donor-qr-heading" className="text-lg font-bold text-slate-900">
+              {t('banglaQr.title')}
+            </h2>
+            <p className="text-sm text-slate-600">{t('banglaQr.scanHint')}</p>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {data.banglaQrMethods.map((item) => (
+              <BanglaQrCard key={item.paymentMethodId} item={item} />
+            ))}
+          </div>
+        </section>
+      )}
     </main>
   );
 }

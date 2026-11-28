@@ -368,7 +368,13 @@ export async function loadDonorPortalRecords(
         .from(headSubtypes)
         .where(eq(headSubtypes.tenantId, tenantId)),
       db
-        .select({ id: paymentMethods.id, type: paymentMethods.type, label: paymentMethods.label })
+        .select({
+          id: paymentMethods.id,
+          type: paymentMethods.type,
+          label: paymentMethods.label,
+          accountNumber: paymentMethods.accountNumber,
+          isActive: paymentMethods.isActive,
+        })
         .from(paymentMethods)
         .where(eq(paymentMethods.tenantId, tenantId)),
     ]);

@@ -1,5 +1,6 @@
 import { AlertTriangle, Package, ShieldCheck } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
+import { BanglaQrCard } from '@/components/payments/bangla-qr-card';
 import { Money } from '@/components/ui/money';
 import { amountInWords } from '@/lib/bn-words';
 import { displayName } from '@/lib/display-name';
@@ -258,6 +259,13 @@ export async function ReceiptView({
           </svg>
           <p className="text-xs leading-relaxed text-slate-600">{t('labels.verifyScan')}</p>
         </footer>
+
+        {receipt.banglaQr && (
+          <div data-testid="receipt-bangla-qr" className="no-print mt-4 border-t border-dashed border-slate-200 pt-4">
+            <p className="mb-2 text-xs font-semibold text-slate-600">{t('labels.banglaQrSection')}</p>
+            <BanglaQrCard item={receipt.banglaQr} className="shadow-none" />
+          </div>
+        )}
       </article>
 
       <ReceiptActions

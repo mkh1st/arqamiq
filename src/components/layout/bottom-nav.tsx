@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeftRight, BarChart3, Building2, CalendarCheck, Ellipsis, Home, ListOrdered, Package, Paperclip, Plus, Settings, User, Users } from 'lucide-react';
+import { ArrowLeftRight, BarChart3, Building2, CalendarCheck, Ellipsis, HandCoins, Home, Landmark, ListOrdered, Package, Paperclip, Plus, QrCode, Settings, User, Users } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Link, usePathname } from '@/i18n/navigation';
@@ -32,8 +32,10 @@ export function BottomNav({
   const base = `/t/${slug}`;
   const isActive = (suffix: string) => (suffix === '' ? pathname === base : pathname === `${base}${suffix}` || pathname.startsWith(`${base}${suffix}/`));
   const isAdmin = role === 'inst_admin';
+  const isCashierOrAdmin = role === 'inst_admin' || role === 'cashier';
   const activeModules = modules ?? ALL_MODULES_ENABLED;
-  const canManagePledges = (role === 'inst_admin' || role === 'cashier') && activeModules.pledges;
+  const canManagePledges = isCashierOrAdmin && activeModules.pledges;
+  const canManageLoans = isCashierOrAdmin && activeModules.loans;
 
   const sheetLink =
     'flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-base font-medium text-slate-800 hover:bg-slate-50 active:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
@@ -85,6 +87,9 @@ export function BottomNav({
                 (activeModules.donors && pathname.startsWith(`${base}/donors`)) ||
                 (canManagePledges && pathname.startsWith(`${base}/pledges`)) ||
                 (activeModules.goods && pathname.startsWith(`${base}/goods`)) ||
+                (canManageLoans && pathname.startsWith(`${base}/loans`)) ||
+                (isCashierOrAdmin && pathname.startsWith(`${base}/bank`)) ||
+                (activeModules.online_pay && pathname.startsWith(`${base}/payments`)) ||
                 pathname.startsWith(`${base}/uploads`) ||
                 (activeModules.transfers && pathname.startsWith(`${base}/transfers`)) ||
                 pathname.startsWith(`${base}/settings`) ||
@@ -174,6 +179,54 @@ export function BottomNav({
             <span>{t('shell.goods')}</span>
           </Link>
         )}
+        {canManageLoans && (
+          <Link
+            href={`${base}/loans`}
+            aria-current={isActive('/loans') ? 'page' : undefined}
+            data-testid="side-loans"
+            className={cn(
+              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+              isActive('/loans')
+                ? 'border border-brand/20 bg-brand-soft font-semibold text-brand'
+                : 'text-slate-700 hover:bg-slate-100',
+            )}
+          >
+            <HandCoins aria-hidden="true" className="size-5 shrink-0" />
+            <span>{t('shell.loans')}</span>
+          </Link>
+        )}
+        {isCashierOrAdmin && (
+          <Link
+            href={`${base}/bank`}
+            aria-current={isActive('/bank') ? 'page' : undefined}
+            data-testid="side-bank"
+            className={cn(
+              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+              isActive('/bank')
+                ? 'border border-brand/20 bg-brand-soft font-semibold text-brand'
+                : 'text-slate-700 hover:bg-slate-100',
+            )}
+          >
+            <Landmark aria-hidden="true" className="size-5 shrink-0" />
+            <span>{t('shell.bank')}</span>
+          </Link>
+        )}
+        {activeModules.online_pay && (
+          <Link
+            href={`${base}/payments`}
+            aria-current={isActive('/payments') ? 'page' : undefined}
+            data-testid="side-payments"
+            className={cn(
+              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+              isActive('/payments')
+                ? 'border border-brand/20 bg-brand-soft font-semibold text-brand'
+                : 'text-slate-700 hover:bg-slate-100',
+            )}
+          >
+            <QrCode aria-hidden="true" className="size-5 shrink-0" />
+            <span>{t('shell.payments')}</span>
+          </Link>
+        )}
         <Link
           href={`${base}/uploads`}
           aria-current={isActive('/uploads') ? 'page' : undefined}
@@ -250,6 +303,30 @@ export function BottomNav({
               <Link href={`${base}/goods`} onClick={() => setMorePath(null)} data-testid="more-goods" className={sheetLink}>
                 <Package aria-hidden="true" className="size-5 text-brand" />
                 <span>{t('shell.goods')}</span>
+              </Link>
+            </li>
+          )}
+          {canManageLoans && (
+            <li>
+              <Link href={`${base}/loans`} onClick={() => setMorePath(null)} data-testid="more-loans" className={sheetLink}>
+                <HandCoins aria-hidden="true" className="size-5 text-brand" />
+                <span>{t('shell.loans')}</span>
+              </Link>
+            </li>
+          )}
+          {isCashierOrAdmin && (
+            <li>
+              <Link href={`${base}/bank`} onClick={() => setMorePath(null)} data-testid="more-bank" className={sheetLink}>
+                <Landmark aria-hidden="true" className="size-5 text-brand" />
+                <span>{t('shell.bank')}</span>
+              </Link>
+            </li>
+          )}
+          {activeModules.online_pay && (
+            <li>
+              <Link href={`${base}/payments`} onClick={() => setMorePath(null)} data-testid="more-payments" className={sheetLink}>
+                <QrCode aria-hidden="true" className="size-5 text-brand" />
+                <span>{t('shell.payments')}</span>
               </Link>
             </li>
           )}

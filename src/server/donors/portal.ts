@@ -13,6 +13,7 @@ import {
   type TenantDbDeps,
 } from '@/db/repo';
 import { todayDhaka } from '@/lib/date';
+import { displayName } from '@/lib/display-name';
 import { normalizeDigits } from '@/lib/money';
 import { trimText } from '@/lib/text';
 import { ulid } from '@/lib/ulid';
@@ -25,6 +26,7 @@ import {
   type PledgeFrequency,
   type PledgeStatus,
 } from '@/server/ledger/pledge';
+import { buildBanglaQrDisplays, type BanglaQrDisplayDto } from '@/server/payments/banglaqr';
 import { hashDonorPin, verifyDonorPin } from './pin';
 
 export const DONOR_SESSION_COOKIE = 'aq.donor_session';
@@ -341,6 +343,7 @@ export interface DonorPortalDataDto {
   monthLabels: { month: string; period: string; shortLabel: string; longLabel: string }[];
   pledges: DonorPortalPledgeDto[];
   donations: DonorPortalDonationDto[];
+  banglaQrMethods: BanglaQrDisplayDto[];
 }
 
 function statusRank(s: PledgeStatus): number {
@@ -578,6 +581,15 @@ export async function getDonorPortalData(
       };
     });
 
+  const merchantName = displayName(
+    { name: session.tenant.name, nameBn: session.tenant.nameBn },
+    locale,
+  );
+  const banglaQrMethods = buildBanglaQrDisplays(
+    records.paymentMethods.filter((pm) => pm.type === 'bangla_qr' && pm.isActive),
+    merchantName,
+  );
+
   return {
     year,
     currentYear,
@@ -597,5 +609,6 @@ export async function getDonorPortalData(
     monthLabels,
     pledges,
     donations,
+    banglaQrMethods,
   };
 }

@@ -246,6 +246,9 @@
     "donors": "দাতা তালিকা",
     "pledges": "প্রতিশ্রুতি",
     "goods": "পণ্য ও মজুদ",
+    "loans": "ঋণ হিসাব",
+    "bank": "ব্যাংক ও নগদ",
+    "payments": "পেমেন্ট ও সমন্বয়",
     "uploads": "সংযুক্তি ও ডকুমেন্ট",
     "transfers": "তহবিল স্থানান্তর",
     "settings": "সেটিংস",
@@ -513,7 +516,8 @@
       "purpose": "উদ্দেশ্য",
       "party": "পক্ষ",
       "loanReceive": "ঋণ গ্রহণ (করজ)",
-      "loanCollect": "ঋণ আদায়"
+      "loanCollect": "ঋণ আদায়",
+      "banglaQrSection": "পরবর্তী দানের জন্য বাংলা QR"
     },
     "actions": {
       "shareWhatsapp": "WhatsApp-এ শেয়ার",
@@ -1548,6 +1552,10 @@
         "receiptNo": "রসিদ {no}",
         "viewReceipt": "রসিদ দেখুন",
         "quantity": "পরিমাণ: {qty} {unit}"
+      },
+      "banglaQr": {
+        "title": "বাংলা QR দিয়ে দান করুন",
+        "scanHint": "যেকোনো ব্যাংক বা MFS অ্যাপ থেকে স্ট্যাটিক বাংলা QR স্ক্যান করে পেমেন্ট পাঠাতে পারেন।"
       }
     }
   },

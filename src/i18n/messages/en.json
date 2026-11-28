@@ -246,6 +246,9 @@
     "donors": "Donors",
     "pledges": "Pledges",
     "goods": "Goods & inventory",
+    "loans": "Loans",
+    "bank": "Bank & cash",
+    "payments": "Payments & reconcile",
     "uploads": "Attachments & uploads",
     "transfers": "Inter-fund transfers",
     "settings": "Settings",
@@ -513,7 +516,8 @@
       "purpose": "Purpose",
       "party": "Party",
       "loanReceive": "Loan received (Borrowed)",
-      "loanCollect": "Loan collected"
+      "loanCollect": "Loan collected",
+      "banglaQrSection": "Pay again via Bangla QR"
     },
     "actions": {
       "shareWhatsapp": "Share on WhatsApp",
@@ -1548,6 +1552,10 @@
         "receiptNo": "Receipt {no}",
         "viewReceipt": "View receipt",
         "quantity": "Qty: {qty} {unit}"
+      },
+      "banglaQr": {
+        "title": "Donate via Bangla QR",
+        "scanHint": "Scan the institution's static Bangla QR with any bank or MFS app to send your contribution."
       }
     }
   },
