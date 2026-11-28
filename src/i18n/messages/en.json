@@ -1535,5 +1535,207 @@
         "quantity": "Qty: {qty} {unit}"
       }
     }
+  },
+  "reports": {
+    "title": "Reports",
+    "subtitle": "Fund balances, head-wise income & expense, cash book, collectors, pledges, goods, and transfers.",
+    "collectorSubtitle": "Your own collection summary and daily cash book.",
+    "tabs": {
+      "fund": "Fund-wise",
+      "head": "Head-wise",
+      "cashbook": "Cash book",
+      "collector": "Collector",
+      "pledge": "Pledges",
+      "goods": "Goods",
+      "transfer": "Transfers"
+    },
+    "ranges": {
+      "today": "Today",
+      "month": "This month",
+      "year": "This year",
+      "custom": "Custom",
+      "dateFrom": "From",
+      "dateTo": "To",
+      "applyRange": "Apply",
+      "activeRange": "{from} — {to}",
+      "invalidRange": "Select a valid start and end date (start must not be after end)."
+    },
+    "filters": {
+      "fund": "Fund",
+      "allFunds": "All funds",
+      "hideReversed": "Hide reversed pairs",
+      "year": "Year",
+      "prevYear": "Previous year",
+      "nextYear": "Next year"
+    },
+    "common": {
+      "total": "Total",
+      "entriesCount": "{count} entries",
+      "hiddenPairsNote": "{count} reversed pair(s) hidden",
+      "unclassified": "General / Other",
+      "systemHead": "System",
+      "restricted": "Restricted",
+      "noData": "No records in this range",
+      "noDataDesc": "Try selecting a different date range or fund filter.",
+      "loadError": "Could not load report."
+    },
+    "fund": {
+      "liquid": "Cash & Bank",
+      "inventory": "Goods stock",
+      "payable": "Loan payable",
+      "receivable": "Loan receivable",
+      "netBalance": "Net balance",
+      "rangeIncome": "Range income",
+      "rangeExpense": "Range expense",
+      "transfersIn": "Transfer in",
+      "transfersOut": "Transfer out",
+      "netChange": "Net range change",
+      "transfersExcludedNote": "Inter-fund transfers are shown separately and excluded from income and expense."
+    },
+    "head": {
+      "incomeSection": "Income heads",
+      "expenseSection": "Expense heads",
+      "totalIncome": "Total income",
+      "totalExpense": "Total expense",
+      "netSurplus": "Net surplus",
+      "reconciledNote": "Head totals reconcile with fund income & expense (transfers, loans, opening balances, and cash moves excluded).",
+      "emptyIncome": "No income entries in this range.",
+      "emptyExpense": "No expense entries in this range."
+    },
+    "cashbook": {
+      "totalIncome": "Income",
+      "totalExpense": "Expense",
+      "netSurplus": "Net surplus",
+      "liquidIn": "Cash/Bank in",
+      "liquidOut": "Cash/Bank out",
+      "excludedBadge": "Non-income/expense",
+      "unvaluedMemoBadge": "Unvalued memo",
+      "reversedBadge": "Reversed",
+      "quantityLabel": "Qty: {qty} {unit}",
+      "columns": {
+        "date": "Date",
+        "details": "Details",
+        "fund": "Fund",
+        "method": "Method / Ref",
+        "amount": "Amount",
+        "type": "Type"
+      },
+      "types": {
+        "income": "Income",
+        "expense": "Expense",
+        "transfer": "Transfer",
+        "cash_move": "Cash move",
+        "loan_receive": "Loan borrowed",
+        "loan_repay": "Loan repaid",
+        "loan_give": "Loan given",
+        "loan_collect": "Loan collected",
+        "goods_receipt": "Goods receipt",
+        "goods_sale": "Goods sale",
+        "goods_distribution": "Goods distribution",
+        "goods_writeoff": "Goods write-off",
+        "opening_balance": "Opening balance",
+        "reversal": "Reversal"
+      }
+    },
+    "collector": {
+      "totalCollected": "Total collected",
+      "cashIncome": "Cash & Bank",
+      "valuedGoods": "Valued goods",
+      "unvaluedMemos": "Unvalued memos",
+      "methodBreakdown": "By payment method",
+      "goodsMethodLabel": "In-kind goods (valued)",
+      "roles": {
+        "inst_admin": "Institution admin",
+        "cashier": "Cashier",
+        "collector": "Collector"
+      },
+      "empty": "No collections recorded in this range."
+    },
+    "pledge": {
+      "totalPledges": "Pledges",
+      "totalDue": "Due",
+      "totalPaid": "Paid",
+      "totalArrears": "Arrears",
+      "arrearsPeriods": "{count} overdue",
+      "dueLabel": "Due",
+      "paidLabel": "Paid",
+      "arrearsLabel": "Arrears",
+      "frequency": {
+        "monthly": "Monthly",
+        "yearly": "Yearly"
+      },
+      "status": {
+        "active": "Active",
+        "paused": "Paused",
+        "cancelled": "Cancelled",
+        "completed": "Completed"
+      },
+      "cellStatus": {
+        "paid": "Paid",
+        "partial": "Partial",
+        "unpaid": "Unpaid",
+        "waived": "Waived",
+        "none": "N/A"
+      },
+      "cellAria": "{period}: {status} ({paid} / {due})",
+      "legend": "✓ Paid · ◐ Partial · ✗ Unpaid · — Waived / N/A",
+      "empty": "No pledges found."
+    },
+    "goods": {
+      "sectionTitle": "Goods (In-kind)",
+      "totalItems": "Items",
+      "valuedCount": "Valued",
+      "unvaluedCount": "Unvalued memos",
+      "estimatedValue": "Initial value",
+      "remainingBookValue": "Remaining book value",
+      "disposalsOut": "Disposals book out",
+      "saleProceeds": "Sale proceeds",
+      "initialQty": "Initial qty",
+      "remainingQty": "Remaining qty",
+      "donor": "Donor",
+      "status": {
+        "received": "Received",
+        "stored": "Stored",
+        "partially_disposed": "Partial",
+        "sold": "Sold",
+        "distributed": "Distributed",
+        "written_off": "Written off"
+      },
+      "movementType": {
+        "store": "Stored",
+        "sell": "Sold",
+        "distribute": "Distributed",
+        "write_off": "Written off"
+      },
+      "valuedBadge": "Valued",
+      "unvaluedBadge": "Unvalued memo",
+      "reversedBadge": "Reversed",
+      "disposalsTitle": "Activity in range",
+      "empty": "No goods items or disposals in this range."
+    },
+    "transfer": {
+      "totalTransfers": "Transfers",
+      "postedAmount": "Posted total",
+      "pendingCount": "Pending",
+      "pendingAmount": "Pending amount",
+      "fromTo": "{from} → {to}",
+      "status": {
+        "pending_approval": "Pending approval",
+        "posted": "Posted",
+        "rejected": "Rejected",
+        "cancelled": "Cancelled"
+      },
+      "approvalMode": {
+        "direct": "Direct",
+        "maker_checker": "Maker-Checker",
+        "solo_admin": "Solo Admin"
+      },
+      "tamleekPresent": "Tamleek note recorded",
+      "tamleekAttachment": "Proof attached",
+      "requester": "Requested by",
+      "approver": "Approved by",
+      "reason": "Reason",
+      "empty": "No inter-fund transfers in this range."
+    }
   }
 }
