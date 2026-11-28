@@ -2038,6 +2038,15 @@
         "bank": "ব্যাংক",
         "org": "প্রতিষ্ঠান"
       }
+    },
+    "exports": {
+      "excel": "Excel ডাউনলোড",
+      "pdf": "PDF ডাউনলোড",
+      "exportingExcel": "Excel তৈরি হচ্ছে…",
+      "exportingPdf": "PDF তৈরি হচ্ছে…",
+      "excelSuccess": "Excel ফাইল ডাউনলোড হয়েছে।",
+      "pdfSuccess": "PDF ফাইল ডাউনলোড হয়েছে।",
+      "exportError": "রিপোর্ট এক্সপোর্ট করা যায়নি।"
     }
   },
   "reconcilePayments": {

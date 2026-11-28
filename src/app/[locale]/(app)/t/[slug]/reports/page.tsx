@@ -1,6 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 import { ReportsView } from '@/components/reports/reports-view';
 import { ErrorState } from '@/components/ui/states';
+import { displayName } from '@/lib/display-name';
 import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
 import { LEDGER_ERROR_CODES, type LedgerErrorCode } from '@/server/ledger/error-codes';
@@ -65,6 +66,7 @@ export default async function TenantReportsPage({
   });
 
   const isCollector = ctx.role === 'collector';
+  const institutionName = displayName({ name: ctx.tenant.name, nameBn: ctx.tenant.nameBn }, lang);
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 sm:p-6">
@@ -78,7 +80,12 @@ export default async function TenantReportsPage({
       </header>
 
       {res.ok ? (
-        <ReportsView slug={ctx.tenant.slug} locale={lang} initialData={res.data} />
+        <ReportsView
+          slug={ctx.tenant.slug}
+          locale={lang}
+          institutionName={institutionName}
+          initialData={res.data}
+        />
       ) : (
         <ErrorState
           title={KNOWN_ERRORS.has(res.code) ? tErr(res.code as LedgerErrorCode) : t('common.loadError')}

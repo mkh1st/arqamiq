@@ -2038,6 +2038,15 @@
         "bank": "Bank",
         "org": "Organization"
       }
+    },
+    "exports": {
+      "excel": "Export Excel",
+      "pdf": "Export PDF",
+      "exportingExcel": "Exporting Excel…",
+      "exportingPdf": "Exporting PDF…",
+      "excelSuccess": "Excel file downloaded.",
+      "pdfSuccess": "PDF file downloaded.",
+      "exportError": "Could not export report."
     }
   },
   "reconcilePayments": {

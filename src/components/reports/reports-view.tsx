@@ -8,6 +8,9 @@ import {
   ChevronRight,
   CircleDot,
   FileCheck2,
+  FileSpreadsheet,
+  FileText,
+  Loader2,
   Minus,
   Package,
   Paperclip,
@@ -43,7 +46,7 @@ import type {
   ReportsWorkspaceDto,
   TransferRegisterReportDto,
 } from '@/server/reports/reports';
-import { fetchReportsAction } from '@/server/reports/reports-actions';
+import { fetchReportsAction, recordReportExportAuditAction } from '@/server/reports/reports-actions';
 
 const RANGE_PRESETS: readonly RangePreset[] = ['today', 'month', 'year', 'custom'];
 
@@ -150,13 +153,33 @@ function syncBrowserUrl(slug: string, next: {
   window.history.replaceState(null, '', `${basePath}?${params.toString()}`);
 }
 
+function triggerClientBlobDownload(blob: Blob, filename: string): void {
+  const blobUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = blobUrl;
+  a.download = filename;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 2_000);
+}
+
+function parseFilenameFromDisposition(header: string | null, fallback: string): string {
+  if (!header) return fallback;
+  const match = /filename="?([^";\n]+)"?/i.exec(header);
+  return match?.[1]?.trim() || fallback;
+}
+
 export function ReportsView({
   slug,
   locale,
+  institutionName,
   initialData,
 }: {
   slug: string;
   locale: 'bn' | 'en';
+  institutionName?: string;
   initialData: ReportsWorkspaceDto;
 }) {
   const t = useTranslations('reports');
@@ -175,6 +198,9 @@ export function ReportsView({
   const [rangeError, setRangeError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [exportingXlsx, setExportingXlsx] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [exportFeedback, setExportFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   const numFmt = useMemo(() => new Intl.NumberFormat(locale === 'en' ? 'en-IN' : 'bn-BD'), [locale]);
   const formatNum = (n: number) => (locale === 'en' ? String(n) : numFmt.format(n));
@@ -240,6 +266,73 @@ export function ReportsView({
   }
 
   const activeFilters = data.filters;
+
+  async function handleExportExcel() {
+    if (exportingXlsx || exportingPdf) return;
+    setExportFeedback(null);
+    setExportingXlsx(true);
+    try {
+      const params = new URLSearchParams({
+        slug,
+        report: activeFilters.report,
+        range: activeFilters.range,
+        hideReversed: activeFilters.hideReversed ? '1' : '0',
+        locale,
+      });
+      if (activeFilters.range === 'custom') {
+        params.set('dateFrom', activeFilters.dateFrom);
+        params.set('dateTo', activeFilters.dateTo);
+      }
+      if (activeFilters.fundId) params.set('fundId', activeFilters.fundId);
+      if (activeFilters.report === 'pledge') params.set('year', String(activeFilters.year));
+
+      const res = await fetch(`/api/reports/export?${params.toString()}`, { method: 'GET' });
+      if (!res.ok) {
+        setExportFeedback({ kind: 'err', text: t('exports.exportError') });
+        return;
+      }
+
+      const blob = await res.blob();
+      const fallbackName = `arqamiq-${slug}-${activeFilters.report}.xlsx`;
+      const filename = parseFilenameFromDisposition(res.headers.get('content-disposition'), fallbackName);
+      triggerClientBlobDownload(blob, filename);
+      setExportFeedback({ kind: 'ok', text: t('exports.excelSuccess') });
+    } catch {
+      setExportFeedback({ kind: 'err', text: t('exports.exportError') });
+    } finally {
+      setExportingXlsx(false);
+    }
+  }
+
+  async function handleExportPdf() {
+    if (exportingPdf || exportingXlsx) return;
+    setExportFeedback(null);
+    setExportingPdf(true);
+    try {
+      const { downloadReportPdf } = await import('@/lib/pdf/report-pdf');
+      await downloadReportPdf(data, {
+        locale,
+        institutionName: institutionName ?? slug,
+        slug,
+      });
+      setExportFeedback({ kind: 'ok', text: t('exports.pdfSuccess') });
+      void recordReportExportAuditAction(slug, {
+        format: 'pdf',
+        report: activeFilters.report,
+        range: activeFilters.range,
+        dateFrom: activeFilters.dateFrom,
+        dateTo: activeFilters.dateTo,
+        fundId: activeFilters.fundId,
+        year: activeFilters.year,
+        hideReversed: activeFilters.hideReversed,
+        locale,
+      }).catch(() => undefined);
+    } catch {
+      setExportFeedback({ kind: 'err', text: t('exports.exportError') });
+    } finally {
+      setExportingPdf(false);
+    }
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -442,6 +535,54 @@ export function ReportsView({
             />
             <span>{t('filters.hideReversed')}</span>
           </label>
+        </div>
+
+        {/* Export Actions (Server ExcelJS & Lazy Client Bangla PDF) */}
+        <div className="flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
+          <div aria-live="polite" className="min-h-5 text-xs font-medium">
+            {exportFeedback && (
+              <span
+                data-testid="report-export-feedback"
+                className={exportFeedback.kind === 'err' ? 'text-expense' : 'text-emerald-700'}
+              >
+                {exportFeedback.text}
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              disabled={loading || exportingXlsx || exportingPdf}
+              data-testid="export-excel-btn"
+              onClick={() => void handleExportExcel()}
+              className="min-h-11 w-full sm:w-auto"
+            >
+              {exportingXlsx ? (
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              ) : (
+                <FileSpreadsheet aria-hidden="true" className="size-4" />
+              )}
+              <span>{exportingXlsx ? t('exports.exportingExcel') : t('exports.excel')}</span>
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="lg"
+              disabled={loading || exportingPdf || exportingXlsx}
+              data-testid="export-pdf-btn"
+              onClick={() => void handleExportPdf()}
+              className="min-h-11 w-full sm:w-auto"
+            >
+              {exportingPdf ? (
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              ) : (
+                <FileText aria-hidden="true" className="size-4" />
+              )}
+              <span>{exportingPdf ? t('exports.exportingPdf') : t('exports.pdf')}</span>
+            </Button>
+          </div>
         </div>
       </section>
 
