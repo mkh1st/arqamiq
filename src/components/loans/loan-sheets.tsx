@@ -64,7 +64,6 @@ export function OpenLoanSheet({
 }) {
   const t = useTranslations('loans');
   const tShell = useTranslations('shell');
-  const tUi = useTranslations('ui');
   const tLedgerErr = useTranslations('errors.ledger');
 
   const fundSelectId = useId();
@@ -349,7 +348,6 @@ export function SettleLoanSheet({
 }) {
   const t = useTranslations('loans');
   const tShell = useTranslations('shell');
-  const tUi = useTranslations('ui');
   const tLedgerErr = useTranslations('errors.ledger');
 
   const pmSelectId = useId();
@@ -591,7 +589,6 @@ export function ReverseLoanEntrySheet({
 }) {
   const t = useTranslations('loans');
   const tShell = useTranslations('shell');
-  const tUi = useTranslations('ui');
   const tLedgerErr = useTranslations('errors.ledger');
 
   const reasonId = useId();
