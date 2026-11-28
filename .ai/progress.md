@@ -140,3 +140,24 @@ Completed Phases P8, P9, and P10 (45/51 done; 6 remaining, next P11-S01): P8-S02
 - `.ai/ledger.json`
 
 ---
+
+## 2026-11-28 19:49 UTC — Phase P13: End-to-end journey and performance budget
+
+**Status**: 🔄 in progress
+**Next action**: Reduce full initial gzip payload on dashboard and entry below 150 KB, then rerun the strict 360px launch journey
+
+### Notes
+Phase P11 complete, commits 7faab58 (Super Admin console, suspension, audited health), 1da6568 (tenant-scoped impersonation, password elevation, audit attribution, expiry/exit), and 73ea2d4 (institution feedback, one vote per user, audited admin replies). Three subagents worked on the console, feedback, and launch journey. Full P11 npm run verify passed: typecheck, lint, 693 Vitest, i18n, 125 ledger smoke, and 309 production Chrome tests at 360/375/1280px. Ledger 48/51. P13-S01 stays open: the strict 360px launch case passed persisted signup-to-reversal/report and disposable SQLite cleanup, with throttled LCP 808/864 ms for dashboard/entry. Full initial JavaScript was 174653/193247 gzip bytes against a 150000-byte budget. The strict launch spec was run separately and remains local work in progress. No push or deployment.
+
+### Files changed
+- `.ai/ledger.json`
+- `src/server/admin/tenants.ts`
+- `src/server/admin/impersonation.ts`
+- `src/server/auth/impersonation-store.ts`
+- `src/server/feedback/service.ts`
+- `e2e/admin-console.spec.ts`
+- `e2e/admin-access.spec.ts`
+- `e2e/feedback.spec.ts`
+- `e2e/launch-journey.spec.ts`
+
+---

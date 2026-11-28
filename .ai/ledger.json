@@ -1,22 +1,25 @@
 {
   "project": "ArqamiQ — Intelligent Ledger for Modern Institutions",
   "stack": "Next.js 15 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
-  "current_phase": "P11",
+  "current_phase": "P13",
   "current_task": {
-    "id": "P11-S01",
-    "title": "Super Admin console: tenants, suspend, health",
-    "details": "Platform owner sees tenants, suspends/unsuspends and reads integrity alerts.",
-    "next_action": "Implement src/server/admin/* cross-tenant tenant list, suspend/unsuspend, and integrity_alerts health view with audited cross-tenant reads",
+    "id": "P13-S01",
+    "title": "End-to-end journey and performance budget",
+    "details": "One Playwright journey on a disposable DB covers signup → entry → receipt → reversal → report, at 360px.",
+    "next_action": "Reduce full initial gzip payload on dashboard and entry below 150 KB, then rerun the strict 360px launch journey",
     "files": [
-      "src/app/[locale]/(admin)/admin/*",
-      "src/server/admin/*"
+      "e2e/*",
+      "playwright.config.ts"
     ],
-    "notes": []
+    "notes": [
+      "2026-11-29: Exercise signup through reports on disposable SQLite and measure the 360px production journey.",
+      "2026-11-29: Real Chrome at 360×740 passed the disposable-DB functional journey and cleanup. Dashboard/entry throttled LCP 808/864 ms; full cold JS gzip 174653/193247 bytes exceeds 150000. The strict test remains pending optimization."
+    ]
   },
   "meta": {
     "schema_version": "2.0",
     "created": "2026-11-24",
-    "updated": "2026-11-28",
+    "updated": "2026-11-29",
     "bootstrapped_by": "Claude Code (Opus 5.5) following .ai/protocols/bootstrap.md",
     "phase_sources": [
       ".ai/CONTEXT.md",
@@ -66,7 +69,11 @@
       "2026-11-28: Completed 4-branch parallel batch — P2-S05 (institution signup presets, 0006 migration, unblocks P5-S05), P6-S02 (pledges FIFO/advance/pause/reversal), P7-S01 (goods receive valued & unvalued memo + /goods), and P12-S01 (PWA manifest/icons/sw/offline/install prompt). Verified: typecheck 0, lint 0, i18n ok, 105 ledger smoke, 12 Vitest files/208 tests, 90 Playwright tests (360/375/1280px). Next: P5-S05.",
       "2026-11-28: Completed 4-branch parallel batch — P0-S06 (loan/cash_move schema 0007 + triggers + 125 smoke, review_state=pending), P5-S05 (modules & parties settings, closes Phase P5), P6-S03 (donor portal + matrix + receipts, closes Phase P6, review_state=pending), P7-S02 (goods sell/distribute/write-off, closes Phase P7, review_state=pending), and P10-S01 (bKash tokenized checkout & verified webhooks, review_state=pending). Full gate green: typecheck 0, lint 0, 40 Vitest files/633 tests, i18n ok, 125 ledger smoke, 279 Playwright Chrome tests (360/375/1280px). Next: P8-S02.",
       "2026-11-28: Completed 4-branch parallel batch — P8-S02 (loans borrow/lend/repay/collect, loan_payments 0008 migration, reversals, receipts, dashboard due widget, review_state=pending), P8-S03 (intra-fund cash_move + /bank + optional slip, review_state=pending), P9-S02 (all 7 reports + range presets + collector SQL isolation + hideReversed, review_state=pending), and P10-S02 (static Bangla QR on /payments, receipts & donor portal + bank slip pending intents + single-use cashier reconcile with separate GATEWAY_FEE, review_state=pending), closing Mother Phases P8 and P10. Full gate green: typecheck 0, lint 0 errors, 44 Vitest files/667 tests, i18n ok, 125 ledger smoke, 297 Playwright Chrome tests (360/375/1280px). Next: P9-S03.",
-      "2026-11-28: Completed parallel batch — P9-S03 (server ExcelJS .xlsx + lazy client pdfmake Bangla PDF exports incl. pnl/position, audited even in read-only impersonation; dashboard 40.3 KB / entry 58.6 KB gz), P9-S04 (integrity_alerts 0009 migration, batched 4-check job, timingSafeEqual CRON_SECRET /api/cron/integrity + vercel.json, review_state=pending), and P9-S05 (P&L excluding loans/cash_move/transfers + Balance Position matching v_fund_balances & trial balance, review_state=pending), closing Mother Phase P9. Full gate green: typecheck 0, lint 0 errors/0 warnings, 48 Vitest files/686 tests, i18n ok, 125 ledger smoke, 300 Playwright Chrome tests (360/375/1280px). Next: P11-S01."
+      "2026-11-28: Completed parallel batch — P9-S03 (server ExcelJS .xlsx + lazy client pdfmake Bangla PDF exports incl. pnl/position, audited even in read-only impersonation; dashboard 40.3 KB / entry 58.6 KB gz), P9-S04 (integrity_alerts 0009 migration, batched 4-check job, timingSafeEqual CRON_SECRET /api/cron/integrity + vercel.json, review_state=pending), and P9-S05 (P&L excluding loans/cash_move/transfers + Balance Position matching v_fund_balances & trial balance, review_state=pending), closing Mother Phase P9. Full gate green: typecheck 0, lint 0 errors/0 warnings, 48 Vitest files/686 tests, i18n ok, 125 ledger smoke, 300 Playwright Chrome tests (360/375/1280px). Next: P11-S01.",
+      "2026-11-29: P11-S01 Super Admin console, suspension/restore and audited ledger health passed 52 focused Vitest and Chrome at 360/375/1280px. Commit 7faab58.",
+      "2026-11-29: P11-S02 Tenant-scoped read/write access, password-gated elevation, actor attribution, exit, and tenant access log browser-proven across 360/375/1280px. Commit 1da6568.",
+      "2026-11-29: P11-S03 Feedback submission, duplicate-vote prevention and audited replies passed focused Vitest and Chrome at 360/375/1280px. Commit 73ea2d4.",
+      "2026-11-29: Phase P11 closed. Full npm run verify passed: typecheck, lint, 51 Vitest files/693 tests, i18n, 125 ledger smoke checks, 309 Chrome tests at 360/375/1280px. The separate P13-S01 launch case passed functionality/LCP but remains open for full initial gzip size."
     ]
   },
   "agent_protocol": [
@@ -2698,9 +2705,9 @@
       "id": "P11-S01",
       "phase": "P11",
       "title": "Super Admin console: tenants, suspend, health",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P9-S04"
       ],
@@ -2732,16 +2739,20 @@
         "Audit coverage of cross-tenant reads"
       ],
       "verify": [],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-11-28T18:55:42.119Z",
+      "notes": [
+        "2026-11-29: Add role-gated tenant and health views, audit reads and status changes, and prove suspended access in Chrome.",
+        "2026-11-29: Super Admin console, suspension/restore and audited ledger health passed 52 focused Vitest and Chrome at 360/375/1280px. Commit 7faab58."
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P11-S02",
       "phase": "P11",
       "title": "Audited impersonation with read/write modes",
-      "done": false,
+      "done": true,
       "next": false,
-      "status": "todo",
+      "status": "done",
       "depends_on": [
         "P11-S01"
       ],
@@ -2758,7 +2769,9 @@
       ],
       "files": [
         "src/server/admin/impersonation.ts",
-        "src/components/layout/impersonation-banner.tsx"
+        "src/server/auth/impersonation-store.ts",
+        "src/components/admin/impersonation.tsx",
+        "e2e/admin-access.spec.ts"
       ],
       "acceptance": [
         "Read mode rejects every mutating action (test over all actions)",
@@ -2777,16 +2790,20 @@
         "Session swap/restore, expiry enforcement, forbidden actions"
       ],
       "verify": [],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-11-28T19:46:33.178Z",
+      "notes": [
+        "2026-11-29: Bind impersonation to the original session and tenant; check read-only, elevation, exit and audit through the normal request paths.",
+        "2026-11-29: Tenant-scoped read/write access, password-gated elevation, actor attribution, exit, and tenant access log browser-proven across 360/375/1280px. Commit 1da6568."
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P11-S03",
       "phase": "P11",
       "title": "Feedback portal: reviews, feature requests, bugs, votes",
-      "done": false,
+      "done": true,
       "next": false,
-      "status": "todo",
+      "status": "done",
       "depends_on": [
         "P11-S01"
       ],
@@ -2811,8 +2828,11 @@
       "pitfalls": [],
       "review_focus": [],
       "verify": [],
-      "completed_at": null,
-      "notes": []
+      "completed_at": "2026-11-28T19:47:55.652Z",
+      "notes": [
+        "2026-11-29: Implement tenant submission and voting with admin triage; prove the round trip in Chrome.",
+        "2026-11-29: Feedback submission, duplicate-vote prevention and audited replies passed focused Vitest and Chrome at 360/375/1280px. Commit 73ea2d4."
+      ]
     },
     {
       "id": "P12-S01",
@@ -2864,8 +2884,8 @@
       "phase": "P13",
       "title": "End-to-end journey and performance budget",
       "done": false,
-      "next": false,
-      "status": "todo",
+      "next": true,
+      "status": "in_progress",
       "depends_on": [
         "P9-S03",
         "P6-S03",
@@ -2906,7 +2926,10 @@
         "T4 journey: reuse e2e/auth.spec.ts patterns (per-test IP, throw-away WAL database, persisted-state assertions)"
       ],
       "completed_at": null,
-      "notes": []
+      "notes": [
+        "2026-11-29: Exercise signup through reports on disposable SQLite and measure the 360px production journey.",
+        "2026-11-29: Real Chrome at 360×740 passed the disposable-DB functional journey and cleanup. Dashboard/entry throttled LCP 808/864 ms; full cold JS gzip 174653/193247 bytes exceeds 150000. The strict test remains pending optimization."
+      ]
     },
     {
       "id": "P13-S02",
@@ -2996,6 +3019,6 @@
       ]
     }
   ],
-  "last_saved": "2026-11-28T18:36:34Z",
-  "last_full_progress_save": "2026-11-28T18:36:34Z"
+  "last_saved": "2026-11-28T19:49:50Z",
+  "last_full_progress_save": "2026-11-28T19:49:50Z"
 }
