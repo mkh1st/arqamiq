@@ -77,6 +77,12 @@ export const ENTRY_TYPES = [
   'reversal',
 ] as const;
 export const PAYMENT_METHOD_TYPES = ['cash', 'bank', 'bkash', 'nagad', 'bangla_qr'] as const;
+export const INTEGRITY_CHECK_TYPES = [
+  'balance_drift',
+  'trial_balance',
+  'interfund_nonzero',
+  'receipt_gap',
+] as const;
 
 // ═════════════════════════ AUTH (Better Auth compatible) ═════════════════════════
 export const users = sqliteTable(
@@ -1009,6 +1015,24 @@ export const loanPayments = sqliteTable(
     index('lp_tenant_loan_idx').on(t.tenantId, t.loanId),
     index('lp_entry_idx').on(t.entryId),
     check('lp_amount_ck', sql`${t.amount} <> 0`),
+  ],
+);
+
+// ═════════════════════════ PLATFORM INTEGRITY ═════════════════════════
+/** Platform-level alerts written by the nightly integrity cron; never stores PII or secrets. */
+export const integrityAlerts = sqliteTable(
+  'integrity_alerts',
+  {
+    id: id(),
+    tenantId: text('tenant_id').references(() => tenants.id),
+    check: text('check', { enum: INTEGRITY_CHECK_TYPES }).notNull(),
+    details: text('details', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
+    createdAt: createdAt(),
+    resolvedAt: integer('resolved_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => [
+    index('ia_unresolved_idx').on(t.resolvedAt, t.createdAt),
+    index('ia_tenant_idx').on(t.tenantId),
   ],
 );
 
