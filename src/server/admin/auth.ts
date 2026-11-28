@@ -1,0 +1,27 @@
+import { headers } from 'next/headers';
+import { notFound } from 'next/navigation';
+import { isPlatformAdminSession } from '@/db/repo';
+import { getAuth } from '@/server/auth/auth';
+import { AuthzError } from '@/server/auth/rbac';
+import { currentUser } from '@/server/auth/session';
+
+export async function requireSuperAdmin() {
+  const user = await currentUser();
+  if (!user || user.mustChangePassword) throw new AuthzError('FORBIDDEN');
+  const { auth, db } = getAuth();
+  const session = await auth.api.getSession({ headers: await headers() }).catch(() => null);
+  if (!session || !(await isPlatformAdminSession(db, session.session.id, user.id))) {
+    throw new AuthzError('FORBIDDEN');
+  }
+  return user;
+}
+
+/** Admin pages return the same response for every unauthorized visitor. */
+export async function requireSuperAdminPage() {
+  try {
+    return await requireSuperAdmin();
+  } catch (error) {
+    if (error instanceof AuthzError) notFound();
+    throw error;
+  }
+}

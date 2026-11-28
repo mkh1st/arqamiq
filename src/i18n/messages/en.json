@@ -1,4 +1,31 @@
 {
+  "adminConsole": {
+    "title": "Super Admin",
+    "account": "My account",
+    "tenants": "Institutions",
+    "health": "Ledger health",
+    "suspensionHelp": "Suspended institutions can view their records but cannot post entries or make changes.",
+    "emptyTenants": "No institutions yet.",
+    "status": { "active": "Active", "suspended": "Suspended" },
+    "suspend": "Suspend institution",
+    "unsuspend": "Restore institution",
+    "openAlerts": "Latest open integrity alerts",
+    "emptyAlerts": "No open integrity alerts.",
+    "platform": "Platform",
+    "details": "Technical details",
+    "checks": {
+      "balance_drift": "Balance discrepancy",
+      "trial_balance": "Trial balance discrepancy",
+      "interfund_nonzero": "Inter-fund imbalance",
+      "receipt_gap": "Receipt sequence gap"
+    },
+    "errors": {
+      "invalid": "Invalid institution or status.",
+      "forbidden": "You do not have permission to change this institution.",
+      "stale": "The institution status has changed. Reload the page and try again.",
+      "failed": "The status change could not be saved. Try again."
+    }
+  },
   "meta": {
     "title": "ArqamiQ",
     "description": "Intelligent Ledger for Modern Institutions"

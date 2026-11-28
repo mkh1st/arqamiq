@@ -5,6 +5,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { createClient, type Client } from '@libsql/client';
 import { drizzle } from 'drizzle-orm/libsql';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -44,7 +45,7 @@ const form = (o: Record<string, string> = {}) => ({ name: 'Al Amin Madrasa', nam
 
 beforeAll(async () => {
   dir = mkdtempSync(path.join(tmpdir(), 'aq-inst-'));
-  client = createClient({ url: `file:${path.join(dir, 'i.db').replace(/\\/g, '/')}` });
+  client = createClient({ url: pathToFileURL(path.join(dir, 'i.db')).href });
   await migrateDb(client);
   db = drizzle(client, { schema });
 }, 60_000);
@@ -263,6 +264,14 @@ describe('rate limit', () => {
 });
 
 describe('landingFor: where a signed-in person starts', () => {
+  it('sends an active Super Admin to the platform console', async () => {
+    const u = await mkUser();
+    await exec('UPDATE users SET is_super_admin = 1 WHERE id = ?', [u.id]);
+    expect(await landingFor(db, u.id)).toBe('/admin');
+    await exec('UPDATE users SET is_active = 0 WHERE id = ?', [u.id]);
+    expect(await landingFor(db, u.id)).toBe('/institution/new');
+  });
+
   it('none -> create form, one -> its workspace, two -> /me; invited -> /me and disabled -> /institution/new (neither enters /t/<slug>)', async () => {
     const u = await mkUser();
     expect(await landingFor(db, u.id)).toBe('/institution/new');

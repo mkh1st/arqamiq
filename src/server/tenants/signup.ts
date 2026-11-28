@@ -178,11 +178,16 @@ export async function listMyInstitutions(db: Db, userId: string): Promise<MyInst
 }
 
 /**
- * Where a signed-in person starts: no institution and no pending invites -> the create form,
+ * Where a signed-in person starts: active Super Admin -> the platform console,
+ * no institution and no pending invites -> the create form,
  * pending invites (even with 0 active) -> /me to accept/decline, exactly one active -> its workspace,
  * several -> /me. Fixed internal paths built from our own data (slugs are validated), never from input.
  */
 export async function landingFor(db: Db, userId: string): Promise<string> {
+  const [admin] = await db.select({ id: schema.users.id }).from(schema.users)
+    .where(and(eq(schema.users.id, userId), eq(schema.users.isActive, true),
+      eq(schema.users.isSuperAdmin, true), eq(schema.users.mustChangePassword, false))).limit(1);
+  if (admin) return '/admin';
   const mine = await listMyInstitutions(db, userId);
   if (mine.length === 0) {
     const [invited] = await db
