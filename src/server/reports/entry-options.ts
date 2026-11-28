@@ -1,5 +1,12 @@
 import { eq } from 'drizzle-orm';
-import { createTenantDb, tables, type Ctx, type TenantDbDeps } from '@/db/repo';
+import {
+  createTenantDb,
+  ensureSystemGoodsUnits,
+  listGoodsUnits,
+  tables,
+  type Ctx,
+  type TenantDbDeps,
+} from '@/db/repo';
 import { todayDhaka } from '@/lib/date';
 import { can } from '@/server/auth/rbac';
 import { DEFAULT_BACKDATE_DAYS, DEFAULT_VOUCHER_REQUIRED_ABOVE } from '@/server/ledger/post';
@@ -37,6 +44,13 @@ export interface EntryPaymentMethodOption {
   label: string;
 }
 
+export interface GoodsUnitOption {
+  id: string;
+  code: string;
+  name: string;
+  nameBn: string;
+}
+
 export interface EntryFormOptions {
   slug: string;
   locale: 'bn' | 'en';
@@ -51,6 +65,7 @@ export interface EntryFormOptions {
   heads: EntryHeadOption[];
   subtypes: EntrySubtypeOption[];
   paymentMethods: EntryPaymentMethodOption[];
+  goodsUnits: GoodsUnitOption[];
 }
 
 function readIntSetting(settings: Readonly<Record<string, unknown>>, key: string, fallback: number): number {
@@ -82,7 +97,9 @@ export async function getEntryFormOptions(
   const canExpense = can(ctx, 'entry.expense', {}, now);
   const isCollector = ctx.role === 'collector';
 
-  const [tenantMeta, rawFunds, rawHeads, rawHeadFunds, rawSubtypes, rawPms, rawScopes, rawEntries] = await Promise.all([
+  await ensureSystemGoodsUnits(deps.db);
+
+  const [tenantMeta, rawFunds, rawHeads, rawHeadFunds, rawSubtypes, rawPms, rawScopes, rawEntries, rawUnits] = await Promise.all([
     tdb.tenantMeta(),
     tdb.select(tables.funds, eq(tables.funds.isActive, true)),
     tdb.select(tables.heads, eq(tables.heads.isActive, true)),
@@ -91,6 +108,7 @@ export async function getEntryFormOptions(
     tdb.select(tables.paymentMethods, eq(tables.paymentMethods.isActive, true)),
     isCollector ? tdb.select(tables.memberHeadScopes, eq(tables.memberHeadScopes.membershipId, ctx.membership.id)) : Promise.resolve([]),
     tdb.select(tables.journalEntries),
+    listGoodsUnits(ctx, deps),
   ]);
 
   const headFundMap = new Map<string, string[]>();
@@ -168,6 +186,13 @@ export async function getEntryFormOptions(
     .sort((a, b) => Number(b.type === 'cash') - Number(a.type === 'cash') || a.createdAt.getTime() - b.createdAt.getTime())
     .map((pm) => ({ id: pm.id, type: pm.type, label: pm.label }));
 
+  const goodsUnits: GoodsUnitOption[] = rawUnits.map((u) => ({
+    id: u.id,
+    code: u.code,
+    name: u.name,
+    nameBn: u.nameBn,
+  }));
+
   const backdateDays = readIntSetting(tenantMeta.settings, 'backdateDays', DEFAULT_BACKDATE_DAYS);
   const minDate = isCollector ? today : shiftEntryDate(today, -backdateDays);
   const voucherRequiredAbove = readIntSetting(tenantMeta.settings, 'voucherRequiredAbove', DEFAULT_VOUCHER_REQUIRED_ABOVE);
@@ -186,5 +211,6 @@ export async function getEntryFormOptions(
     heads,
     subtypes,
     paymentMethods,
+    goodsUnits,
   };
 }

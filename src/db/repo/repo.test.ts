@@ -14,7 +14,20 @@ import { drizzle } from 'drizzle-orm/libsql';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrateDb } from '@/db/migrate';
 import * as schema from '@/db/schema';
-import { createTenantDb, EXEMPT_TABLES, resolveCtx, tables, TenantError, type Ctx, type CtxUser } from '@/db/repo';
+import {
+  createTenantDb,
+  ensureSystemGoodsUnits,
+  EXEMPT_TABLES,
+  listGoodsUnits,
+  requireGoodsUnit,
+  requireGoodsUnitInTx,
+  resolveCtx,
+  SYSTEM_GOODS_UNITS,
+  tables,
+  TenantError,
+  type Ctx,
+  type CtxUser,
+} from '@/db/repo';
 
 let dir: string;
 let client: Client;
@@ -516,5 +529,45 @@ describe('lockedFundIds and syncHeadFunds (tenant-scoped settings helpers)', () 
     const metaB = await tdb(ctxB).tenantMeta();
     expect(metaA.settings).toMatchObject({ backdateDays: 14, voucherRequiredAbove: 200_000 });
     expect(metaB.settings).toEqual({});
+  });
+});
+
+describe('goods_units (EXEMPT_TABLES): system units + strict cross-tenant custom unit isolation', () => {
+  it('ensureSystemGoodsUnits is idempotent and listGoodsUnits/requireGoodsUnit isolate custom units per tenant', async () => {
+    await ensureSystemGoodsUnits(db);
+    await ensureSystemGoodsUnits(db);
+
+    const sysRows = await rows('SELECT code FROM goods_units WHERE tenant_id IS NULL');
+    expect(sysRows).toHaveLength(SYSTEM_GOODS_UNITS.length);
+
+    await exec(
+      "INSERT INTO goods_units (id, tenant_id, code, name, name_bn) VALUES ('gu-custom-a', 'tA', 'carton', 'Carton', 'কার্টন'), ('gu-custom-b', 'tB', 'drum', 'Drum', 'ড্রাম')",
+    );
+
+    const unitsA = await listGoodsUnits(ctxA, { db });
+    const unitsB = await listGoodsUnits(ctxB, { db });
+
+    expect(unitsA.some((u) => u.id === 'gu-custom-a')).toBe(true);
+    expect(unitsA.some((u) => u.id === 'gu-custom-b')).toBe(false);
+    expect(unitsA.filter((u) => u.tenantId === null).map((u) => u.code)).toEqual(SYSTEM_GOODS_UNITS.map((u) => u.code));
+
+    expect(unitsB.some((u) => u.id === 'gu-custom-b')).toBe(true);
+    expect(unitsB.some((u) => u.id === 'gu-custom-a')).toBe(false);
+    expect(unitsB.filter((u) => u.tenantId === null)).toHaveLength(SYSTEM_GOODS_UNITS.length);
+
+    expect((await requireGoodsUnit(ctxA, { db }, 'sys-unit-kg')).code).toBe('kg');
+    expect((await requireGoodsUnit(ctxA, { db }, 'gu-custom-a')).code).toBe('carton');
+    await expect(requireGoodsUnit(ctxA, { db }, 'gu-custom-b')).rejects.toMatchObject({
+      name: 'TenantError',
+      code: 'NOT_FOUND',
+    });
+    await expect(requireGoodsUnitInTx(db, 'tA', 'gu-custom-b')).rejects.toMatchObject({
+      name: 'TenantError',
+      code: 'NOT_FOUND',
+    });
+    await expect(requireGoodsUnit(ctxA, { db }, 'no-such-unit')).rejects.toMatchObject({
+      name: 'TenantError',
+      code: 'NOT_FOUND',
+    });
   });
 });

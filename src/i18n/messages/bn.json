@@ -238,6 +238,7 @@
     "moreTitle": "আরও বিকল্প",
     "donors": "দাতা তালিকা",
     "pledges": "প্রতিশ্রুতি",
+    "goods": "পণ্য ও মজুদ",
     "uploads": "সংযুক্তি ও ডকুমেন্ট",
     "transfers": "তহবিল স্থানান্তর",
     "settings": "সেটিংস",
@@ -373,10 +374,35 @@
     "typeLabel": "লেনদেনের ধরন",
     "types": {
       "income": "আয়",
-      "expense": "ব্যয়"
+      "expense": "ব্যয়",
+      "goodsReceive": "পণ্য গ্রহণ"
     },
     "step1Title": "১. তহবিল ও ধরন",
     "step2Title": "২. খাত ও পরিমাণ",
+    "goodsStep2Title": "২. খাত ও পণ্যের বিবরণ",
+    "goodsDescriptionLabel": "পণ্যের বিবরণ",
+    "goodsDescriptionPlaceholder": "যেমন: ধান, গরু, জমি",
+    "goodsQuantityLabel": "পরিমাণ",
+    "goodsQuantityPlaceholder": "যেমন: ২.৫ বা 2.5",
+    "goodsUnitLabel": "একক",
+    "goodsEstimatedValueLabel": "আনুমানিক মূল্য ৳ (ঐচ্ছিক)",
+    "goodsEstimatedValuePlaceholder": "মূল্য জানা না থাকলে খালি রাখুন",
+    "goodsEstimatedValueHint": "খালি রাখলে কোনো টাকা ছাড়াই শুধুমাত্র পরিমাণসহ মেমো রসিদ তৈরি হবে।",
+    "goodsLocationLabel": "সংরক্ষণের স্থান (ঐচ্ছিক)",
+    "goodsLocationPlaceholder": "যেমন: উত্তর গুদাম",
+    "goodsConfirmTitle": "পণ্য গ্রহণ নিশ্চিত করুন",
+    "goodsConfirmDesc": "হিসাবে সংরক্ষণের আগে পণ্যের পরিমাণ ও মূল্য মিলিয়ে নিন।",
+    "goodsErrors": {
+      "descriptionRequired": "পণ্যের বিবরণ লিখুন",
+      "unitRequired": "একটি একক নির্বাচন করুন"
+    },
+    "quantityErrors": {
+      "required": "পরিমাণ লিখুন",
+      "mustBePositive": "পরিমাণ শূন্যের চেয়ে বেশি হতে হবে",
+      "tooManyDecimals": "সর্বোচ্চ ৩ দশমিক ঘর পর্যন্ত লেখা যাবে",
+      "tooLarge": "পরিমাণ নির্ধারিত সীমার চেয়ে বেশি",
+      "invalid": "সঠিক সংখ্যা লিখুন (যেমন: ২ বা ২.৫)"
+    },
     "headLabel": "খাত নির্বাচন করুন",
     "noHeads": "এই তহবিল ও ধরনের জন্য কোনো সক্রিয় খাত নেই।",
     "subtypeLabel": "উপখাত (ঐচ্ছিক)",
@@ -428,6 +454,8 @@
     },
     "receipt": {
       "savedBanner": "হিসাব সফলভাবে সংরক্ষিত হয়েছে",
+      "goodsBanner": "পণ্য গ্রহণ সফলভাবে সংরক্ষিত হয়েছে",
+      "unvaluedNote": "অমূল্যায়িত মেমো (হিসাবের মূল্যে কোনো টাকা যুক্ত হয়নি)",
       "replayBanner": "এই এন্ট্রিটি আগেই সংরক্ষিত ছিল (ডুপ্লিকেট এড়ানো হয়েছে)",
       "numberLabel": "রসিদ নম্বর",
       "expenseRefLabel": "ভাউচার রেফারেন্স",
@@ -456,7 +484,12 @@
       "pledgePeriods": "প্রতিশ্রুতির সময়কাল",
       "extraDonation": "অতিরিক্ত দান",
       "memo": "নোট",
-      "verifyScan": "যাচাই করতে QR স্ক্যান করুন"
+      "verifyScan": "যাচাই করতে QR স্ক্যান করুন",
+      "goodsItem": "পণ্য",
+      "goodsQuantity": "পণ্যের পরিমাণ",
+      "estimatedValue": "আনুমানিক মূল্য",
+      "unvaluedMemo": "অমূল্যায়িত পণ্য মেমো রসিদ",
+      "location": "সংরক্ষণের স্থান"
     },
     "actions": {
       "shareWhatsapp": "WhatsApp-এ শেয়ার",
@@ -1213,6 +1246,65 @@
       "invalidAmount": "শূন্যের চেয়ে বড় টাকার পরিমাণ দিন।",
       "pickPeriodRequired": "অন্তত একটি মেয়াদ নির্বাচন করুন অথবা স্বয়ংক্রিয় (FIFO + অগ্রিম) বেছে নিন।",
       "reasonRequired": "বাতিলের কারণ লিখুন।"
+    }
+  },
+  "goods": {
+    "title": "পণ্য ও মজুদ",
+    "subtitle": "দানকৃত পণ্য, সংরক্ষণের স্থান এবং মূল্যায়িত ও অমূল্যায়িত মেমো পণ্যের তালিকা।",
+    "readOnlyNotice": "রিড-অনলি মোডে পণ্যের তথ্য পরিবর্তন করা যাবে না।",
+    "receiveBtn": "পণ্য গ্রহণ করুন",
+    "emptyTitle": "এখনও কোনো পণ্য গৃহীত হয়নি",
+    "emptyDesc": "নতুন এন্ট্রি পাতা থেকে ধান, গরু, জমি বা অন্যান্য পণ্য দান গ্রহণ করুন।",
+    "emptyFiltered": "এই ফিল্টারে কোনো পণ্য পাওয়া যায়নি।",
+    "summary": {
+      "totalItems": "মোট পণ্য",
+      "bookValue": "বই মূল্য (মজুদ)",
+      "unvaluedCount": "অমূল্যায়িত মেমো"
+    },
+    "filters": {
+      "label": "পণ্য ফিল্টার",
+      "all": "সবগুলো",
+      "received": "গৃহীত",
+      "stored": "সংরক্ষিত",
+      "valued": "মূল্যায়িত",
+      "unvalued": "অমূল্যায়িত"
+    },
+    "statuses": {
+      "received": "গৃহীত",
+      "stored": "সংরক্ষিত",
+      "partially_disposed": "আংশিক নিষ্পত্তি",
+      "sold": "বিক্রিত",
+      "distributed": "বিতরণকৃত",
+      "written_off": "বিনষ্ট/বাদ"
+    },
+    "badges": {
+      "unvalued": "অমূল্যায়িত মেমো"
+    },
+    "fields": {
+      "fund": "তহবিল",
+      "head": "খাত",
+      "date": "তারিখ",
+      "donor": "দাতা",
+      "location": "অবস্থান"
+    },
+    "actions": {
+      "receipt": "রসিদ",
+      "store": "সংরক্ষণ",
+      "updateLocation": "স্থান বদল"
+    },
+    "storeSheet": {
+      "title": "পণ্য সংরক্ষণ (গুদাম)",
+      "close": "বন্ধ করুন",
+      "locationLabel": "সংরক্ষণের স্থান",
+      "locationPlaceholder": "যেমন: উত্তর গুদাম, র‍্যাক ২",
+      "locationRequired": "সংরক্ষণের স্থান লিখুন",
+      "noteLabel": "মন্তব্য (ঐচ্ছিক)",
+      "notePlaceholder": "যেমন: গুদাম রক্ষকের নিকট হস্তান্তর",
+      "confirm": "সংরক্ষণ নিশ্চিত করুন",
+      "saving": "সংরক্ষণ হচ্ছে..."
+    },
+    "messages": {
+      "stored": "পণ্যের সংরক্ষণের স্থান হালনাগাদ হয়েছে।"
     }
   }
 }

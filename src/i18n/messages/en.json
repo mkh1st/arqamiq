@@ -238,6 +238,7 @@
     "moreTitle": "More options",
     "donors": "Donors",
     "pledges": "Pledges",
+    "goods": "Goods & inventory",
     "uploads": "Attachments & uploads",
     "transfers": "Inter-fund transfers",
     "settings": "Settings",
@@ -373,10 +374,35 @@
     "typeLabel": "Entry type",
     "types": {
       "income": "Income",
-      "expense": "Expense"
+      "expense": "Expense",
+      "goodsReceive": "Receive goods"
     },
     "step1Title": "1. Fund & type",
     "step2Title": "2. Head & amount",
+    "goodsStep2Title": "2. Head & goods details",
+    "goodsDescriptionLabel": "Item description",
+    "goodsDescriptionPlaceholder": "e.g. Rice paddy, cow, land",
+    "goodsQuantityLabel": "Quantity",
+    "goodsQuantityPlaceholder": "e.g. 2.5 or ২.৫",
+    "goodsUnitLabel": "Unit",
+    "goodsEstimatedValueLabel": "Estimated value in ৳ (optional)",
+    "goodsEstimatedValuePlaceholder": "Leave blank for unvalued memo",
+    "goodsEstimatedValueHint": "If left blank, an unvalued memo receipt is issued with quantity only (no ৳).",
+    "goodsLocationLabel": "Storage location (optional)",
+    "goodsLocationPlaceholder": "e.g. North storeroom",
+    "goodsConfirmTitle": "Confirm goods receipt",
+    "goodsConfirmDesc": "Review item quantity and valuation before posting.",
+    "goodsErrors": {
+      "descriptionRequired": "Enter an item description",
+      "unitRequired": "Select a unit"
+    },
+    "quantityErrors": {
+      "required": "Enter a quantity",
+      "mustBePositive": "Quantity must be greater than zero",
+      "tooManyDecimals": "Use at most 3 decimal places",
+      "tooLarge": "Quantity exceeds the maximum allowed limit",
+      "invalid": "Enter a valid quantity (e.g. 2 or 2.5)"
+    },
     "headLabel": "Select head",
     "noHeads": "No active heads available for this fund and type.",
     "subtypeLabel": "Sub-type (optional)",
@@ -428,6 +454,8 @@
     },
     "receipt": {
       "savedBanner": "Entry saved to ledger",
+      "goodsBanner": "Goods receipt saved",
+      "unvaluedNote": "Unvalued memo (no monetary value posted)",
       "replayBanner": "Already saved (duplicate submit prevented)",
       "numberLabel": "Receipt no.",
       "expenseRefLabel": "Entry ID",
@@ -456,7 +484,12 @@
       "pledgePeriods": "Pledge periods",
       "extraDonation": "Extra donation",
       "memo": "Note",
-      "verifyScan": "Scan QR to verify"
+      "verifyScan": "Scan QR to verify",
+      "goodsItem": "Goods item",
+      "goodsQuantity": "Quantity",
+      "estimatedValue": "Estimated value",
+      "unvaluedMemo": "Unvalued goods memo receipt",
+      "location": "Storage location"
     },
     "actions": {
       "shareWhatsapp": "Share on WhatsApp",
@@ -1213,6 +1246,65 @@
       "invalidAmount": "Enter a positive Taka amount.",
       "pickPeriodRequired": "Select at least one period or switch to Auto (FIFO + Advance).",
       "reasonRequired": "Enter a reason for reversal."
+    }
+  },
+  "goods": {
+    "title": "Goods & inventory",
+    "subtitle": "Track received in-kind donations, storage locations, and valued or unvalued memo items.",
+    "readOnlyNotice": "Inventory cannot be updated in your current read-only mode.",
+    "receiveBtn": "Receive goods",
+    "emptyTitle": "No goods received yet",
+    "emptyDesc": "Record donated goods (paddy, livestock, land, items) from the Entry screen.",
+    "emptyFiltered": "No items match this filter.",
+    "summary": {
+      "totalItems": "Total items",
+      "bookValue": "Book value",
+      "unvaluedCount": "Unvalued memos"
+    },
+    "filters": {
+      "label": "Filter goods",
+      "all": "All",
+      "received": "Received",
+      "stored": "Stored",
+      "valued": "Valued",
+      "unvalued": "Unvalued"
+    },
+    "statuses": {
+      "received": "Received",
+      "stored": "Stored",
+      "partially_disposed": "Partially disposed",
+      "sold": "Sold",
+      "distributed": "Distributed",
+      "written_off": "Written off"
+    },
+    "badges": {
+      "unvalued": "Unvalued memo"
+    },
+    "fields": {
+      "fund": "Fund",
+      "head": "Head",
+      "date": "Date",
+      "donor": "Donor",
+      "location": "Location"
+    },
+    "actions": {
+      "receipt": "Receipt",
+      "store": "Store",
+      "updateLocation": "Update location"
+    },
+    "storeSheet": {
+      "title": "Store goods item",
+      "close": "Close",
+      "locationLabel": "Storage location",
+      "locationPlaceholder": "e.g. North store room, shelf 2",
+      "locationRequired": "Enter a storage location",
+      "noteLabel": "Note (optional)",
+      "notePlaceholder": "e.g. Handed over to storekeeper",
+      "confirm": "Save storage location",
+      "saving": "Saving..."
+    },
+    "messages": {
+      "stored": "Storage location updated."
     }
   }
 }

@@ -11,6 +11,15 @@ const SHARE_TOKEN_RE = /^[A-Za-z0-9_-]{16,128}$/;
  * Deliberately excludes internal ULIDs (`id`, `tenantId`, `entryId`, `donorId`, `voidedByEntryId`),
  * donor mobile/address, staff `memo`, and collector contact details.
  */
+export interface PublicReceiptGoodsDto {
+  description: string;
+  quantityMilli: number;
+  unitName: string;
+  unitNameBn: string;
+  unitCode: string;
+  isValued: boolean;
+}
+
 export interface PublicReceiptDto {
   shareToken: string;
   receiptNo: string;
@@ -36,6 +45,7 @@ export interface PublicReceiptDto {
   collectorName: string;
   pledgePeriods?: string[];
   extraDonationAmount?: number;
+  goods: PublicReceiptGoodsDto | null;
 }
 
 /** Authenticated staff DTO adds internal receipt/entry IDs, donor mobile, and staff memo for `/t/[slug]/receipts/[id]`. */
@@ -65,7 +75,7 @@ async function hydrateReceiptRow(
     .limit(1);
   if (!entry) return null;
 
-  const [[tenant], fundRows, headRows, subtypeRows, pmRows, donorRows, [collector], allocRows] = await Promise.all([
+  const [[tenant], fundRows, headRows, subtypeRows, pmRows, donorRows, [collector], allocRows, goodsRows] = await Promise.all([
     db
       .select({ name: schema.tenants.name, nameBn: schema.tenants.nameBn, address: schema.tenants.address })
       .from(schema.tenants)
@@ -112,6 +122,21 @@ async function hydrateReceiptRow(
       .from(schema.pledgeAllocations)
       .innerJoin(schema.pledgePeriods, eq(schema.pledgePeriods.id, schema.pledgeAllocations.pledgePeriodId))
       .where(and(eq(schema.pledgeAllocations.entryId, entry.id), eq(schema.pledgeAllocations.tenantId, receipt.tenantId))),
+    entry.type === 'goods_receipt'
+      ? db
+          .select({
+            description: schema.inventoryItems.description,
+            quantityMilli: schema.inventoryItems.quantityMilli,
+            estimatedValue: schema.inventoryItems.estimatedValue,
+            unitName: schema.goodsUnits.name,
+            unitNameBn: schema.goodsUnits.nameBn,
+            unitCode: schema.goodsUnits.code,
+          })
+          .from(schema.inventoryItems)
+          .innerJoin(schema.goodsUnits, eq(schema.goodsUnits.id, schema.inventoryItems.unitId))
+          .where(and(eq(schema.inventoryItems.receiptEntryId, entry.id), eq(schema.inventoryItems.tenantId, receipt.tenantId)))
+          .limit(1)
+      : Promise.resolve([]),
   ]);
 
   if (!tenant) return null;
@@ -120,6 +145,7 @@ async function hydrateReceiptRow(
   const subtype = subtypeRows[0];
   const pm = pmRows[0];
   const donor = donorRows[0];
+  const goodsRow = goodsRows[0];
 
   const positiveAllocs = allocRows.filter((a) => a.amount > 0);
   const pledgePeriods = positiveAllocs.length > 0 ? [...new Set(positiveAllocs.map((a) => a.period))].sort() : undefined;
@@ -152,6 +178,16 @@ async function hydrateReceiptRow(
     collectorName: collector?.name ?? '',
     ...(pledgePeriods ? { pledgePeriods } : {}),
     ...(extraDonationAmount !== undefined ? { extraDonationAmount } : {}),
+    goods: goodsRow
+      ? {
+          description: goodsRow.description,
+          quantityMilli: goodsRow.quantityMilli,
+          unitName: goodsRow.unitName,
+          unitNameBn: goodsRow.unitNameBn,
+          unitCode: goodsRow.unitCode,
+          isValued: goodsRow.estimatedValue !== null && goodsRow.estimatedValue > 0,
+        }
+      : null,
   };
 
   return {

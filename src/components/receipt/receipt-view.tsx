@@ -1,8 +1,9 @@
-import { AlertTriangle, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Package, ShieldCheck } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import { Money } from '@/components/ui/money';
 import { amountInWords } from '@/lib/bn-words';
 import { displayName } from '@/lib/display-name';
+import { formatQuantity } from '@/lib/goods';
 import { formatTaka } from '@/lib/money';
 import { buildQrSvgPath } from '@/lib/qr';
 import type { PublicReceiptDto } from '@/server/ledger/receipts';
@@ -40,7 +41,12 @@ export async function ReceiptView({
   const fund = displayName({ name: receipt.fundName, nameBn: receipt.fundNameBn }, locale);
   const head = displayName({ name: receipt.headName, nameBn: receipt.headNameBn }, locale);
   const subtype = receipt.subtypeName ? displayName({ name: receipt.subtypeName, nameBn: receipt.subtypeNameBn }, locale) : null;
-  const words = amountInWords(receipt.amount, locale);
+  const goods = receipt.goods;
+  const isGoods = receipt.type === 'goods_receipt' && goods !== null;
+  const isUnvaluedGoods = isGoods && !goods.isValued;
+  const goodsUnitLabel = goods ? displayName({ name: goods.unitName, nameBn: goods.unitNameBn }, locale) : '';
+  const goodsQtyDisplay = goods ? `${formatQuantity(goods.quantityMilli, locale)} ${goodsUnitLabel}` : '';
+  const words = !isUnvaluedGoods ? amountInWords(receipt.amount, locale) : null;
   const donorDisplay = receipt.donorName ?? receipt.payerName;
   const qr = buildQrSvgPath(shareUrl);
 
@@ -83,17 +89,56 @@ export async function ReceiptView({
         </header>
 
         <div className="my-4 flex flex-col items-center gap-1 rounded-xl bg-slate-50/80 px-4 py-3 text-center">
-          <Money
-            value={receipt.amount}
-            locale={locale}
-            kind="income"
-            kindLabel={tUi('moneyKind.income')}
-            showSign={false}
-            className="text-2xl text-brand"
-          />
-          <p data-testid="receipt-words" className="text-sm text-slate-700">
-            {t('labels.inWords')}: {words}
-          </p>
+          {isGoods && goods ? (
+            <>
+              <div
+                data-testid="receipt-goods-summary"
+                className="inline-flex items-center gap-1.5 text-lg font-bold text-goods"
+              >
+                <Package aria-hidden="true" className="size-5 shrink-0" />
+                <span>
+                  {goods.description} · {goodsQtyDisplay}
+                </span>
+              </div>
+              {goods.isValued ? (
+                <>
+                  <Money
+                    value={receipt.amount}
+                    locale={locale}
+                    kind="goods"
+                    kindLabel={tUi('moneyKind.goods')}
+                    showSign={false}
+                    className="mt-1 text-xl text-goods"
+                  />
+                  {words && (
+                    <p data-testid="receipt-words" className="text-sm text-slate-700">
+                      {t('labels.inWords')}: {words}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p data-testid="receipt-unvalued-badge" className="mt-0.5 text-xs font-medium text-slate-600">
+                  {t('labels.unvaluedMemo')}
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <Money
+                value={receipt.amount}
+                locale={locale}
+                kind="income"
+                kindLabel={tUi('moneyKind.income')}
+                showSign={false}
+                className="text-2xl text-brand"
+              />
+              {words && (
+                <p data-testid="receipt-words" className="text-sm text-slate-700">
+                  {t('labels.inWords')}: {words}
+                </p>
+              )}
+            </>
+          )}
         </div>
 
         <dl className="grid grid-cols-2 gap-x-3 gap-y-2.5 text-sm">
@@ -113,6 +158,19 @@ export async function ReceiptView({
             {head}
             {subtype ? ` · ${subtype}` : ''}
           </dd>
+
+          {isGoods && goods && (
+            <>
+              <dt className="text-slate-500">{t('labels.goodsItem')}</dt>
+              <dd data-testid="receipt-goods-desc" className="text-right font-medium text-slate-900">
+                {goods.description}
+              </dd>
+              <dt className="text-slate-500">{t('labels.goodsQuantity')}</dt>
+              <dd data-testid="receipt-goods-qty" className="text-right font-medium tabular-nums text-slate-900">
+                {goodsQtyDisplay}
+              </dd>
+            </>
+          )}
 
           {receipt.paymentMethodLabel && (
             <>
