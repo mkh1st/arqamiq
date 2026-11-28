@@ -1764,5 +1764,207 @@
       "invalidDate": "সঠিক তারিখ দিন।",
       "futureDate": "ভবিষ্যতের তারিখ ব্যবহার করা যাবে না।"
     }
+  },
+  "reports": {
+    "title": "প্রতিবেদন (রিপোর্ট)",
+    "subtitle": "তহবিলভিত্তিক, খাতভিত্তিক, দৈনিক ক্যাশ বই, আদায়কারী, প্রতিশ্রুতি, পণ্য ও তহবিল স্থানান্তর।",
+    "collectorSubtitle": "আপনার নিজস্ব আদায় প্রতিবেদন ও দৈনিক ক্যাশ বই।",
+    "tabs": {
+      "fund": "তহবিলভিত্তিক",
+      "head": "খাতভিত্তিক",
+      "cashbook": "ক্যাশ বই",
+      "collector": "আদায়কারী",
+      "pledge": "প্রতিশ্রুতি",
+      "goods": "পণ্য",
+      "transfer": "স্থানান্তর"
+    },
+    "ranges": {
+      "today": "আজ",
+      "month": "এই মাস",
+      "year": "এই বছর",
+      "custom": "কাস্টম",
+      "dateFrom": "শুরু",
+      "dateTo": "শেষ",
+      "applyRange": "দেখুন",
+      "activeRange": "{from} — {to}",
+      "invalidRange": "সঠিক শুরুর ও শেষের তারিখ দিন (শুরু তারিখ শেষের পরে হতে পারবে না)।"
+    },
+    "filters": {
+      "fund": "তহবিল",
+      "allFunds": "সব তহবিল",
+      "hideReversed": "উল্টানো এন্ট্রি লুকাও",
+      "year": "বছর",
+      "prevYear": "আগের বছর",
+      "nextYear": "পরের বছর"
+    },
+    "common": {
+      "total": "মোট",
+      "entriesCount": "{count}টি এন্ট্রি",
+      "hiddenPairsNote": "{count} জোড়া উল্টানো এন্ট্রি লুকানো আছে",
+      "unclassified": "সাধারণ / অন্যান্য",
+      "systemHead": "সিস্টেম",
+      "restricted": "সংরক্ষিত",
+      "noData": "এই সময়সীমায় কোনো তথ্য নেই",
+      "noDataDesc": "অন্য সময়সীমা বা তহবিল ফিল্টার দিয়ে চেষ্টা করুন।",
+      "loadError": "প্রতিবেদন লোড করা যায়নি।"
+    },
+    "fund": {
+      "liquid": "নগদ ও ব্যাংক",
+      "inventory": "পণ্য মজুদ",
+      "payable": "ঋণ দায়",
+      "receivable": "প্রদত্ত ঋণ পাওনা",
+      "netBalance": "নিট ব্যালেন্স",
+      "rangeIncome": "সময়সীমার আয়",
+      "rangeExpense": "সময়সীমার ব্যয়",
+      "transfersIn": "স্থানান্তর (আগত)",
+      "transfersOut": "স্থানান্তর (বহির্গামী)",
+      "netChange": "নিট পরিবর্তন",
+      "transfersExcludedNote": "তহবিল স্থানান্তর (আগত/বহির্গামী) আলাদাভাবে দেখানো হয়েছে এবং আয়-ব্যয়ের হিসাবে যোগ হয়নি।"
+    },
+    "head": {
+      "incomeSection": "আয় খাত",
+      "expenseSection": "ব্যয় খাত",
+      "totalIncome": "মোট আয়",
+      "totalExpense": "মোট ব্যয়",
+      "netSurplus": "নিট উদ্বৃত্ত",
+      "reconciledNote": "খাতভিত্তিক মোট তহবিলের আয়-ব্যয়ের সাথে মিলানো (স্থানান্তর, ঋণ, প্রারম্ভিক জের ও নগদ/ব্যাংক রূপান্তর বাদে)।",
+      "emptyIncome": "এই সময়সীমায় কোনো আয় নেই।",
+      "emptyExpense": "এই সময়সীমায় কোনো ব্যয় নেই।"
+    },
+    "cashbook": {
+      "totalIncome": "মোট আয়",
+      "totalExpense": "মোট ব্যয়",
+      "netSurplus": "নিট উদ্বৃত্ত",
+      "liquidIn": "নগদ/ব্যাংক আগমন",
+      "liquidOut": "নগদ/ব্যাংক নির্গমন",
+      "excludedBadge": "আয়/ব্যয় নয়",
+      "unvaluedMemoBadge": "অমূল্যায়িত মেমো",
+      "reversedBadge": "উল্টানো/বাতিল",
+      "quantityLabel": "পরিমাণ: {qty} {unit}",
+      "columns": {
+        "date": "তারিখ",
+        "details": "বিবরণ",
+        "fund": "তহবিল",
+        "method": "মাধ্যম / রসিদ",
+        "amount": "টাকা",
+        "type": "ধরন"
+      },
+      "types": {
+        "income": "আয়",
+        "expense": "ব্যয়",
+        "transfer": "তহবিল স্থানান্তর",
+        "cash_move": "নগদ/ব্যাংক রূপান্তর",
+        "loan_receive": "ঋণ গ্রহণ",
+        "loan_repay": "ঋণ পরিশোধ",
+        "loan_give": "ঋণ প্রদান",
+        "loan_collect": "ঋণ আদায়",
+        "goods_receipt": "পণ্য গ্রহণ",
+        "goods_sale": "পণ্য বিক্রয়",
+        "goods_distribution": "পণ্য বিতরণ",
+        "goods_writeoff": "পণ্য বিনষ্ট/বাদ",
+        "opening_balance": "প্রারম্ভিক জের",
+        "reversal": "উল্টানো এন্ট্রি"
+      }
+    },
+    "collector": {
+      "totalCollected": "মোট আদায়",
+      "cashIncome": "নগদ ও ব্যাংক",
+      "valuedGoods": "মূল্যায়িত পণ্য",
+      "unvaluedMemos": "অমূল্যায়িত মেমো",
+      "methodBreakdown": "মাধ্যমভিত্তিক বিভাজন",
+      "goodsMethodLabel": "পণ্য দান (মূল্যায়িত)",
+      "roles": {
+        "inst_admin": "প্রতিষ্ঠান অ্যাডমিন",
+        "cashier": "ক্যাশিয়ার",
+        "collector": "আদায়কারী"
+      },
+      "empty": "এই সময়সীমায় কোনো আদায় পাওয়া যায়নি।"
+    },
+    "pledge": {
+      "totalPledges": "মোট প্রতিশ্রুতি",
+      "totalDue": "প্রাপ্য",
+      "totalPaid": "পরিশোধিত",
+      "totalArrears": "বকেয়া",
+      "arrearsPeriods": "{count}টি বকেয়া",
+      "dueLabel": "প্রাপ্য",
+      "paidLabel": "পরিশোধ",
+      "arrearsLabel": "বকেয়া",
+      "frequency": {
+        "monthly": "মাসিক",
+        "yearly": "বার্ষিক"
+      },
+      "status": {
+        "active": "সক্রিয়",
+        "paused": "বিরতি",
+        "cancelled": "বাতিল",
+        "completed": "সম্পন্ন"
+      },
+      "cellStatus": {
+        "paid": "পরিশোধিত",
+        "partial": "আংশিক",
+        "unpaid": "বকেয়া",
+        "waived": "মওকুফ",
+        "none": "প্রযোজ্য নয়"
+      },
+      "cellAria": "{period}: {status} ({paid} / {due})",
+      "legend": "✓ পরিশোধিত · ◐ আংশিক · ✗ বকেয়া · — মওকুফ / প্রযোজ্য নয়",
+      "empty": "কোনো প্রতিশ্রুতি পাওয়া যায়নি।"
+    },
+    "goods": {
+      "sectionTitle": "পণ্য (ইন-কাইন্ড)",
+      "totalItems": "মোট পণ্য",
+      "valuedCount": "মূল্যায়িত",
+      "unvaluedCount": "অমূল্যায়িত মেমো",
+      "estimatedValue": "প্রারম্ভিক মূল্য",
+      "remainingBookValue": "অবশিষ্ট বই মূল্য",
+      "disposalsOut": "নিষ্পত্তিকৃত বই মূল্য",
+      "saleProceeds": "বিক্রয়লব্ধ টাকা",
+      "initialQty": "মূল পরিমাণ",
+      "remainingQty": "অবশিষ্ট পরিমাণ",
+      "donor": "দাতা",
+      "status": {
+        "received": "গৃহীত",
+        "stored": "সংরক্ষিত",
+        "partially_disposed": "আংশিক নিষ্পত্তি",
+        "sold": "বিক্রিত",
+        "distributed": "বিতরণকৃত",
+        "written_off": "বিনষ্ট/বাদ"
+      },
+      "movementType": {
+        "store": "সংরক্ষণ",
+        "sell": "বিক্রয়",
+        "distribute": "বিতরণ",
+        "write_off": "বিনষ্ট/বাদ"
+      },
+      "valuedBadge": "মূল্যায়িত",
+      "unvaluedBadge": "অমূল্যায়িত মেমো",
+      "reversedBadge": "উল্টানো",
+      "disposalsTitle": "এই সময়সীমার কার্যক্রম",
+      "empty": "এই সময়সীমায় কোনো পণ্য বা নিষ্পত্তি নেই।"
+    },
+    "transfer": {
+      "totalTransfers": "মোট স্থানান্তর",
+      "postedAmount": "অনুমোদিত মোট",
+      "pendingCount": "অপেক্ষমাণ",
+      "pendingAmount": "অপেক্ষমাণ টাকা",
+      "fromTo": "{from} → {to}",
+      "status": {
+        "pending_approval": "অনুমোদনের অপেক্ষায়",
+        "posted": "সম্পন্ন",
+        "rejected": "প্রত্যাখ্যাত",
+        "cancelled": "বাতিল"
+      },
+      "approvalMode": {
+        "direct": "সরাসরি",
+        "maker_checker": "মেকার-চেকার",
+        "solo_admin": "একক অ্যাডমিন"
+      },
+      "tamleekPresent": "তামলীক নোট সংযুক্ত",
+      "tamleekAttachment": "প্রমাণপত্র সংযুক্ত",
+      "requester": "আবেদনকারী",
+      "approver": "অনুমোদনকারী",
+      "reason": "কারণ",
+      "empty": "এই সময়সীমায় কোনো তহবিল স্থানান্তর নেই।"
+    }
   }
 }
