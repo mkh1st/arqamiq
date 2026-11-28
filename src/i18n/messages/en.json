@@ -341,6 +341,7 @@
       "PAYMENT_DUPLICATE_TXN": "This provider transaction ID has already been recorded.",
       "PAYMENT_GATEWAY_ERROR": "Could not communicate with the payment gateway. Please try again.",
       "PAYMENT_CONFIG_ERROR": "The payment method configuration is invalid or incomplete.",
+      "ALREADY_RECONCILED": "This payment intent has already been reconciled.",
       "SERVER_ERROR": "Could not save the entry. Please try again in a moment."
     }
   },
@@ -1534,6 +1535,133 @@
         "viewReceipt": "View receipt",
         "quantity": "Qty: {qty} {unit}"
       }
+    }
+  },
+  "reconcilePayments": {
+    "title": "Bangla QR & Bank Reconciliation",
+    "subtitle": "Display static merchant QR codes, submit bank transfer or QR payment slips, and reconcile entries against statements.",
+    "readOnlyNotice": "Editing and reconciliation are disabled in read-only or suspended mode.",
+    "close": "Close",
+    "providers": {
+      "bank": "Bank transfer",
+      "bangla_qr": "Bangla QR",
+      "bkash": "bKash"
+    },
+    "status": {
+      "created": "Created",
+      "pending": "Pending verification",
+      "paid": "Paid",
+      "failed": "Failed",
+      "cancelled": "Rejected",
+      "expired": "Expired",
+      "reconciled": "Reconciled"
+    },
+    "qrSection": {
+      "title": "Static Merchant Bangla QR",
+      "subtitle": "Donors can scan any active QR below and submit their payment reference for verification.",
+      "emptyTitle": "No active Bangla QR or MFS methods",
+      "emptyDesc": "Add a Bangla QR, bKash, or Nagad payment method in institution settings to display it here.",
+      "configureLink": "Configure payment methods",
+      "accountLabel": "Account",
+      "scanHint": "Scan with any Bangla QR or MFS app",
+      "types": {
+        "bangla_qr": "Bangla QR",
+        "bkash": "bKash",
+        "nagad": "Nagad"
+      }
+    },
+    "submit": {
+      "title": "Submit Bank Slip / QR Payment",
+      "subtitle": "Record a pending payment with slip reference or photo; a cashier will verify it before posting.",
+      "providerLabel": "Payment channel",
+      "methodLabel": "Destination account",
+      "noMethodForProvider": "No active {provider} payment method is configured yet.",
+      "amountLabel": "Amount (৳)",
+      "amountPlaceholder": "e.g. 2500 or ২৫০০",
+      "bankNameLabel": "Sender bank / branch (optional)",
+      "bankNamePlaceholder": "e.g. Islami Bank Motijheel",
+      "referenceLabel": "Reference / Slip no. (optional)",
+      "referencePlaceholder": "e.g. SLIP-2026-881",
+      "payerNameLabel": "Payer / donor name (optional)",
+      "payerNamePlaceholder": "e.g. Abdul Karim",
+      "payerMobileLabel": "Payer mobile (optional)",
+      "noteLabel": "Note (optional)",
+      "notePlaceholder": "Extra details for the cashier",
+      "slipLabel": "Bank slip or screenshot (optional)",
+      "submitButton": "Submit for reconciliation",
+      "submitting": "Submitting…",
+      "success": "Pending payment submitted for cashier verification.",
+      "errors": {
+        "methodRequired": "Select an active payment method.",
+        "headRequired": "Select a fund and income head.",
+        "amount_required": "Enter the payment amount.",
+        "amount_mustBePositive": "Amount must be greater than zero.",
+        "amount_tooManyDecimals": "Use at most 2 decimal places.",
+        "amount_tooLarge": "Amount exceeds the maximum allowed limit.",
+        "amount_invalid": "Enter a valid amount (e.g. 500 or 500.50).",
+        "invalidMobile": "Enter a valid Bangladesh mobile number (01XXXXXXXXX)."
+      }
+    },
+    "pendingQueue": {
+      "title": "Pending Verification Queue",
+      "subtitleCashier": "Match each submission against your bank statement or MFS app before posting to the ledger.",
+      "subtitleCollector": "Your submitted bank slips and QR payments awaiting cashier verification.",
+      "emptyTitle": "No pending payments",
+      "emptyDesc": "New bank transfer slips and Bangla QR submissions will appear here.",
+      "viewSlip": "View slip",
+      "reconcile": "Reconcile & post",
+      "reject": "Reject",
+      "awaitingCashier": "Awaiting verification by a cashier or admin."
+    },
+    "recent": {
+      "title": "Recent Reconciled & Rejected",
+      "emptyTitle": "No reconciled history yet",
+      "emptyDesc": "Completed reconciliations and rejected submissions will appear here."
+    },
+    "labels": {
+      "bankName": "Bank",
+      "reference": "Reference",
+      "payer": "Payer",
+      "mobile": "Mobile",
+      "submittedBy": "Submitted by",
+      "submittedAt": "Submitted",
+      "txnId": "Statement TrxID",
+      "receiptNo": "Receipt",
+      "fee": "Fee",
+      "verifiedBy": "Verified by",
+      "rejectionReason": "Reason"
+    },
+    "reconcileSheet": {
+      "title": "Verify & Reconcile Payment",
+      "txnIdLabel": "Bank / MFS Statement Transaction ID",
+      "txnIdPlaceholder": "e.g. FT26330XYZ99",
+      "entryDateLabel": "Entry date",
+      "feeLabel": "Provider / bank fee in ৳ (optional)",
+      "feeHint": "Any fee entered here is posted as a separate Gateway Fee expense; income remains gross.",
+      "confirm": "Verify & post income",
+      "submitting": "Posting…",
+      "success": "Payment reconciled and posted to ledger.",
+      "successWithReceipt": "Payment reconciled and receipt {receiptNo} issued.",
+      "errors": {
+        "txnRequired": "Enter the statement or MFS transaction ID.",
+        "feeInvalid": "Enter a valid fee amount (or leave blank for zero)."
+      }
+    },
+    "rejectSheet": {
+      "title": "Reject Pending Payment",
+      "reasonLabel": "Rejection reason",
+      "reasonPlaceholder": "e.g. Amount not found on bank statement",
+      "confirm": "Confirm reject",
+      "submitting": "Rejecting…",
+      "success": "Pending payment marked as rejected.",
+      "errors": {
+        "reasonRequired": "Enter a reason for rejecting this payment."
+      }
+    },
+    "slipPreview": {
+      "title": "Uploaded Payment Slip",
+      "pdfHint": "This slip is a PDF file. Open it in a new tab to inspect.",
+      "openLink": "Open slip in new tab"
     }
   }
 }
