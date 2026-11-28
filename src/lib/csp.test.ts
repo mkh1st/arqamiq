@@ -82,6 +82,24 @@ describe('extra sources (R2 images etc.)', () => {
       expect(() => buildCsp({ nonce: 'n', dev: false, connectOrigins: [bad] }), bad).toThrow(/origin/i);
     }
   });
+  it('appends validated https origins to form-action only and rejects bad form-action origins', () => {
+    const d = directives(
+      buildCsp({ nonce: 'n', dev: false, formActionOrigins: ['https://tokenized.pay.bka.sh'] }),
+    );
+    expect(d['form-action']).toEqual(["'self'", 'https://tokenized.pay.bka.sh']);
+    expect(d['script-src']).not.toContain('https://tokenized.pay.bka.sh');
+    expect(d['connect-src']).not.toContain('https://tokenized.pay.bka.sh');
+    for (const bad of [
+      '*',
+      'http://tokenized.sandbox.bka.sh',
+      'https://tokenized.pay.bka.sh/checkout',
+      'https://*.bka.sh',
+      'https://bka.sh; script-src *',
+      '',
+    ]) {
+      expect(() => buildCsp({ nonce: 'n', dev: false, formActionOrigins: [bad] }), bad).toThrow(/origin/i);
+    }
+  });
   it('rejects a nonce that could break out of the header', () => {
     for (const bad of ["a'b", 'a b', 'a;b', '', 'a\nb']) {
       expect(() => buildCsp({ nonce: bad, dev: false }), JSON.stringify(bad)).toThrow(/nonce/i);

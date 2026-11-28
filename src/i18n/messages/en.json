@@ -335,6 +335,12 @@
       "PERIOD_ALREADY_LOCKED": "This month is already locked.",
       "PLEDGE_NOT_ACTIVE": "This pledge is paused, cancelled, or completed and cannot accept this action.",
       "PLEDGE_FUND_HEAD_MISMATCH": "Pledge payments must use the pledge's assigned fund and head.",
+      "PAYMENT_SIGNATURE_INVALID": "Payment webhook signature verification failed.",
+      "PAYMENT_NOT_COMPLETED": "The payment has not been completed by the provider.",
+      "PAYMENT_AMOUNT_MISMATCH": "The paid amount does not match the payment intent amount.",
+      "PAYMENT_DUPLICATE_TXN": "This provider transaction ID has already been recorded.",
+      "PAYMENT_GATEWAY_ERROR": "Could not communicate with the payment gateway. Please try again.",
+      "PAYMENT_CONFIG_ERROR": "The payment method configuration is invalid or incomplete.",
       "SERVER_ERROR": "Could not save the entry. Please try again in a moment."
     }
   },

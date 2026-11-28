@@ -39,3 +39,14 @@ export type {
   RecordDonorPinFailureResult,
   CreateDonorSessionParams,
 } from './donor-portal';
+export {
+  findBkashIntentForConfirm,
+  resolveTenantSystemCtx,
+  runSystemTenantLedgerWrite,
+} from './payments';
+export type {
+  BkashIntentLookup,
+  FoundBkashIntent,
+  PaymentIntentRow,
+  PaymentMethodRow,
+} from './payments';

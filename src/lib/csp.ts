@@ -20,12 +20,21 @@ export interface CspOptions {
   imgOrigins?: string[];
   /** Extra fetch/XHR origins, e.g. the R2 S3 presigned PUT host. */
   connectOrigins?: string[];
+  /** Extra form submission origins, e.g. payment gateway checkout hosts (CSP_FORM_ACTION_ORIGINS). */
+  formActionOrigins?: string[];
 }
 
-export function buildCsp({ nonce, dev, imgOrigins = [], connectOrigins = [] }: CspOptions): string {
+export function buildCsp({
+  nonce,
+  dev,
+  imgOrigins = [],
+  connectOrigins = [],
+  formActionOrigins = [],
+}: CspOptions): string {
   if (!NONCE.test(nonce)) throw new Error('invalid CSP nonce');
   for (const o of imgOrigins) if (!ORIGIN.test(o)) throw new Error(`invalid CSP image origin: ${JSON.stringify(o)} (need a plain https origin)`);
   for (const o of connectOrigins) if (!ORIGIN.test(o)) throw new Error(`invalid CSP connect origin: ${JSON.stringify(o)} (need a plain https origin)`);
+  for (const o of formActionOrigins) if (!ORIGIN.test(o)) throw new Error(`invalid CSP form-action origin: ${JSON.stringify(o)} (need a plain https origin)`);
 
   const d: string[] = [
     `default-src 'self'`,
@@ -38,7 +47,7 @@ export function buildCsp({ nonce, dev, imgOrigins = [], connectOrigins = [] }: C
     `connect-src ${["'self'", ...connectOrigins].join(' ')}`,
     `object-src 'none'`,
     `base-uri 'self'`,
-    `form-action 'self'`,
+    `form-action ${["'self'", ...formActionOrigins].join(' ')}`,
     `frame-ancestors 'none'`,
   ];
   if (!dev) d.push('upgrade-insecure-requests');
