@@ -104,6 +104,15 @@ export function mapLedgerError(err: unknown): ActionErr<LedgerErrorCode> {
     if (msg.includes('ift_funds_ck') || msg.includes('ift_amount_ck') || msg.includes('ift_reason_ck')) {
       return { ok: false, code: 'INVALID_INPUT' };
     }
+    if (
+      msg.includes('pi_provider_txn_uq') ||
+      (msg.includes('payment_intents.provider') && msg.includes('payment_intents.provider_txn_id'))
+    ) {
+      return { ok: false, code: 'PAYMENT_DUPLICATE_TXN' };
+    }
+    if (msg.includes('pi_entry_uq')) {
+      return { ok: false, code: 'IDEMPOTENCY_CONFLICT' };
+    }
   }
 
   return { ok: false, code: 'SERVER_ERROR' };

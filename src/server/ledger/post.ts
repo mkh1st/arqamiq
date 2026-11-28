@@ -31,6 +31,11 @@ export interface PostEntryOpts {
   userAgent?: string | null;
 }
 
+export interface PostEntryTxOpts extends PostEntryOpts {
+  /** Internal service flag (e.g. GATEWAY_FEE settlement expense); never exposed via `postEntry()`. */
+  allowSystemHead?: boolean;
+}
+
 export type LedgerDeps = TenantDbDeps;
 
 export function accountKey(
@@ -123,7 +128,7 @@ export async function postEntryTx(
   w: TenantWriter,
   ctx: Ctx,
   input: PostEntryInput,
-  opts: PostEntryOpts = {},
+  opts: PostEntryTxOpts = {},
 ): Promise<PostEntryResultData> {
   const now = opts.now ?? new Date();
   validateAttachments(ctx.tenant.id, input.attachments);
@@ -178,7 +183,7 @@ export async function postEntryTx(
 
   const head = await w.require(tables.heads, input.headId);
   if (!head.isActive) throw new LedgerError('HEAD_INACTIVE');
-  if (head.isSystem) throw new LedgerError('SYSTEM_HEAD_FORBIDDEN');
+  if (head.isSystem && !opts.allowSystemHead) throw new LedgerError('SYSTEM_HEAD_FORBIDDEN');
   if (head.kind !== input.type) throw new LedgerError('HEAD_KIND_MISMATCH');
   if (head.scope === 'fund') {
     const allowedFunds = await w.select(tables.headFunds, eq(tables.headFunds.headId, head.id));
@@ -200,7 +205,7 @@ export async function postEntryTx(
     if (!donor.isActive) throw new LedgerError('DONOR_INACTIVE');
   }
 
-  if (input.type === 'expense') {
+  if (input.type === 'expense' && !opts.allowSystemHead) {
     const voucherAbove = readIntSetting(tenantMeta.settings, 'voucherRequiredAbove', DEFAULT_VOUCHER_REQUIRED_ABOVE);
     if (input.amount >= voucherAbove && input.attachments.length === 0) {
       throw new LedgerError('VOUCHER_REQUIRED');
@@ -358,7 +363,13 @@ export async function postEntry(
     validateAttachments(ctx.tenant.id, input.attachments);
 
     const tdb = createTenantDb(ctx, deps, { ledgerWriter: true });
-    const result = await tdb.write((w) => postEntryTx(w, ctx, input, { ...opts, now }));
+    const result = await tdb.write((w) =>
+      postEntryTx(w, ctx, input, {
+        now,
+        ipAddress: opts.ipAddress,
+        userAgent: opts.userAgent,
+      }),
+    );
 
     return { ok: true, data: result };
   } catch (err) {
