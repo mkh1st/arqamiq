@@ -1,0 +1,213 @@
+import { createClient } from '@libsql/client';
+import { expect, test, type Page } from '@playwright/test';
+
+const PW = 'correct horse battery';
+const rnd = (n: number) => Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join('');
+const mobile = () => `01${3 + Math.floor(Math.random() * 7)}${rnd(8)}`;
+const e164 = (m: string) => `+880${m.slice(1)}`;
+
+const run = async <T>(fn: (c: ReturnType<typeof createClient>) => Promise<T>) => {
+  const c = createClient({ url: 'file:./e2e-auth.db' });
+  try {
+    await c.execute('PRAGMA busy_timeout = 15000');
+    return await fn(c);
+  } finally {
+    c.close();
+  }
+};
+const rows = (sql: string, args: unknown[] = []) =>
+  run(async (c) => (await c.execute({ sql, args: args as never })).rows as unknown as Record<string, unknown>[]);
+
+function dhakaToday(): string {
+  const parts: Record<string, string> = {};
+  for (const p of new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Dhaka',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date())) {
+    parts[p.type] = p.value;
+  }
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+function addMonths(ym: string, delta: number): string {
+  const [y, m] = ym.split('-').map(Number);
+  const idx = y! * 12 + (m! - 1) + delta;
+  const ny = Math.floor(idx / 12);
+  const nm = (idx % 12) + 1;
+  return `${String(ny).padStart(4, '0')}-${String(nm).padStart(2, '0')}`;
+}
+
+test.beforeEach(async ({ page }) => {
+  const ip = `192.0.2.${1 + Math.floor(Math.random() * 250)}`;
+  await page.route('**/*', (route) =>
+    route.continue({ headers: { ...route.request().headers(), 'x-forwarded-for': ip + '' } }),
+  );
+});
+
+async function watchViolations(page: Page) {
+  await page.addInitScript(() => {
+    (window as unknown as { __csp: string[] }).__csp = [];
+    document.addEventListener('securitypolicyviolation', (e) =>
+      (window as unknown as { __csp: string[] }).__csp.push(`${e.violatedDirective} ${e.blockedURI}`),
+    );
+  });
+  return () => page.evaluate(() => (window as unknown as { __csp: string[] }).__csp);
+}
+
+async function setupAdminWithDonor(page: Page) {
+  const m = mobile();
+  await page.goto('/bn/signup');
+  await page.locator('input[name=name]').fill('প্রতিশ্রুতি অ্যাডমিন');
+  await page.locator('input[name=identifier]').fill(m);
+  await page.locator('input[name=password]').fill(PW);
+  await page.getByRole('button', { name: 'অ্যাকাউন্ট খুলুন', exact: true }).click();
+  await expect(page).toHaveURL(/\/bn\/institution\/new$/);
+
+  const tag = rnd(6);
+  await page.locator('input[name=name]').fill(`Pledge Org ${tag}`);
+  await page.locator('input[name=nameBn]').fill(`প্রতিশ্রুতি মাদ্রাসা ${tag}`);
+  await page.locator('input[name=address]').fill('ঢাকা');
+  await page.getByRole('button', { name: 'প্রতিষ্ঠান তৈরি করুন', exact: true }).click();
+  await expect(page).toHaveURL(/\/bn\/t\/pledge-org/);
+
+  const slug = new URL(page.url()).pathname.replace(/^\/bn\/t\//, '');
+  const [ten] = await rows('SELECT id FROM tenants WHERE slug = ?', [slug]);
+  const [usr] = await rows('SELECT id FROM users WHERE mobile = ?', [e164(m)]);
+
+  // Create a donor via UI first
+  const vw = page.viewportSize()!.width;
+  if (vw >= 1024) {
+    await page.getByTestId('side-donors').click();
+  } else {
+    await page.getByTestId('nav-more').click();
+    await page.getByTestId('more-donors').click();
+  }
+  await expect(page).toHaveURL(new RegExp(`/bn/t/${slug}/donors$`));
+  await page.getByTestId('add-donor-btn').click();
+  await page.getByTestId('donor-form-name').fill('Haji Abdul Karim');
+  await page.getByTestId('donor-form-nameBn').fill('হাজী আব্দুল করিম');
+  await page.getByTestId('donor-form-submit').click();
+  await expect(page.getByTestId('donor-pin-sheet')).toBeVisible();
+  await page.getByTestId('donor-pin-done-btn').click();
+
+  return { slug, tenantId: String(ten!.id), userId: String(usr!.id) };
+}
+
+test('pledge creation, 12-cell matrix, partial + advance payment + receipt link, amount update, reversal & pause', async ({
+  page,
+}) => {
+  const violations = await watchViolations(page);
+  const consoleErrors: string[] = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+
+  const { slug, tenantId } = await setupAdminWithDonor(page);
+  const vw = page.viewportSize()!.width;
+  const isDesktop = vw >= 1024;
+  const curYm = dhakaToday().slice(0, 7);
+  const nextYm = addMonths(curYm, 1);
+  const curYear = Number(curYm.slice(0, 4));
+  const nextYear = Number(nextYm.slice(0, 4));
+
+  // Navigate to Pledges via responsive nav (desktop sidebar vs mobile More sheet)
+  if (isDesktop) {
+    await page.getByTestId('side-pledges').click();
+  } else {
+    await page.getByTestId('nav-more').click();
+    await expect(page.getByTestId('more-pledges')).toBeVisible();
+    await page.getByTestId('more-pledges').click();
+  }
+  await expect(page).toHaveURL(new RegExp(`/bn/t/${slug}/pledges$`));
+  await expect(page.getByTestId('pledges-page-title')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no horizontal scroll').toBeLessThanOrEqual(vw);
+
+  // Touch target >= 44px and input font-size >= 16px
+  for (const tid of ['pledge-search-input', 'add-pledge-btn']) {
+    const b = (await page.getByTestId(tid).boundingBox())!;
+    expect(b.height, `${tid} height >= 44px`).toBeGreaterThanOrEqual(44);
+  }
+  const searchFont = await page.getByTestId('pledge-search-input').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(searchFont).toBeGreaterThanOrEqual(16);
+
+  // 1. Create a monthly pledge starting curYm with amount 500
+  await page.getByTestId('add-pledge-btn').click();
+  await expect(page.getByTestId('bottom-sheet')).toBeVisible();
+  await page.getByTestId('pledge-create-amount').fill('500');
+  await page.getByTestId('pledge-create-start').fill(curYm);
+  await page.getByTestId('pledge-create-submit').click();
+  await expect(page.getByTestId('bottom-sheet')).toHaveCount(0);
+
+  const [pledgeRow] = await rows('SELECT id FROM pledges WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 1', [tenantId]);
+  const pledgeId = String(pledgeRow!.id);
+
+  // Verify 12-cell matrix renders and curYm is unpaid
+  await expect(page.getByTestId(`pledge-matrix-${pledgeId}`)).toBeVisible();
+  const matrixCells = page.locator(`[data-testid^="pledge-cell-${pledgeId}-"]`);
+  await expect(matrixCells).toHaveCount(12);
+  await expect(page.getByTestId(`pledge-cell-${pledgeId}-${curYm}`)).toHaveAttribute('data-status', 'unpaid');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no horizontal scroll with matrix').toBeLessThanOrEqual(vw);
+
+  // 2. Partial payment of 200 -> curYm becomes partial + receipt link works
+  await page.getByTestId(`pledge-pay-${pledgeId}`).click();
+  await page.getByTestId('pledge-pay-amount').fill('200');
+  await page.getByTestId('pledge-pay-submit').click();
+  await expect(page.getByTestId('bottom-sheet')).toHaveCount(0);
+
+  await expect(page.getByTestId('pledge-payment-result')).toBeVisible();
+  await expect(page.getByTestId(`pledge-cell-${pledgeId}-${curYm}`)).toHaveAttribute('data-status', 'partial');
+
+  // Follow receipt link and return
+  await page.getByTestId('pledge-payment-receipt-link').click();
+  await expect(page).toHaveURL(new RegExp(`/bn/t/${slug}/receipts/`));
+  await expect(page.getByTestId('receipt-card')).toBeVisible();
+  await expect(page.getByTestId('receipt-pledge-periods')).toContainText(curYm);
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/bn/t/${slug}/pledges`));
+
+  // 3. Advance payment of 800 -> finishes curYm (300) + pays nextYm (500)
+  await page.getByTestId(`pledge-pay-${pledgeId}`).click();
+  await page.getByTestId('pledge-pay-amount').fill('800');
+  await page.getByTestId('pledge-pay-submit').click();
+  await expect(page.getByTestId('bottom-sheet')).toHaveCount(0);
+
+  await expect(page.getByTestId(`pledge-cell-${pledgeId}-${curYm}`)).toHaveAttribute('data-status', 'paid');
+  if (nextYear === curYear) {
+    await expect(page.getByTestId(`pledge-cell-${pledgeId}-${nextYm}`)).toHaveAttribute('data-status', 'paid');
+  } else {
+    await page.getByTestId('pledge-next-year').click();
+    await expect(page.getByTestId(`pledge-cell-${pledgeId}-${nextYm}`)).toHaveAttribute('data-status', 'paid');
+    await page.getByTestId('pledge-prev-year').click();
+  }
+
+  // 4. Update pledge amount to 750 (snapshot immunity: curYm/nextYm remain paid with old dueAmount)
+  await page.getByTestId(`pledge-edit-amount-${pledgeId}`).click();
+  await page.getByTestId('pledge-update-amount-input').fill('750');
+  await page.getByTestId('pledge-update-amount-submit').click();
+  await expect(page.getByTestId('bottom-sheet')).toHaveCount(0);
+  await expect(page.getByTestId(`pledge-amount-${pledgeId}`)).toContainText('৭৫০');
+
+  // 5. Reverse the 800 advance payment -> curYm restores to partial!
+  const [advEntry] = await rows(
+    'SELECT id FROM journal_entries WHERE tenant_id = ? AND amount = 80000 ORDER BY created_at DESC LIMIT 1',
+    [tenantId],
+  );
+  await page.getByTestId(`pledge-reverse-pmt-${String(advEntry!.id)}`).click();
+  await page.getByTestId('pledge-reverse-reason-input').fill('ভুল এন্ট্রি সংশোধন');
+  await page.getByTestId('pledge-reverse-confirm-btn').click();
+  await expect(page.getByTestId('bottom-sheet')).toHaveCount(0);
+  await expect(page.getByTestId(`pledge-cell-${pledgeId}-${curYm}`)).toHaveAttribute('data-status', 'partial');
+
+  // 6. Pause pledge -> status becomes paused, curYm (partial) stays partial
+  await page.getByTestId(`pledge-pause-${pledgeId}`).click();
+  await page.getByTestId('pledge-status-confirm-btn').click();
+  await expect(page.getByTestId('bottom-sheet')).toHaveCount(0);
+  await expect(page.getByTestId(`pledge-cell-${pledgeId}-${curYm}`)).toHaveAttribute('data-status', 'partial');
+  await expect(page.getByTestId(`pledge-resume-${pledgeId}`)).toBeVisible();
+
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no horizontal scroll at end').toBeLessThanOrEqual(vw);
+  expect(await violations(), 'CSP violations').toEqual([]);
+  expect(consoleErrors, 'console errors').toEqual([]);
+});
