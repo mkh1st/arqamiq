@@ -3,19 +3,15 @@
   "stack": "Next.js 15 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
   "current_phase": "P13",
   "current_task": {
-    "id": "P13-S01",
-    "title": "End-to-end journey and performance budget",
-    "details": "One Playwright journey on a disposable DB covers signup → entry → receipt → reversal → report, at 360px.",
-    "next_action": "Reduce remaining shared JavaScript on dashboard and entry by separating server-rendered navigation and localized UI from interactive client components; rerun strict 360px production Chrome budget",
+    "id": "P13-S02",
+    "title": "Production deploy on Vercel + Turso with release security review",
+    "details": "Live production with migrations + triggers applied and a passed security review.",
+    "next_action": "Confirm the Vercel project and Turso production target, complete release security review and run the full pre-release verification gate",
     "files": [
-      "e2e/*",
-      "playwright.config.ts"
+      "vercel.json",
+      ".env.example"
     ],
-    "notes": [
-      "2026-11-29: Exercise signup through reports on disposable SQLite and measure the 360px production journey.",
-      "2026-11-29: Real Chrome at 360×740 passed the disposable-DB functional journey and cleanup. Dashboard/entry throttled LCP 808/864 ms; full cold JS gzip 174653/193247 bytes exceeds 150000. The strict test remains pending optimization.",
-      "2026-11-29: 7cde9c3 defers optional entry controls, More drawer, impersonation banner, and PWA install UI. Chrome cold gzip 163927/185399 bytes dashboard/entry, down 10726/7848; LCP 868/1464 ms. Strict 150000-byte cap still fails. 57 affected Chrome regressions passed at 360/375/1280px, nine targeted Vitest and 125 ledger checks passed. Isolated Webpack runtime was 2265 bytes larger than initial Turbopack baseline; kept Turbopack."
-    ]
+    "notes": []
   },
   "meta": {
     "schema_version": "2.0",
@@ -75,7 +71,8 @@
       "2026-11-29: P11-S02 Tenant-scoped read/write access, password-gated elevation, actor attribution, exit, and tenant access log browser-proven across 360/375/1280px. Commit 1da6568.",
       "2026-11-29: P11-S03 Feedback submission, duplicate-vote prevention and audited replies passed focused Vitest and Chrome at 360/375/1280px. Commit 73ea2d4.",
       "2026-11-29: Phase P11 closed. Full npm run verify passed: typecheck, lint, 51 Vitest files/693 tests, i18n, 125 ledger smoke checks, 309 Chrome tests at 360/375/1280px. The separate P13-S01 launch case passed functionality/LCP but remains open for full initial gzip size.",
-      "2026-11-29: P13-S01 performance improvements verified and committed without closing the step. Dashboard/entry still exceed full initial 150000-byte gzip target."
+      "2026-11-29: P13-S01 performance improvements verified and committed without closing the step. Dashboard/entry still exceed full initial 150000-byte gzip target.",
+      "2026-11-29: P13-S01 completed in 1b6f9db. Strict 360px production Chrome budget and persisted launch journey passed. Next P13-S02 release security review and production deployment."
     ]
   },
   "agent_protocol": [
@@ -2885,9 +2882,9 @@
       "id": "P13-S01",
       "phase": "P13",
       "title": "End-to-end journey and performance budget",
-      "done": false,
-      "next": true,
-      "status": "in_progress",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P9-S03",
         "P6-S03",
@@ -2927,19 +2924,21 @@
         "Re-measure LCP/TTFB now that pages render per request (CSP nonce) and fonts are not preloaded",
         "T4 journey: reuse e2e/auth.spec.ts patterns (per-test IP, throw-away WAL database, persisted-state assertions)"
       ],
-      "completed_at": null,
+      "completed_at": "2026-11-29T13:23:44.982Z",
       "notes": [
         "2026-11-29: Exercise signup through reports on disposable SQLite and measure the 360px production journey.",
         "2026-11-29: Real Chrome at 360×740 passed the disposable-DB functional journey and cleanup. Dashboard/entry throttled LCP 808/864 ms; full cold JS gzip 174653/193247 bytes exceeds 150000. The strict test remains pending optimization.",
-        "2026-11-29: 7cde9c3 defers optional entry controls, More drawer, impersonation banner, and PWA install UI. Chrome cold gzip 163927/185399 bytes dashboard/entry, down 10726/7848; LCP 868/1464 ms. Strict 150000-byte cap still fails. 57 affected Chrome regressions passed at 360/375/1280px, nine targeted Vitest and 125 ledger checks passed. Isolated Webpack runtime was 2265 bytes larger than initial Turbopack baseline; kept Turbopack."
-      ]
+        "2026-11-29: 7cde9c3 defers optional entry controls, More drawer, impersonation banner, and PWA install UI. Chrome cold gzip 163927/185399 bytes dashboard/entry, down 10726/7848; LCP 868/1464 ms. Strict 150000-byte cap still fails. 57 affected Chrome regressions passed at 360/375/1280px, nine targeted Vitest and 125 ledger checks passed. Isolated Webpack runtime was 2265 bytes larger than initial Turbopack baseline; kept Turbopack.",
+        "2026-11-29: 1b6f9db meets the launch budgets in isolated Chrome at 360×740: dashboard 141462 B gzip and 744 ms LCP (71.8 ms TTFB); entry 149308 B and 600 ms (71.6 ms). Signup through reports, persisted state and disposable database cleanup passed. 126 targeted Chrome regressions at 360/375/1280px, 113 Vitest, typecheck, lint, i18n and 125 ledger checks passed."
+      ],
+      "review_state": "pending"
     },
     {
       "id": "P13-S02",
       "phase": "P13",
       "title": "Production deploy on Vercel + Turso with release security review",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P13-S01"
@@ -3022,6 +3021,6 @@
       ]
     }
   ],
-  "last_saved": "2026-11-29T12:14:40Z",
-  "last_full_progress_save": "2026-11-29T12:14:40Z"
+  "last_saved": "2026-11-29T13:23:45Z",
+  "last_full_progress_save": "2026-11-29T13:23:45Z"
 }

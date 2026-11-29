@@ -181,3 +181,22 @@ P13-S01 in progress. Three subagents investigated entry, shell, and bundler in p
 - `e2e/launch-journey.spec.ts`
 
 ---
+
+## 2026-11-29 13:23 UTC — Phase P13: Production deploy on Vercel + Turso with release security review
+
+**Status**: 🔄 in progress
+**Next action**: Confirm the Vercel project and Turso production target, complete release security review and run the full pre-release verification gate
+
+### Notes
+P13-S01 completed in 1b6f9db. Three subagents worked on navigation, entry, and runtime analysis. Workspace navigation and initial labels now render on the server, and optional entry controls load on demand. Dedicated cold Chrome run at 360×740 passed persisted signup, posting, receipt, reversal and reporting. Dashboard 141462 B gzip / 744 ms LCP / 71.8 ms TTFB. Entry 149308 B gzip / 600 ms LCP / 71.6 ms TTFB. The LCP project runs after functional projects to avoid concurrent CPU contention observed in a four-worker profiling run. 126 targeted production Chrome regressions at 360/375/1280px, 113 Vitest, typecheck, lint, i18n and 125 ledger checks passed. Disposable SQLite database and sidecars removed and verified absent. Ledger 49/51. P13-S02 next; production deployment and Android still pending. No push.
+
+### Files changed
+- `.ai/ledger.json`
+- `e2e/launch-journey.spec.ts`
+- `playwright.config.ts`
+- `src/components/layout/workspace-layout.tsx`
+- `src/components/layout/workspace-nav.tsx`
+- `src/components/entry/entry-form.tsx`
+- `src/components/entry/entry-secondary-fields.tsx`
+
+---
