@@ -161,3 +161,23 @@ Phase P11 complete, commits 7faab58 (Super Admin console, suspension, audited he
 - `e2e/launch-journey.spec.ts`
 
 ---
+
+## 2026-11-29 12:14 UTC — Phase P13: End-to-end journey and performance budget
+
+**Status**: 🔄 in progress
+**Next action**: Reduce remaining shared JavaScript on dashboard and entry by separating server-rendered navigation and localized UI from interactive client components; rerun strict 360px production Chrome budget
+
+### Notes
+P13-S01 in progress. Three subagents investigated entry, shell, and bundler in parallel. Commit 7cde9c3 defers optional entry controls, navigation drawer, impersonation banner, and install prompt while preserving offline registration. Typecheck, lint, i18n, 9 targeted Vitest, 125 ledger checks, and 57 affected production Chrome tests at 360/375/1280px passed. Strict 360px signup-to-report journey and LCP passed functionally, with disposable DB and sidecars removed. Dashboard cold gzip 163927 B and LCP 868 ms; entry 185399 B and 1464 ms. Both JavaScript payloads still exceed 150000 B. Isolated Webpack runtime was 2265 B larger than baseline Turbopack. P13-S02 and P13-S03 remain dependent. Strict spec remains local pending budget. No push or deployment.
+
+### Files changed
+- `.ai/ledger.json`
+- `src/app/[locale]/(app)/layout.tsx`
+- `src/components/entry/entry-form.tsx`
+- `src/components/layout/app-shell.tsx`
+- `src/components/layout/bottom-nav.tsx`
+- `src/components/pwa/pwa-manager.tsx`
+- `src/components/pwa/install-banner.tsx`
+- `e2e/launch-journey.spec.ts`
+
+---

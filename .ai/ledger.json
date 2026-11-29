@@ -6,14 +6,15 @@
     "id": "P13-S01",
     "title": "End-to-end journey and performance budget",
     "details": "One Playwright journey on a disposable DB covers signup → entry → receipt → reversal → report, at 360px.",
-    "next_action": "Reduce full initial gzip payload on dashboard and entry below 150 KB, then rerun the strict 360px launch journey",
+    "next_action": "Reduce remaining shared JavaScript on dashboard and entry by separating server-rendered navigation and localized UI from interactive client components; rerun strict 360px production Chrome budget",
     "files": [
       "e2e/*",
       "playwright.config.ts"
     ],
     "notes": [
       "2026-11-29: Exercise signup through reports on disposable SQLite and measure the 360px production journey.",
-      "2026-11-29: Real Chrome at 360×740 passed the disposable-DB functional journey and cleanup. Dashboard/entry throttled LCP 808/864 ms; full cold JS gzip 174653/193247 bytes exceeds 150000. The strict test remains pending optimization."
+      "2026-11-29: Real Chrome at 360×740 passed the disposable-DB functional journey and cleanup. Dashboard/entry throttled LCP 808/864 ms; full cold JS gzip 174653/193247 bytes exceeds 150000. The strict test remains pending optimization.",
+      "2026-11-29: 7cde9c3 defers optional entry controls, More drawer, impersonation banner, and PWA install UI. Chrome cold gzip 163927/185399 bytes dashboard/entry, down 10726/7848; LCP 868/1464 ms. Strict 150000-byte cap still fails. 57 affected Chrome regressions passed at 360/375/1280px, nine targeted Vitest and 125 ledger checks passed. Isolated Webpack runtime was 2265 bytes larger than initial Turbopack baseline; kept Turbopack."
     ]
   },
   "meta": {
@@ -73,7 +74,8 @@
       "2026-11-29: P11-S01 Super Admin console, suspension/restore and audited ledger health passed 52 focused Vitest and Chrome at 360/375/1280px. Commit 7faab58.",
       "2026-11-29: P11-S02 Tenant-scoped read/write access, password-gated elevation, actor attribution, exit, and tenant access log browser-proven across 360/375/1280px. Commit 1da6568.",
       "2026-11-29: P11-S03 Feedback submission, duplicate-vote prevention and audited replies passed focused Vitest and Chrome at 360/375/1280px. Commit 73ea2d4.",
-      "2026-11-29: Phase P11 closed. Full npm run verify passed: typecheck, lint, 51 Vitest files/693 tests, i18n, 125 ledger smoke checks, 309 Chrome tests at 360/375/1280px. The separate P13-S01 launch case passed functionality/LCP but remains open for full initial gzip size."
+      "2026-11-29: Phase P11 closed. Full npm run verify passed: typecheck, lint, 51 Vitest files/693 tests, i18n, 125 ledger smoke checks, 309 Chrome tests at 360/375/1280px. The separate P13-S01 launch case passed functionality/LCP but remains open for full initial gzip size.",
+      "2026-11-29: P13-S01 performance improvements verified and committed without closing the step. Dashboard/entry still exceed full initial 150000-byte gzip target."
     ]
   },
   "agent_protocol": [
@@ -2928,7 +2930,8 @@
       "completed_at": null,
       "notes": [
         "2026-11-29: Exercise signup through reports on disposable SQLite and measure the 360px production journey.",
-        "2026-11-29: Real Chrome at 360×740 passed the disposable-DB functional journey and cleanup. Dashboard/entry throttled LCP 808/864 ms; full cold JS gzip 174653/193247 bytes exceeds 150000. The strict test remains pending optimization."
+        "2026-11-29: Real Chrome at 360×740 passed the disposable-DB functional journey and cleanup. Dashboard/entry throttled LCP 808/864 ms; full cold JS gzip 174653/193247 bytes exceeds 150000. The strict test remains pending optimization.",
+        "2026-11-29: 7cde9c3 defers optional entry controls, More drawer, impersonation banner, and PWA install UI. Chrome cold gzip 163927/185399 bytes dashboard/entry, down 10726/7848; LCP 868/1464 ms. Strict 150000-byte cap still fails. 57 affected Chrome regressions passed at 360/375/1280px, nine targeted Vitest and 125 ledger checks passed. Isolated Webpack runtime was 2265 bytes larger than initial Turbopack baseline; kept Turbopack."
       ]
     },
     {
@@ -3019,6 +3022,6 @@
       ]
     }
   ],
-  "last_saved": "2026-11-28T19:49:50Z",
-  "last_full_progress_save": "2026-11-28T19:49:50Z"
+  "last_saved": "2026-11-29T12:14:40Z",
+  "last_full_progress_save": "2026-11-29T12:14:40Z"
 }
