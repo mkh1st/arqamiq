@@ -1,15 +1,15 @@
 'use client';
 
 import { ArrowDownLeft, ArrowUpRight, Calendar, ChevronDown, Loader2, Lock, Package } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 import { useId, useMemo, useState } from 'react';
 import { FundPills, ModeToggle, type EntryMode } from '@/components/fund/fund-pills';
-import { BottomSheet } from '@/components/layout/bottom-sheet';
 import { StickyActionBar } from '@/components/layout/sticky-action-bar';
 import { Button } from '@/components/ui/button';
 import { Money } from '@/components/ui/money';
 import { ErrorState } from '@/components/ui/states';
-import { AttachmentPicker, type UploadedAttachment } from '@/components/upload/attachment-picker';
+import type { UploadedAttachment } from '@/components/upload/attachment-picker';
 import { displayName } from '@/lib/display-name';
 import { formatQuantity, parseQuantitySafe } from '@/lib/goods';
 import { formatTaka } from '@/lib/money';
@@ -21,9 +21,26 @@ import { LEDGER_ERROR_CODES, type LedgerErrorCode } from '@/server/ledger/error-
 import { receiveGoodsAction } from '@/server/ledger/goods-actions';
 import type { EntryFormOptions } from '@/server/reports/entry-options';
 import { ChipGrid } from './chip-grid';
-import { DonorCombobox } from './donor-combobox';
 import { filterHeadsForFund, filterSubtypesForHead, newIdempotencyKey, parseAmountSafe } from './entry-helpers';
-import { EntryReceiptCard, type EntryReceiptSummary } from './entry-receipt-card';
+import type { EntryReceiptSummary } from './entry-receipt-card';
+
+function LoadingEntrySection() {
+  const t = useTranslations('ui');
+  return <p role="status" className="text-sm text-slate-600">{t('loading')}</p>;
+}
+
+const AttachmentPicker = dynamic(() => import('@/components/upload/attachment-picker').then((m) => m.AttachmentPicker), {
+  loading: LoadingEntrySection,
+});
+const DonorCombobox = dynamic(() => import('./donor-combobox').then((m) => m.DonorCombobox), {
+  loading: LoadingEntrySection,
+});
+const EntryReceiptCard = dynamic(() => import('./entry-receipt-card').then((m) => m.EntryReceiptCard), {
+  loading: LoadingEntrySection,
+});
+const BottomSheet = dynamic(() => import('@/components/layout/bottom-sheet').then((m) => m.BottomSheet), {
+  loading: LoadingEntrySection,
+});
 
 const KNOWN_LEDGER_ERRORS: ReadonlySet<string> = new Set(LEDGER_ERROR_CODES);
 const QUICK_AMOUNTS = [100, 500, 1000, 5000] as const;
@@ -773,8 +790,8 @@ export function EntryForm({
         </Button>
       </StickyActionBar>
 
-      <BottomSheet
-        open={confirmOpen}
+      {confirmOpen && <BottomSheet
+        open
         onClose={() => {
           if (!submitting) setConfirmOpen(false);
         }}
@@ -883,7 +900,7 @@ export function EntryForm({
             <span>{submitting ? t('saving') : t('confirmAction')}</span>
           </Button>
         </div>
-      </BottomSheet>
+      </BottomSheet>}
     </div>
   );
 }

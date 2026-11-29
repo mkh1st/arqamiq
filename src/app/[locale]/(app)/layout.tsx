@@ -1,4 +1,3 @@
-import { ImpersonationBanner } from '@/components/admin/impersonation';
 import { currentAccess, resolveRequestCtx } from '@/server/auth/request-scope';
 import { AppShell } from '@/components/layout/app-shell';
 import { displayName } from '@/lib/display-name';
@@ -23,11 +22,12 @@ export default async function AppLayout({ children, params }: { children: React.
     modules: i.modules,
   }));
   return (
-    <>
-      {access && <ImpersonationBanner target={access.access?.target.name} mode={access.access?.access.mode} />}
-      <AppShell institutions={institutions} userName={viewUser.name}>
-        {children}
-      </AppShell>
-    </>
+    <AppShell
+      institutions={institutions}
+      userName={viewUser.name}
+      access={access ? { target: access.access?.target.name, mode: access.access?.access.mode } : undefined}
+    >
+      {children}
+    </AppShell>
   );
 }

@@ -1,12 +1,12 @@
 'use client';
 
 import { ArrowLeftRight, BarChart3, Building2, CalendarCheck, Ellipsis, HandCoins, Home, Landmark, ListOrdered, MessageSquare, Package, Paperclip, Plus, QrCode, Settings, User, Users } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Link, usePathname } from '@/i18n/navigation';
-import { cn } from '@/lib/utils';
 import { ALL_MODULES_ENABLED, type TenantModules } from '@/server/tenants/presets';
-import { BottomSheet } from './bottom-sheet';
+const BottomSheet = dynamic(() => import('./bottom-sheet').then((module) => module.BottomSheet));
 
 const NAV_ITEMS = [
   { key: 'home', path: '', Icon: Home },
@@ -58,17 +58,17 @@ export function BottomNav({
                   href={`${base}${path}`}
                   aria-current={active ? 'page' : undefined}
                   data-testid={`nav-${key}`}
-                  className={cn(
-                    'flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-medium transition-colors active:scale-[0.97] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
-                    active ? 'font-semibold text-brand' : 'text-slate-600 hover:text-slate-900',
-                  )}
+                  className={[
+                    'flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] transition-colors active:scale-[0.97] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+                    active ? 'font-semibold text-brand' : 'font-medium text-slate-600 hover:text-slate-900',
+                  ].join(' ')}
                 >
                   {isPrimary ? (
                     <span className="flex size-8 items-center justify-center rounded-full bg-brand text-white shadow-xs">
                       <Icon aria-hidden="true" className="size-4" />
                     </span>
                   ) : (
-                    <Icon aria-hidden="true" className={cn('size-5', active && 'stroke-[2.4]')} />
+                    <Icon aria-hidden="true" className={active ? 'size-5 stroke-[2.4]' : 'size-5'} />
                   )}
                   <span className="max-w-full truncate">{t(`shell.nav.${key}`)}</span>
                 </Link>
@@ -82,8 +82,8 @@ export function BottomNav({
               aria-haspopup="dialog"
               data-testid="nav-more"
               onClick={() => setMorePath(moreOpen ? null : pathname)}
-              className={cn(
-                'flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-medium transition-colors active:scale-[0.97] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+              className={[
+                'flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] transition-colors active:scale-[0.97] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
                 (activeModules.donors && pathname.startsWith(`${base}/donors`)) ||
                 (canManagePledges && pathname.startsWith(`${base}/pledges`)) ||
                 (activeModules.goods && pathname.startsWith(`${base}/goods`)) ||
@@ -96,8 +96,8 @@ export function BottomNav({
                 pathname.startsWith(`${base}/settings`) ||
                 moreOpen
                   ? 'font-semibold text-brand'
-                  : 'text-slate-600 hover:text-slate-900',
-              )}
+                  : 'font-medium text-slate-600 hover:text-slate-900',
+              ].join(' ')}
             >
               <Ellipsis aria-hidden="true" className="size-5" />
               <span className="max-w-full truncate">{t('shell.nav.more')}</span>
@@ -120,12 +120,12 @@ export function BottomNav({
               href={`${base}${path}`}
               aria-current={active ? 'page' : undefined}
               data-testid={`side-${key}`}
-              className={cn(
-                'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+              className={[
+                'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
                 active
                   ? 'border border-brand/20 bg-brand-soft font-semibold text-brand'
-                  : 'text-slate-700 hover:bg-slate-100',
-              )}
+                  : 'font-medium text-slate-700 hover:bg-slate-100',
+              ].join(' ')}
             >
               <Icon aria-hidden="true" className="size-5 shrink-0" />
               <span>{t(`shell.nav.${key}`)}</span>
@@ -137,12 +137,12 @@ export function BottomNav({
             href={`${base}/donors`}
             aria-current={isActive('/donors') ? 'page' : undefined}
             data-testid="side-donors"
-            className={cn(
-              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+            className={[
+              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
               isActive('/donors')
                 ? 'border border-brand/20 bg-brand-soft font-semibold text-brand'
-                : 'text-slate-700 hover:bg-slate-100',
-            )}
+                : 'font-medium text-slate-700 hover:bg-slate-100',
+            ].join(' ')}
           >
             <Users aria-hidden="true" className="size-5 shrink-0" />
             <span>{t('shell.donors')}</span>
@@ -153,12 +153,12 @@ export function BottomNav({
             href={`${base}/pledges`}
             aria-current={isActive('/pledges') ? 'page' : undefined}
             data-testid="side-pledges"
-            className={cn(
-              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+            className={[
+              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
               isActive('/pledges')
                 ? 'border border-brand/20 bg-brand-soft font-semibold text-brand'
-                : 'text-slate-700 hover:bg-slate-100',
-            )}
+                : 'font-medium text-slate-700 hover:bg-slate-100',
+            ].join(' ')}
           >
             <CalendarCheck aria-hidden="true" className="size-5 shrink-0" />
             <span>{t('shell.pledges')}</span>
@@ -169,12 +169,12 @@ export function BottomNav({
             href={`${base}/goods`}
             aria-current={isActive('/goods') ? 'page' : undefined}
             data-testid="side-goods"
-            className={cn(
-              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+            className={[
+              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
               isActive('/goods')
                 ? 'border border-brand/20 bg-brand-soft font-semibold text-brand'
-                : 'text-slate-700 hover:bg-slate-100',
-            )}
+                : 'font-medium text-slate-700 hover:bg-slate-100',
+            ].join(' ')}
           >
             <Package aria-hidden="true" className="size-5 shrink-0" />
             <span>{t('shell.goods')}</span>
@@ -185,12 +185,12 @@ export function BottomNav({
             href={`${base}/loans`}
             aria-current={isActive('/loans') ? 'page' : undefined}
             data-testid="side-loans"
-            className={cn(
-              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+            className={[
+              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
               isActive('/loans')
                 ? 'border border-brand/20 bg-brand-soft font-semibold text-brand'
-                : 'text-slate-700 hover:bg-slate-100',
-            )}
+                : 'font-medium text-slate-700 hover:bg-slate-100',
+            ].join(' ')}
           >
             <HandCoins aria-hidden="true" className="size-5 shrink-0" />
             <span>{t('shell.loans')}</span>
@@ -201,12 +201,12 @@ export function BottomNav({
             href={`${base}/bank`}
             aria-current={isActive('/bank') ? 'page' : undefined}
             data-testid="side-bank"
-            className={cn(
-              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+            className={[
+              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
               isActive('/bank')
                 ? 'border border-brand/20 bg-brand-soft font-semibold text-brand'
-                : 'text-slate-700 hover:bg-slate-100',
-            )}
+                : 'font-medium text-slate-700 hover:bg-slate-100',
+            ].join(' ')}
           >
             <Landmark aria-hidden="true" className="size-5 shrink-0" />
             <span>{t('shell.bank')}</span>
@@ -217,12 +217,12 @@ export function BottomNav({
             href={`${base}/payments`}
             aria-current={isActive('/payments') ? 'page' : undefined}
             data-testid="side-payments"
-            className={cn(
-              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+            className={[
+              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
               isActive('/payments')
                 ? 'border border-brand/20 bg-brand-soft font-semibold text-brand'
-                : 'text-slate-700 hover:bg-slate-100',
-            )}
+                : 'font-medium text-slate-700 hover:bg-slate-100',
+            ].join(' ')}
           >
             <QrCode aria-hidden="true" className="size-5 shrink-0" />
             <span>{t('shell.payments')}</span>
@@ -232,12 +232,12 @@ export function BottomNav({
           href={`${base}/uploads`}
           aria-current={isActive('/uploads') ? 'page' : undefined}
           data-testid="side-uploads"
-          className={cn(
-            'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+          className={[
+            'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
             isActive('/uploads')
               ? 'border border-brand/20 bg-brand-soft font-semibold text-brand'
-              : 'text-slate-700 hover:bg-slate-100',
-          )}
+              : 'font-medium text-slate-700 hover:bg-slate-100',
+          ].join(' ')}
         >
           <Paperclip aria-hidden="true" className="size-5 shrink-0" />
           <span>{t('shell.uploads')}</span>
@@ -247,12 +247,12 @@ export function BottomNav({
             href={`${base}/transfers`}
             aria-current={isActive('/transfers') ? 'page' : undefined}
             data-testid="side-transfers"
-            className={cn(
-              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+            className={[
+              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
               isActive('/transfers')
                 ? 'border border-brand/20 bg-brand-soft font-semibold text-brand'
-                : 'text-slate-700 hover:bg-slate-100',
-            )}
+                : 'font-medium text-slate-700 hover:bg-slate-100',
+            ].join(' ')}
           >
             <ArrowLeftRight aria-hidden="true" className="size-5 shrink-0" />
             <span>{t('shell.transfers')}</span>
@@ -263,10 +263,10 @@ export function BottomNav({
             href={`${base}/feedback`}
             aria-current={isActive('/feedback') ? 'page' : undefined}
             data-testid="side-feedback"
-            className={cn(
-              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
-              isActive('/feedback') ? 'border border-brand/20 bg-brand-soft font-semibold text-brand' : 'text-slate-700 hover:bg-slate-100',
-            )}
+            className={[
+              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+              isActive('/feedback') ? 'border border-brand/20 bg-brand-soft font-semibold text-brand' : 'font-medium text-slate-700 hover:bg-slate-100',
+            ].join(' ')}
           >
             <MessageSquare aria-hidden="true" className="size-5 shrink-0" />
             <span>{t('feedback.title')}</span>
@@ -277,12 +277,12 @@ export function BottomNav({
             href={`${base}/settings`}
             aria-current={isActive('/settings') ? 'page' : undefined}
             data-testid="side-settings"
-            className={cn(
-              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+            className={[
+              'flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
               isActive('/settings')
                 ? 'border border-brand/20 bg-brand-soft font-semibold text-brand'
-                : 'text-slate-700 hover:bg-slate-100',
-            )}
+                : 'font-medium text-slate-700 hover:bg-slate-100',
+            ].join(' ')}
           >
             <Settings aria-hidden="true" className="size-5 shrink-0" />
             <span>{t('shell.settings')}</span>
@@ -290,7 +290,7 @@ export function BottomNav({
         )}
       </aside>
 
-      <BottomSheet
+      {moreOpen && <BottomSheet
         open={moreOpen}
         onClose={() => setMorePath(null)}
         title={t('shell.moreTitle')}
@@ -388,7 +388,7 @@ export function BottomNav({
             </Link>
           </li>
         </ul>
-      </BottomSheet>
+      </BottomSheet>}
     </>
   );
 }
