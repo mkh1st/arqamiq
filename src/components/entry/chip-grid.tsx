@@ -3,7 +3,6 @@
 import { Check, Search } from 'lucide-react';
 import { useState } from 'react';
 import { displayName } from '@/lib/display-name';
-import { cn } from '@/lib/utils';
 
 export interface ChipOption {
   id: string;
@@ -74,12 +73,12 @@ export function ChipGrid({
                 aria-checked={selected}
                 data-testid={`${testIdPrefix}-${item.code}`}
                 onClick={() => onChange(item.id)}
-                className={cn(
-                  'inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-medium transition-colors active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+                className={[
+                  'inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm transition-colors active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
                   selected
                     ? 'border-brand bg-brand-soft font-semibold text-brand'
-                    : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50',
-                )}
+                    : 'border-slate-300 bg-white font-medium text-slate-800 hover:bg-slate-50',
+                ].join(' ')}
               >
                 {selected && <Check aria-hidden="true" className="size-4 shrink-0 text-brand" />}
                 <span>{title}</span>

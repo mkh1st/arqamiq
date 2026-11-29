@@ -1,8 +1,9 @@
 'use client';
 
-import dynamic from 'next/dynamic';
-import { useEffect, useState } from 'react';
-const InstallBanner = dynamic(() => import('./install-banner').then((module) => module.InstallBanner));
+import { lazy, Suspense, useEffect, useState } from 'react';
+import type { InstallLabels } from './install-banner';
+
+const InstallBanner = lazy(() => import('./install-banner').then((module) => ({ default: module.InstallBanner })));
 
 const VISIT_COUNT_KEY = 'aq_visit_count';
 const SESSION_COUNTED_KEY = 'aq_visit_counted';
@@ -60,7 +61,7 @@ function isStandaloneMode(): boolean {
  * Registers the static-only service worker (`/sw.js`), tracks session visits,
  * and shows a mobile-first install banner after the 3rd visit when eligible.
  */
-export function PwaManager() {
+export function PwaManager({ labels }: { labels: InstallLabels }) {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installing, setInstalling] = useState(false);
 
@@ -127,5 +128,9 @@ export function PwaManager() {
     }
   };
 
-  return <InstallBanner installing={installing} onDismiss={handleDismiss} onInstall={handleInstall} />;
+  return (
+    <Suspense>
+      <InstallBanner labels={labels} installing={installing} onDismiss={handleDismiss} onInstall={handleInstall} />
+    </Suspense>
+  );
 }

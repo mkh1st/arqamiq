@@ -1,9 +1,9 @@
 import { AlertTriangle, Clock, Paperclip, Plus } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
-import { Button } from '@/components/ui/button';
+import { WorkspaceLink } from '@/components/layout/workspace-link';
+import { buttonVariants } from '@/components/ui/button';
 import { Money } from '@/components/ui/money';
 import { EmptyState } from '@/components/ui/states';
-import { Link } from '@/i18n/navigation';
 import { displayName } from '@/lib/display-name';
 import { formatTaka } from '@/lib/money';
 import { getAuth } from '@/server/auth/auth';
@@ -184,14 +184,14 @@ export default async function TenantHome({ params }: { params: Promise<{ locale:
                   </div>
                 )}
                 {f.liquid < 0 && can(ctx, 'period.manage') && (
-                  <Link
-                    href={`/t/${ctx.tenant.slug}/settings/controls#fund-${encodeURIComponent(f.code)}`}
+                  <WorkspaceLink
+                    href={`/${lang}/t/${ctx.tenant.slug}/settings/controls#fund-${encodeURIComponent(f.code)}`}
                     data-testid={`manage-overdraft-${f.code}`}
                     className="inline-flex min-h-11 items-center rounded text-sm font-medium text-brand underline underline-offset-4"
                   >
                     {t('tenant.manageOverdraft')}
                     <span className="sr-only"> · {displayName({ name: f.name, nameBn: f.nameBn }, lang)}</span>
-                  </Link>
+                  </WorkspaceLink>
                 )}
               </li>
             ))}
@@ -210,21 +210,21 @@ export default async function TenantHome({ params }: { params: Promise<{ locale:
               <Clock aria-hidden="true" className="size-4 text-amber-700" />
               <span>{t('dashboard.loansDueTitle')}</span>
             </h2>
-            <Link
-              href={`/t/${ctx.tenant.slug}/loans`}
+            <WorkspaceLink
+              href={`/${lang}/t/${ctx.tenant.slug}/loans`}
               data-testid="dash-loans-due-all"
               className="inline-flex min-h-11 items-center text-xs font-semibold text-brand underline underline-offset-4"
             >
               {t('dashboard.loansDueViewAll')}
-            </Link>
+            </WorkspaceLink>
           </div>
           <ul className="flex flex-col gap-2">
             {dueLoans.slice(0, 5).map((item) => {
               const partyDisplay = displayName({ name: item.partyName, nameBn: item.partyNameBn }, lang);
               return (
                 <li key={item.id}>
-                  <Link
-                    href={`/t/${ctx.tenant.slug}/loans/${item.id}`}
+                  <WorkspaceLink
+                    href={`/${lang}/t/${ctx.tenant.slug}/loans/${item.id}`}
                     data-testid={`dash-due-loan-${item.id}`}
                     className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5 hover:bg-slate-100"
                   >
@@ -244,7 +244,7 @@ export default async function TenantHome({ params }: { params: Promise<{ locale:
                     <span className="shrink-0 font-semibold tabular-nums text-slate-900">
                       {formatTaka(item.remainingAmount, lang)}
                     </span>
-                  </Link>
+                  </WorkspaceLink>
                 </li>
               );
             })}
@@ -254,26 +254,22 @@ export default async function TenantHome({ params }: { params: Promise<{ locale:
 
       <div className="flex flex-col gap-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Button asChild size="lg" className="w-full">
-            <Link href={`/t/${ctx.tenant.slug}/uploads`} data-testid="tenant-uploads-link">
-              <Paperclip aria-hidden="true" className="size-4" />
-              <span>{t('shell.uploads')}</span>
-            </Link>
-          </Button>
-          <Button asChild size="lg" variant="secondary" className="w-full">
-            <Link href={`/t/${ctx.tenant.slug}/entry`} data-testid="dash-new-entry-link">
-              <Plus aria-hidden="true" className="size-4" />
-              <span>{t('dashboard.newEntry')}</span>
-            </Link>
-          </Button>
+          <WorkspaceLink href={`/${lang}/t/${ctx.tenant.slug}/uploads`} data-testid="tenant-uploads-link" className={buttonVariants({ size: 'lg', className: 'w-full' })}>
+            <Paperclip aria-hidden="true" className="size-4" />
+            <span>{t('shell.uploads')}</span>
+          </WorkspaceLink>
+          <WorkspaceLink href={`/${lang}/t/${ctx.tenant.slug}/entry`} data-testid="dash-new-entry-link" className={buttonVariants({ size: 'lg', variant: 'secondary', className: 'w-full' })}>
+            <Plus aria-hidden="true" className="size-4" />
+            <span>{t('dashboard.newEntry')}</span>
+          </WorkspaceLink>
         </div>
-        <Link
-          href="/me"
+        <WorkspaceLink
+          href={`/${lang}/me`}
           data-testid="to-profile"
           className="inline-flex min-h-11 items-center text-sm font-medium text-slate-700 underline underline-offset-4"
         >
           {t('tenant.allInstitutions')}
-        </Link>
+        </WorkspaceLink>
       </div>
     </main>
   );

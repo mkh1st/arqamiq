@@ -1,3 +1,4 @@
+import { NextIntlClientProvider } from 'next-intl';
 import type { Metadata } from 'next';
 import { DonorPortalHeader } from '@/components/donors/donor-portal-header';
 import { displayName } from '@/lib/display-name';
@@ -19,13 +20,15 @@ export default async function DonorPortalLayout({
   const session = await getCurrentDonorSession();
 
   return (
-    <div className="min-h-dvh bg-slate-50">
-      <DonorPortalHeader
-        institutionLabel={session ? displayName(session.tenant, lang) : null}
-        donorCode={session ? session.donor.donorCode : null}
-        isAuthenticated={Boolean(session)}
-      />
-      {children}
-    </div>
+    <NextIntlClientProvider>
+      <div className="min-h-dvh bg-slate-50">
+        <DonorPortalHeader
+          institutionLabel={session ? displayName(session.tenant, lang) : null}
+          donorCode={session ? session.donor.donorCode : null}
+          isAuthenticated={Boolean(session)}
+        />
+        {children}
+      </div>
+    </NextIntlClientProvider>
   );
 }

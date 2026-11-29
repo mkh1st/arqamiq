@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { hasLocale, NextIntlClientProvider } from 'next-intl';
+import { hasLocale } from 'next-intl';
 import { getTranslations } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
@@ -22,13 +22,12 @@ export default async function LocaleLayout({ children, params }: { children: Rea
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) notFound();
 
+  const t = await getTranslations({ locale, namespace: 'pwa' });
   return (
     <html lang={locale} className={`${hindBengali.variable} ${hindLatin.variable}`}>
       <body className="bg-white text-slate-900 antialiased">
-        <NextIntlClientProvider>
-          {children}
-          <PwaManager />
-        </NextIntlClientProvider>
+        {children}
+        <PwaManager labels={{ title: t('installTitle'), description: t('installDesc'), install: t('installButton'), dismiss: t('dismiss') }} />
       </body>
     </html>
   );

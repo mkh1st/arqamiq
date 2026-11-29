@@ -1,6 +1,8 @@
 import { defineConfig } from '@playwright/test';
 
 const PORT = 3101;
+const launchSpec = '**/launch-journey.spec.ts';
+const mobile360 = { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true };
 
 // Real browser, real production build, real (throw-away) database. Uses the installed Chrome (no browser download).
 export default defineConfig({
@@ -15,9 +17,11 @@ export default defineConfig({
   reporter: [['list']],
   use: { baseURL: `http://localhost:${PORT}`, channel: 'chrome', trace: 'retain-on-failure' },
   projects: [
-    { name: 'mobile-360', use: { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true } },
-    { name: 'mobile-375', use: { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true } },
-    { name: 'desktop', use: { viewport: { width: 1280, height: 800 } } },
+    { name: 'mobile-360', testIgnore: launchSpec, use: mobile360 },
+    { name: 'mobile-375', testIgnore: launchSpec, use: { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true } },
+    { name: 'desktop', testIgnore: launchSpec, use: { viewport: { width: 1280, height: 800 } } },
+    // A throttled LCP measurement needs an otherwise idle browser host.
+    { name: 'mobile-360-launch', testMatch: launchSpec, dependencies: ['mobile-360', 'mobile-375', 'desktop'], use: mobile360 },
   ],
   webServer: {
     // fresh migrated DB -> production build -> start. The DB is a local file recreated every run.
