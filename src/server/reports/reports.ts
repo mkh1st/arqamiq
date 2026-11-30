@@ -5,7 +5,7 @@ import { isEntryDate, todayDhaka, toEntryDate } from '@/lib/date';
 import { trimText } from '@/lib/text';
 import { can, requireCan } from '@/server/auth/rbac';
 import { LedgerError, mapLedgerError, type ActionResult } from '@/server/ledger/errors';
-import { getIntlMonthLabels, type MatrixCellStatus, type PledgeFrequency, type PledgeStatus } from '@/server/ledger/pledge';
+import { getIntlMonthLabels, getPledgeArrears, type MatrixCellStatus, type PledgeFrequency, type PledgeStatus } from '@/server/ledger/pledge';
 import {
   getPositionSummaryReport,
   getProfitAndLossReport,
@@ -1351,8 +1351,7 @@ async function buildPledgeReport(
 
     let yearDueAmount = 0;
     let yearPaidAmount = 0;
-    let yearArrearsAmount = 0;
-    let yearArrearsCount = 0;
+    const { count: yearArrearsCount, amount: yearArrearsAmount } = getPledgeArrears(pl, plPeriods, today, filters.year);
 
     const cells: PledgeReportCellDto[] = targetPeriods.map((periodStr) => {
       const existing = byPeriodStr.get(periodStr);
@@ -1368,7 +1367,7 @@ async function buildPledgeReport(
         paidAmount = existing.paidAmount;
       } else if (pl.status === 'paused' || pl.status === 'cancelled') {
         rawStatus = 'waived';
-      } else if (periodStr <= curPeriod) {
+      } else if (pl.status === 'active' && periodStr <= curPeriod) {
         rawStatus = 'unpaid';
         dueAmount = pl.amount;
         paidAmount = 0;
@@ -1380,10 +1379,6 @@ async function buildPledgeReport(
       if (status === 'paid' || status === 'partial' || status === 'unpaid') {
         yearDueAmount += dueAmount;
         yearPaidAmount += paidAmount;
-        if ((status === 'unpaid' || status === 'partial') && periodStr <= curPeriod) {
-          yearArrearsAmount += Math.max(0, dueAmount - paidAmount);
-          yearArrearsCount++;
-        }
       }
 
       return { period: periodStr, dueAmount, paidAmount, status };

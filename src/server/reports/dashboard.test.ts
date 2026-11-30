@@ -11,13 +11,15 @@ import { createClient, type Client } from '@libsql/client';
 import { drizzle } from 'drizzle-orm/libsql';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrateDb } from '@/db/migrate';
-import { resolveCtx, type Ctx, type CtxUser } from '@/db/repo';
+import { findActiveTenantBySlugOrAlias, resolveCtx, type Ctx, type CtxUser } from '@/db/repo';
 import * as schema from '@/db/schema';
 import { seedTenant } from '@/db/seed';
+import { getDonorPortalData } from '@/server/donors/portal';
 import { postOpeningBalance } from '@/server/ledger/opening';
 import { postEntry } from '@/server/ledger/post';
 import { reverseEntry } from '@/server/ledger/reverse';
 import { getDashboardData } from './dashboard';
+import { loadReportsWorkspace } from './reports';
 
 let dir: string;
 let client: Client;
@@ -287,7 +289,11 @@ describe('getDashboardData()', () => {
     ]);
     await exec(
       'INSERT INTO pledges (id,tenant_id,donor_id,fund_id,head_id,frequency,amount,start_period,status,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
-      ['plg-a-1', tenantA, 'don-a-1', gfA, donHeadA, 'monthly', 10_000, '2026-10', 'active', adminCtxA.user.id, ts, ts],
+      ['plg-a-1', tenantA, 'don-a-1', gfA, donHeadA, 'monthly', 10_000, '2026-08', 'active', adminCtxA.user.id, ts, ts],
+    );
+    await exec(
+      'INSERT INTO pledges (id,tenant_id,donor_id,fund_id,head_id,frequency,amount,start_period,end_period,status,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      ['plg-a-year', tenantA, 'don-a-1', gfA, donHeadA, 'yearly', 10_000, '2025', '2026', 'active', adminCtxA.user.id, ts, ts],
     );
     await exec(
       'INSERT INTO pledge_periods (id,tenant_id,pledge_id,period,due_amount,paid_amount,status) VALUES (?,?,?,?,?,?,?),(?,?,?,?,?,?,?),(?,?,?,?,?,?,?),(?,?,?,?,?,?,?)',
@@ -319,7 +325,24 @@ describe('getDashboardData()', () => {
     // Month expense: 40_000 + 15_000 - 15_000 (reversed) = 40_000
     expect(adminDash.monthExpense).toBe(40_000);
     expect(adminDash.pendingTransfersCount).toBe(1);
-    expect(adminDash.pledgeArrearsCount).toBe(2); // 2026-10 unpaid + 2026-11 partial (excludes 2026-09 paid and 2026-12 future)
+    expect(adminDash.pledgeArrearsCount).toBe(5); // 2 stored, 1 missing month, 2 missing years
+
+    const portalTenant = await findActiveTenantBySlugOrAlias(db, 'dash-a');
+    if (!portalTenant) throw new Error('Missing test tenant');
+    const portal = await getDonorPortalData({ db }, {
+      sessionId: 'arqamiq-test-session',
+      expiresAt: DHAKA_BOUNDARY_DEC,
+      donor: { id: 'don-a-1', tenantId: tenantA, donorCode: 'D2234567', name: 'Donor One', nameBn: null },
+      tenant: portalTenant,
+    }, { year: 2026 }, NOW);
+    const reportYears = await Promise.all([2025, 2026].map(async (year) => {
+      const result = await loadReportsWorkspace(adminCtxA, deps, { report: 'pledge', year }, NOW);
+      if (!result.ok || result.data.payload.kind !== 'pledge') throw new Error('Missing pledge report');
+      return result.data.payload.data.summary;
+    }));
+    expect(portal.summary.arrearsCount).toBe(adminDash.pledgeArrearsCount);
+    expect(reportYears.reduce((sum, year) => sum + year.arrearsPeriodsCount, 0)).toBe(portal.summary.arrearsCount);
+    expect(reportYears.reduce((sum, year) => sum + year.totalArrears, 0)).toBe(portal.summary.arrearsAmount);
 
     // Verify funds match v_fund_balances exactly!
     const viewRows = await rows('SELECT fund_id, liquid, inventory FROM v_fund_balances WHERE tenant_id = ?', [tenantA]);
@@ -348,7 +371,7 @@ describe('getDashboardData()', () => {
     expect(cashierDash.monthIncome).toBe(105_000);
     expect(cashierDash.monthExpense).toBe(40_000);
     expect(cashierDash.pendingTransfersCount).toBe(0); // lacks transfer.manage
-    expect(cashierDash.pledgeArrearsCount).toBe(2); // has donor.manage
+    expect(cashierDash.pledgeArrearsCount).toBe(5); // has donor.manage
 
     // ─── Verify Collector A ───
     const collectorDash = await getDashboardData(collectorCtxA, deps, NOW);
@@ -363,7 +386,7 @@ describe('getDashboardData()', () => {
     expect(decDash.monthLabel).toBe('2026-12');
     expect(decDash.monthIncome).toBe(0);
     expect(decDash.monthExpense).toBe(0);
-    expect(decDash.pledgeArrearsCount).toBe(3); // now 2026-12 unpaid period is <= currentMonth!
+    expect(decDash.pledgeArrearsCount).toBe(6); // 2026-12 is now due.
 
     // ─── Verify Tenant B isolation ───
     const adminDashB = await getDashboardData(adminCtxB, deps, NOW);

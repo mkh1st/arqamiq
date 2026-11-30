@@ -2,6 +2,7 @@ import { and, eq, gte, inArray, lte, ne } from 'drizzle-orm';
 import { createTenantDb, tables, type Ctx, type TenantDbDeps } from '@/db/repo';
 import { todayDhaka } from '@/lib/date';
 import { can } from '@/server/auth/rbac';
+import { getPledgeArrears, type PledgePeriodRow } from '@/server/ledger/pledge';
 
 const LIQUID_TYPES = new Set(['asset_cash', 'asset_bank', 'asset_mobile']);
 const CHUNK_SIZE = 500;
@@ -42,7 +43,8 @@ export async function getDashboardData(
   now: Date = new Date(),
 ): Promise<DashboardData> {
   const tdb = createTenantDb(ctx, deps);
-  const currentMonth = todayDhaka(now).slice(0, 7);
+  const today = todayDhaka(now);
+  const currentMonth = today.slice(0, 7);
   const monthStart = `${currentMonth}-01`;
   const monthEnd = `${currentMonth}-31`;
 
@@ -61,23 +63,25 @@ export async function getDashboardData(
     entryConditions.push(eq(tables.journalEntries.createdBy, ctx.user.id));
   }
 
-  const [rawFunds, rawAccounts, monthEntries, pendingTransfers, pledgeArrears] = await Promise.all([
+  const [rawFunds, rawAccounts, monthEntries, pendingTransfers, pledges, pledgePeriods] = await Promise.all([
     tdb.select(tables.funds),
     tdb.select(tables.ledgerAccounts),
     tdb.select(tables.journalEntries, and(...entryConditions)),
     showPendingTransfers
       ? tdb.select(tables.interfundTransfers, eq(tables.interfundTransfers.status, 'pending_approval'))
       : Promise.resolve([]),
+    showPledgeArrears ? tdb.select(tables.pledges) : Promise.resolve([]),
     showPledgeArrears
-      ? tdb.select(
-          tables.pledgePeriods,
-          and(
-            inArray(tables.pledgePeriods.status, ['unpaid', 'partial']),
-            lte(tables.pledgePeriods.period, currentMonth),
-          ),
-        )
+      ? tdb.select(tables.pledgePeriods, lte(tables.pledgePeriods.period, currentMonth))
       : Promise.resolve([]),
   ]);
+
+  const periodsByPledge = new Map<string, PledgePeriodRow[]>();
+  for (const period of pledgePeriods) {
+    const periods = periodsByPledge.get(period.pledgeId) ?? [];
+    periods.push(period);
+    periodsByPledge.set(period.pledgeId, periods);
+  }
 
   const accountTypeById = new Map(rawAccounts.map((a) => [a.id, a.type]));
   const liquidByFund = new Map<string, number>();
@@ -142,7 +146,10 @@ export async function getDashboardData(
     totalLiquid,
     totalInventory,
     pendingTransfersCount: pendingTransfers.length,
-    pledgeArrearsCount: pledgeArrears.length,
+    pledgeArrearsCount: pledges.reduce(
+      (total, pledge) => total + getPledgeArrears(pledge, periodsByPledge.get(pledge.id) ?? [], today).count,
+      0,
+    ),
     funds,
     isCollectorScoped,
   };

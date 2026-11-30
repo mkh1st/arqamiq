@@ -230,7 +230,7 @@ async function seedReportDataset(info: Awaited<ReturnType<typeof setupAdmin>>) {
       args: [info.userId, xferEntryId, ts, xferId] as never,
     });
 
-    // 6. Donor + Pledge + Pledge period
+    // 6. The current month is due before its pledge period is materialized.
     const donorId = `don-${sfx}`;
     const pledgeId = `plg-${sfx}`;
     await c.execute({
@@ -240,10 +240,6 @@ async function seedReportDataset(info: Awaited<ReturnType<typeof setupAdmin>>) {
     await c.execute({
       sql: 'INSERT INTO pledges (id,tenant_id,donor_id,fund_id,head_id,frequency,amount,start_period,status,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
       args: [pledgeId, info.tenantId, donorId, info.gfId, info.donHeadId, 'monthly', 10_000, ym, 'active', info.userId, ts, ts] as never,
-    });
-    await c.execute({
-      sql: 'INSERT INTO pledge_periods (id,tenant_id,pledge_id,period,due_amount,paid_amount,status) VALUES (?,?,?,?,?,?,?)',
-      args: [`pp-${sfx}`, info.tenantId, pledgeId, ym, 10_000, 0, 'unpaid'] as never,
     });
   });
 
@@ -261,6 +257,9 @@ test('reports page renders all 9 tabs, range switches, hideReversed toggle, and 
   const { sfx } = await seedReportDataset(info);
   const vw = page.viewportSize()!.width;
   const isDesktop = vw >= 1024;
+
+  await page.goto(`/bn/t/${info.slug}`);
+  await expect(page.getByTestId('dash-pledge-arrears')).toContainText('১টি বকেয়া');
 
   await page.goto(`/bn/t/${info.slug}/reports`);
   await expect(page.getByTestId('reports-page-title')).toBeVisible();
@@ -319,6 +318,7 @@ test('reports page renders all 9 tabs, range switches, hideReversed toggle, and 
   await page.getByTestId('report-tab-pledge').click();
   await expect(page.getByTestId('report-panel-pledge')).toBeVisible();
   await expect(page.getByTestId('report-pledge-list')).toContainText('আব্দুল্লাহ দাতা');
+  await expect(page.getByTestId('pledge-total-arrears')).toContainText('৳১০০.০০');
   await page.getByTestId('pledge-year-prev').click();
   await expect(page.getByTestId('report-panel-pledge')).toBeVisible();
   await page.getByTestId('pledge-year-next').click();

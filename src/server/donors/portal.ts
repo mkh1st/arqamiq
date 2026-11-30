@@ -21,7 +21,7 @@ import { hitLimit, limitKey, type Rule } from '@/server/auth/limiter';
 import {
   currentPeriodFor,
   getIntlMonthLabels,
-  nextPeriod,
+  getPledgeArrears,
   type MatrixCellStatus,
   type PledgeFrequency,
   type PledgeStatus,
@@ -460,7 +460,7 @@ export async function getDonorPortalData(
             status: 'waived',
           };
         }
-        if (tp.period <= curPeriod) {
+        if (pl.status === 'active' && tp.period <= curPeriod) {
           return {
             period: tp.period,
             shortLabel: tp.shortLabel,
@@ -480,30 +480,8 @@ export async function getDonorPortalData(
         };
       });
 
-      let arrearsCount = 0;
-      let arrearsAmount = 0;
-      let totalPaid = 0;
-      for (const p of plPeriods) {
-        totalPaid += p.paidAmount;
-        if ((p.status === 'unpaid' || p.status === 'partial') && p.period <= curPeriod) {
-          arrearsCount++;
-          arrearsAmount += Math.max(0, p.dueAmount - p.paidAmount);
-        }
-      }
-      // If an active pledge has periods up to curPeriod not yet materialized in pledge_periods, count them as unpaid.
-      if (pl.status === 'active') {
-        const cap = pl.endPeriod && pl.endPeriod < curPeriod ? pl.endPeriod : curPeriod;
-        let cursor = pl.startPeriod;
-        let guard = 0;
-        while (cursor <= cap && guard < 1200) {
-          if (!byPeriodStr.has(cursor)) {
-            arrearsCount++;
-            arrearsAmount += pl.amount;
-          }
-          cursor = nextPeriod(cursor, pl.frequency);
-          guard++;
-        }
-      }
+      const { count: arrearsCount, amount: arrearsAmount } = getPledgeArrears(pl, plPeriods, today);
+      const totalPaid = plPeriods.reduce((total, period) => total + period.paidAmount, 0);
       totalArrearsCount += arrearsCount;
       totalArrearsAmount += arrearsAmount;
 

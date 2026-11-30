@@ -70,6 +70,44 @@ export function currentPeriodFor(frequency: PledgeFrequency, entryDate: string):
   return frequency === 'monthly' ? entryDate.slice(0, 7) : entryDate.slice(0, 4);
 }
 
+export function getPledgeArrears(
+  pledge: PledgeRow,
+  periods: readonly PledgePeriodRow[],
+  today: string,
+  year?: number,
+): { count: number; amount: number } {
+  const current = currentPeriodFor(pledge.frequency, today);
+  const yearStart = year === undefined ? pledge.startPeriod : currentPeriodFor(pledge.frequency, `${year}-01-01`);
+  const yearEnd = year === undefined ? current : currentPeriodFor(pledge.frequency, `${year}-12-31`);
+  const start = pledge.startPeriod > yearStart ? pledge.startPeriod : yearStart;
+  let end = current < yearEnd ? current : yearEnd;
+  if (pledge.endPeriod && pledge.endPeriod < end) end = pledge.endPeriod;
+  if (start > end) return { count: 0, amount: 0 };
+
+  let count = 0;
+  let amount = 0;
+  let materialized = 0;
+  for (const period of periods) {
+    if (period.period < start || period.period > end) continue;
+    materialized++;
+    if (period.status === 'unpaid' || period.status === 'partial') {
+      count++;
+      amount += Math.max(0, period.dueAmount - period.paidAmount);
+    }
+  }
+
+  if (pledge.status === 'active') {
+    const elapsedYears = Number(end.slice(0, 4)) - Number(start.slice(0, 4));
+    const elapsed = pledge.frequency === 'yearly'
+      ? elapsedYears
+      : elapsedYears * 12 + Number(end.slice(5)) - Number(start.slice(5));
+    const missing = elapsed + 1 - materialized;
+    count += missing;
+    amount += missing * pledge.amount;
+  }
+  return { count, amount };
+}
+
 export function nextPeriod(period: string, frequency: PledgeFrequency): string {
   if (frequency === 'yearly') {
     return String(Number(period) + 1).padStart(4, '0');
