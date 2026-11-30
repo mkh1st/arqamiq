@@ -1,7 +1,5 @@
 # Handoff prompt for the Antigravity agent (written 2026-11-24)
 
-Paste everything below the line into the agent. It is self-contained.
-
 ---
 
 You are continuing **ArqamiQ** (আরকামিক), a multi-tenant, Bangla-first financial log and fund-management app for madrasas, mosques, orphanages and trusts in Bangladesh (~90% mobile use). Repo: `D:\laragon\www\arqamiq`, branch `main`, **local only**. Stack: Next.js 15 App Router, TypeScript strict, Drizzle + libSQL (Turso in production, a local file in dev/tests), Better Auth, next-intl (bn default, en), Tailwind, Vitest, Playwright (real Chrome, production build). Windows 11; Git Bash and PowerShell are both available.
