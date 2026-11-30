@@ -2,6 +2,7 @@ import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createClient, type Client } from '@libsql/client';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/libsql';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { migrateDb } from '@/db/migrate';
@@ -140,6 +141,7 @@ async function mustPost(
     headId: string;
     paymentMethodId: string;
     amount: number;
+    attachments?: { r2Key: string; mime: 'image/webp'; sizeBytes: number }[];
   },
 ) {
   const res = await postEntry(
@@ -157,6 +159,53 @@ async function mustPost(
 }
 
 describe('Nightly integrity checks (runIntegrityChecks)', () => {
+  it('reopens an isolated SQLite snapshot with balances, receipts, attachment references and ledger guards', async () => {
+    const h = await createTempDb();
+    try {
+      const tenantId = 't-restore';
+      const tenant = await seedTenantWithAdmin(h, tenantId, 'restore-fixture');
+      const r2Key = `${tenantId}/2026/11/01K3SS2X9A3RZBD6P0AZ8H7713.webp`;
+      await mustPost(h, tenant.ctx, {
+        type: 'income',
+        fundId: tenant.gfId,
+        headId: tenant.donHeadId,
+        paymentMethodId: tenant.cashId,
+        amount: 50_000,
+        attachments: [{ r2Key, mime: 'image/webp', sizeBytes: 200 }],
+      });
+      const snapshot = path.join(h.dir, 'restored.db').split(path.sep).join('/');
+      await h.exec('VACUUM INTO ?', [snapshot]);
+      await mustPost(h, tenant.ctx, {
+        type: 'income',
+        fundId: tenant.gfId,
+        headId: tenant.donHeadId,
+        paymentMethodId: tenant.cashId,
+        amount: 1_000,
+      });
+
+      const client = createClient({ url: `file:${snapshot}` });
+      try {
+        expect((await client.execute('PRAGMA integrity_check')).rows[0]?.integrity_check).toBe('ok');
+        expect((await client.execute('SELECT r2_key FROM attachments')).rows[0]?.r2_key).toBe(r2Key);
+        expect((await client.execute('SELECT COUNT(*) AS count FROM receipts')).rows[0]?.count).toBe(1);
+        expect((await client.execute("SELECT balance FROM ledger_accounts WHERE type = 'asset_cash'")).rows[0]?.balance).toBe(50_000);
+        const db = drizzle(client, { schema });
+        const summary = await runIntegrityChecks({ db, client }, { now: NOW });
+        expect(summary).toMatchObject({ scannedTenants: 1, alertsCreated: 0 });
+        await expect(withWrite(client, async (tx) => {
+          await tx.update(schema.journalEntries).set({ amount: 1 })
+            .where(eq(schema.journalEntries.tenantId, tenantId));
+        })).rejects.toMatchObject({
+          cause: { message: expect.stringContaining('LEDGER:POSTED_IMMUTABLE') },
+        });
+      } finally {
+        client.close();
+      }
+    } finally {
+      await h.close();
+    }
+  });
+
   it('returns 0 alerts on an empty database with zero tenants', async () => {
     const h = await createTempDb();
     try {
