@@ -46,6 +46,10 @@ describe('buildCsp (production)', () => {
     expect('upgrade-insecure-requests' in d).toBe(true);
     expect('upgrade-insecure-requests' in directives(buildCsp({ nonce: 'n', dev: true }))).toBe(false);
   });
+  it('reports violations to the same-origin collector in production', () => {
+    expect(d['report-uri']).toEqual(['/api/csp-report']);
+    expect(directives(buildCsp({ nonce: 'n', dev: true }))['report-uri']).toBeUndefined();
+  });
   it('never contains a wildcard source or an http: source', () => {
     const all = Object.values(d).flat();
     expect(all).not.toContain('*');

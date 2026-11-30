@@ -15,7 +15,7 @@ export async function requireSuperAdmin() {
   if (!session || !(await isPlatformAdminSession(db, session.session.id, user.id))) {
     throw new AuthzError('FORBIDDEN');
   }
-  return user;
+  return { ...user, sessionId: session.session.id };
 }
 
 /** Admin pages return the same response for every unauthorized visitor. */

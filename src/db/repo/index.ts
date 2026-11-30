@@ -1,7 +1,7 @@
 // The ONLY module application code may import from the database layer (lint enforces it).
 // It exposes the scoped repository and the context resolver, never the raw database or client.
 export { resolveCtx } from './context';
-export { createTenantDb } from './tenant-db';
+export { assertTenantWriteAccess, createTenantDb } from './tenant-db';
 export type { TenantDb, TenantReader, TenantWriter, TenantDbDeps, LedgerAccountSpec, TenantMemberRow } from './tenant-db';
 export { tables, EXEMPT_TABLES } from './tables';
 export type { TenantTable } from './tables';
@@ -57,15 +57,13 @@ export {
   findBalanceDriftForTenants,
   findTrialBalanceViolationsForTenants,
   findInterfundViolationsForTenants,
-  findReceiptAggregatesForTenants,
-  listReceiptSequencesForTenants,
+  listReceiptYearSnapshotsForTenants,
   insertIntegrityAlerts,
 } from './integrity';
 export type {
   IntegrityCheckType,
   BalanceDriftRow,
   TenantBalanceSumRow,
-  ReceiptYearAggregateRow,
-  ReceiptSequenceRow,
+  ReceiptYearSnapshotRow,
   NewIntegrityAlert,
 } from './integrity';

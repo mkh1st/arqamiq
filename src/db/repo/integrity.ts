@@ -21,19 +21,14 @@ export interface TenantBalanceSumRow {
   totalBalance: number;
 }
 
-export interface ReceiptYearAggregateRow {
+export interface ReceiptYearSnapshotRow {
   tenantId: string;
   year: number;
   rowCount: number;
   distinctSeqCount: number;
   minSeq: number | null;
   maxSeq: number | null;
-}
-
-export interface ReceiptSequenceRow {
-  tenantId: string;
-  year: number;
-  lastNo: number;
+  sequenceLastNo: number | null;
 }
 
 export interface NewIntegrityAlert {
@@ -171,46 +166,27 @@ export async function findInterfundViolationsForTenants(
 }
 
 /**
- * Computes per-(tenant, year) receipt sequence counts and bounds for gap verification.
+ * Reads receipt counts and counters in one statement so they share a snapshot.
  */
-export async function findReceiptAggregatesForTenants(
+export async function listReceiptYearSnapshotsForTenants(
   db: Db,
   tenantIds: readonly string[],
-): Promise<ReceiptYearAggregateRow[]> {
+): Promise<ReceiptYearSnapshotRow[]> {
   if (tenantIds.length === 0) return [];
-  const rows = await db
+  const aggregates = db
     .select({
       tenantId: s.receipts.tenantId,
       year: s.receipts.year,
-      rowCount: sql<number>`COUNT(*)`,
-      distinctSeqCount: sql<number>`COUNT(DISTINCT ${s.receipts.seq})`,
-      minSeq: sql<number | null>`MIN(${s.receipts.seq})`,
-      maxSeq: sql<number | null>`MAX(${s.receipts.seq})`,
+      rowCount: sql<number>`COUNT(*)`.as('row_count'),
+      distinctSeqCount: sql<number>`COUNT(DISTINCT ${s.receipts.seq})`.as('distinct_seq_count'),
+      minSeq: sql<number | null>`MIN(${s.receipts.seq})`.as('min_seq'),
+      maxSeq: sql<number | null>`MAX(${s.receipts.seq})`.as('max_seq'),
     })
     .from(s.receipts)
     .where(inArray(s.receipts.tenantId, [...tenantIds]))
     .groupBy(s.receipts.tenantId, s.receipts.year)
-    .orderBy(asc(s.receipts.tenantId), asc(s.receipts.year));
-
-  return rows.map((r) => ({
-    tenantId: r.tenantId,
-    year: Number(r.year),
-    rowCount: Number(r.rowCount),
-    distinctSeqCount: Number(r.distinctSeqCount),
-    minSeq: r.minSeq === null ? null : Number(r.minSeq),
-    maxSeq: r.maxSeq === null ? null : Number(r.maxSeq),
-  }));
-}
-
-/**
- * Lists `receipt_sequences` rows for `tenantIds`.
- */
-export async function listReceiptSequencesForTenants(
-  db: Db,
-  tenantIds: readonly string[],
-): Promise<ReceiptSequenceRow[]> {
-  if (tenantIds.length === 0) return [];
-  const rows = await db
+    .as('receipt_aggregates');
+  const sequences = db
     .select({
       tenantId: s.receiptSequences.tenantId,
       year: s.receiptSequences.year,
@@ -218,13 +194,23 @@ export async function listReceiptSequencesForTenants(
     })
     .from(s.receiptSequences)
     .where(inArray(s.receiptSequences.tenantId, [...tenantIds]))
-    .orderBy(asc(s.receiptSequences.tenantId), asc(s.receiptSequences.year));
+    .as('receipt_counters');
 
-  return rows.map((r) => ({
-    tenantId: r.tenantId,
-    year: Number(r.year),
-    lastNo: Number(r.lastNo),
-  }));
+  const tenantId = sql<string>`COALESCE(${aggregates.tenantId}, ${sequences.tenantId})`;
+  const year = sql<number>`COALESCE(${aggregates.year}, ${sequences.year})`.mapWith(Number);
+  return db
+    .select({
+      tenantId,
+      year,
+      rowCount: sql<number>`COALESCE(${aggregates.rowCount}, 0)`.mapWith(Number),
+      distinctSeqCount: sql<number>`COALESCE(${aggregates.distinctSeqCount}, 0)`.mapWith(Number),
+      minSeq: sql<number | null>`${aggregates.minSeq}`.mapWith(Number),
+      maxSeq: sql<number | null>`${aggregates.maxSeq}`.mapWith(Number),
+      sequenceLastNo: sequences.lastNo,
+    })
+    .from(aggregates)
+    .fullJoin(sequences, and(eq(aggregates.tenantId, sequences.tenantId), eq(aggregates.year, sequences.year)))
+    .orderBy(asc(tenantId), asc(year));
 }
 
 /**

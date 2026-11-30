@@ -113,6 +113,53 @@ const idCol = (t: unknown) => {
   return c;
 };
 
+/** Rechecks live tenant authorization inside an open write transaction. */
+export async function assertTenantWriteAccess(tx: Db, ctx: Ctx): Promise<void> {
+  if (!ctx.writable) throw new TenantError('TENANT_SUSPENDED');
+
+  const tenantId = ctx.tenant.id;
+  const [current] = await tx.select({
+    tenantStatus: tenants.status,
+    membershipRole: memberships.role,
+    userActive: users.isActive,
+    userSuperAdmin: users.isSuperAdmin,
+    userMustChangePassword: users.mustChangePassword,
+  }).from(tenants)
+    .leftJoin(memberships, and(
+      eq(memberships.tenantId, tenants.id),
+      eq(memberships.id, ctx.membership.id),
+      eq(memberships.userId, ctx.user.id),
+      eq(memberships.status, 'active'),
+    ))
+    .leftJoin(users, eq(users.id, memberships.userId))
+    .where(eq(tenants.id, tenantId)).limit(1);
+
+  if (!current) throw new TenantError('NOT_FOUND');
+  if (current.tenantStatus !== 'active') throw new TenantError('TENANT_SUSPENDED');
+  if (current.membershipRole !== ctx.role || !current.userActive) {
+    throw new TenantError('FORBIDDEN_FIELD');
+  }
+
+  if (!ctx.impersonation) return;
+  if (current.userSuperAdmin || current.userMustChangePassword) {
+    throw new TenantError('FORBIDDEN_FIELD');
+  }
+
+  const now = new Date();
+  const access = impersonationSessions;
+  const [active] = await tx.select({ id: access.id }).from(access)
+    .innerJoin(sessions, eq(sessions.id, ctx.impersonation.originalSessionId))
+    .innerJoin(users, eq(users.id, sessions.userId))
+    .where(and(
+      eq(access.id, ctx.impersonation.id), eq(access.tenantId, tenantId),
+      eq(access.targetUserId, ctx.user.id), eq(access.actorUserId, ctx.actor.id),
+      eq(access.mode, 'write'), isNull(access.endedAt), gt(access.expiresAt, now),
+      eq(sessions.userId, ctx.actor.id), gt(sessions.expiresAt, now),
+      eq(users.isActive, true), eq(users.isSuperAdmin, true),
+    )).limit(1);
+  if (!active) throw new TenantError('FORBIDDEN_FIELD');
+}
+
 /**
  * The tenant-scoped repository. Every query it builds carries `tenant_id = ctx.tenant.id`; insert stamps
  * it; update/get match id AND tenant. The raw database, client and execute() are not exposed.
@@ -354,24 +401,7 @@ export function createTenantDb(ctx: Ctx, { db, client }: TenantDbDeps, opts: { l
     async write(fn) {
       if (!ctx.writable) throw new TenantError('TENANT_SUSPENDED');
       return withWrite(client, async (tx) => {
-        if (ctx.impersonation) {
-          const now = new Date();
-          const access = impersonationSessions;
-          const [active] = await tx.select({ id: access.id }).from(access)
-            .innerJoin(sessions, eq(sessions.id, ctx.impersonation.originalSessionId))
-            .innerJoin(users, eq(users.id, sessions.userId))
-            .innerJoin(memberships, eq(memberships.id, ctx.membership.id))
-            .where(and(
-            eq(access.id, ctx.impersonation.id), eq(access.tenantId, tenantId),
-            eq(access.targetUserId, ctx.user.id), eq(access.actorUserId, ctx.actor.id),
-            eq(access.mode, 'write'), isNull(access.endedAt), gt(access.expiresAt, now),
-            eq(sessions.userId, ctx.actor.id), gt(sessions.expiresAt, now),
-            eq(users.isActive, true), eq(users.isSuperAdmin, true),
-            eq(memberships.tenantId, tenantId), eq(memberships.userId, ctx.user.id),
-            eq(memberships.status, 'active'), eq(memberships.role, ctx.role),
-          )).limit(1);
-          if (!active) throw new TenantError('FORBIDDEN_FIELD');
-        }
+        await assertTenantWriteAccess(tx, ctx);
         return fn(writer(tx));
       });
     },

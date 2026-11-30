@@ -56,7 +56,7 @@ function makeCtx(t: TenantFixture, userId: string, role: Role, opts?: { status?:
       status,
       modules: ALL_MODULES_ENABLED,
     },
-    membership: { id: ulid(), role, status: 'active' },
+    membership: { id: userId, role, status: 'active' },
     role,
     impersonation: null,
     writable,
@@ -90,8 +90,8 @@ async function setupTenant(tag: string, donorMobile: string): Promise<TenantFixt
   });
 
   await db.insert(schema.memberships).values([
-    { id: ulid(), tenantId, userId: adminId, role: 'inst_admin', status: 'active' },
-    { id: ulid(), tenantId, userId: collectorId, role: 'collector', status: 'active' },
+    { id: adminId, tenantId, userId: adminId, role: 'inst_admin', status: 'active' },
+    { id: collectorId, tenantId, userId: collectorId, role: 'collector', status: 'active' },
   ]);
 
   await seedTenant(db, tenantId);
@@ -140,7 +140,7 @@ async function setupTenant(tag: string, donorMobile: string): Promise<TenantFixt
       status: 'active',
       modules: ALL_MODULES_ENABLED,
     },
-    membership: { id: ulid(), role: 'inst_admin', status: 'active' },
+    membership: { id: adminId, role: 'inst_admin', status: 'active' },
     role: 'inst_admin',
     impersonation: null,
     writable: true,

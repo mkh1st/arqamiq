@@ -110,3 +110,18 @@ test('a form cannot post to another origin and the page cannot be framed', async
   expect((await violations()).join(' ')).toContain('form-action');
   expect((await request.get('/bn')).headers()['content-security-policy']).toContain("frame-ancestors 'none'");
 });
+
+test('CSP report collector accepts browser-format reports', async ({ page }) => {
+  const response = await page.goto('/bn');
+  expect(response?.headers()['content-security-policy']).toContain('report-uri /api/csp-report');
+
+  const status = await page.evaluate(async () => {
+    const response = await fetch('/api/csp-report', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/csp-report' },
+      body: JSON.stringify({ 'csp-report': { 'effective-directive': 'img-src', disposition: 'enforce' } }),
+    });
+    return response.status;
+  });
+  expect(status).toBe(204);
+});

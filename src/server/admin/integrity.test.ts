@@ -456,7 +456,20 @@ describe('Nightly integrity checks (runIntegrityChecks)', () => {
       // 3) t-rc-orphan: receipt_sequences has last_no = 2 with 0 receipts in 2025
       await h.exec("INSERT INTO receipt_sequences (tenant_id, year, last_no) VALUES ('t-rc-orphan', 2025, 2)");
 
-      const summary = await runIntegrityChecks({ db: h.db, client: h.client }, { now: NOW });
+      const receiptReads: string[] = [];
+      const db = drizzle(h.client, {
+        schema,
+        logger: {
+          logQuery(query) {
+            if (query.includes('"receipts"') || query.includes('"receipt_sequences"')) receiptReads.push(query);
+          },
+        },
+      });
+      const summary = await runIntegrityChecks({ db, client: h.client }, { now: NOW });
+      // Use one statement snapshot so a concurrent posting cannot skew the comparison.
+      expect(receiptReads).toHaveLength(1);
+      expect(receiptReads[0]).toContain('"receipts"');
+      expect(receiptReads[0]).toContain('"receipt_sequences"');
       expect(summary.scannedTenants).toBe(3);
       expect(summary.alertsCreated).toBe(3);
       expect(summary.checksFailedByType).toEqual({

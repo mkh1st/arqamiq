@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto';
 import { and, eq, or } from 'drizzle-orm';
 import type { Client } from '@libsql/client';
 import type { LibSQLDatabase } from 'drizzle-orm/libsql';
-import { insertAuditRow, type Ctx, type Role } from '@/db/repo';
+import { assertTenantWriteAccess, insertAuditRow, type Ctx, type Role } from '@/db/repo';
 import * as schema from '@/db/schema';
 import { withWrite } from '@/db/write';
 import { ulid } from '@/lib/ulid';
@@ -63,6 +63,7 @@ export async function createStaffUserAndMembership(
   const syntheticEmail = `${input.mobile}@phone.arqamiq.app`;
 
   return withWrite(deps.client, async (tx) => {
+    await assertTenantWriteAccess(tx, ctx);
     const [existing] = await tx
       .select({ id: schema.users.id })
       .from(schema.users)
@@ -150,19 +151,23 @@ export async function resetMemberTempPassword(
     meta?: { ipAddress?: string | null; userAgent?: string | null };
   },
 ): Promise<{ ok: true; tempPassword: string } | { ok: false; code: 'FORBIDDEN' | 'NOT_FOUND' }> {
-  const [target] = await deps.db
-    .select({ id: schema.users.id, isSuperAdmin: schema.users.isSuperAdmin })
-    .from(schema.users)
-    .where(eq(schema.users.id, input.targetUserId))
-    .limit(1);
-  if (!target) return { ok: false, code: 'NOT_FOUND' };
-  if (target.isSuperAdmin) return { ok: false, code: 'FORBIDDEN' };
-
   const authCtx = await deps.auth.$context;
   const tempPassword = generateTempPassword();
   const passwordHash = await authCtx.password.hash(tempPassword);
 
-  await withWrite(deps.client, async (tx) => {
+  return withWrite(deps.client, async (tx) => {
+    await assertTenantWriteAccess(tx, ctx);
+    const [target] = await tx.select({ isSuperAdmin: schema.users.isSuperAdmin })
+      .from(schema.memberships)
+      .innerJoin(schema.users, eq(schema.users.id, schema.memberships.userId))
+      .where(and(
+        eq(schema.memberships.id, input.membershipId),
+        eq(schema.memberships.tenantId, ctx.tenant.id),
+        eq(schema.memberships.userId, input.targetUserId),
+      )).limit(1);
+    if (!target) return { ok: false, code: 'NOT_FOUND' };
+    if (target.isSuperAdmin) return { ok: false, code: 'FORBIDDEN' };
+
     const updatedAcc = await tx
       .update(schema.authAccounts)
       .set({ password: passwordHash, updatedAt: new Date() })
@@ -201,9 +206,8 @@ export async function resetMemberTempPassword(
       ipAddress: input.meta?.ipAddress ?? null,
       userAgent: input.meta?.userAgent ?? null,
     });
+    return { ok: true, tempPassword };
   });
-
-  return { ok: true, tempPassword };
 }
 
 export interface PendingInvitationDto {

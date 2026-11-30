@@ -50,7 +50,7 @@ export function buildCsp({
     `form-action ${["'self'", ...formActionOrigins].join(' ')}`,
     `frame-ancestors 'none'`,
   ];
-  if (!dev) d.push('upgrade-insecure-requests');
+  if (!dev) d.push('upgrade-insecure-requests', 'report-uri /api/csp-report');
   return d.join('; ');
 }
 

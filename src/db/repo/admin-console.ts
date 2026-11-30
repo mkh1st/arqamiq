@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull } from 'drizzle-orm';
 import { integrityAlerts, sessions, tenants, users } from '../schema';
 import { withWrite, type Db } from '../write';
 import { insertAuditRow } from './audit';
@@ -8,7 +8,8 @@ export async function isPlatformAdminSession(db: Db, sessionId: string, userId: 
   const [session] = await db.select({ id: sessions.id }).from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.id, sessionId), eq(users.id, userId), eq(users.isSuperAdmin, true),
-      eq(users.isActive, true), isNull(sessions.impersonationSessionId)))
+      eq(users.isActive, true), eq(users.mustChangePassword, false), gt(sessions.expiresAt, new Date()),
+      isNull(sessions.impersonationSessionId)))
     .limit(1);
   return Boolean(session);
 }
@@ -57,11 +58,13 @@ type Status = typeof tenants.$inferSelect.status;
 export async function changePlatformTenantStatus(
   deps: TenantDbDeps,
   actorId: string,
+  sessionId: string,
   tenantId: string,
   expected: Status,
   status: Status,
-): Promise<boolean> {
+): Promise<boolean | null> {
   return withWrite(deps.client, async (tx) => {
+    if (!(await isPlatformAdminSession(tx, sessionId, actorId))) return null;
     const [updated] = await tx.update(tenants).set({ status, updatedAt: new Date() })
       .where(and(eq(tenants.id, tenantId), eq(tenants.status, expected))).returning({ id: tenants.id });
     if (!updated) return false;

@@ -46,7 +46,14 @@ it('isolates messages and votes, blocks read-only and collector writes, and audi
   await expect(submitFeedback({ ...a, role: 'collector' }, deps, input)).rejects.toMatchObject({ code: 'FORBIDDEN' });
   await expect(submitFeedback({ ...a, writable: false }, deps, input)).rejects.toMatchObject({ code: 'READ_ONLY' });
   await expect(submitFeedback(a, deps, { ...input, rating: 6 })).rejects.toThrow();
-  const id = await submitFeedback({ ...a, role: 'cashier' }, deps, input);
+  const cashier = { ...a.user, id: 'feedback-cashier', email: 'cashier@example.org' };
+  await db.insert(schema.users).values(cashier);
+  await db.insert(schema.memberships).values({
+    tenantId: a.tenant.id, userId: cashier.id, role: 'cashier', status: 'active',
+  });
+  const cashierCtx = await resolveCtx(db, cashier, a.tenant.slug);
+  expect(cashierCtx?.role).toBe('cashier');
+  const id = await submitFeedback(cashierCtx!, deps, input);
   await expect(listFeedback(b, deps)).resolves.toEqual([]);
   await expect(voteForFeedback(b, deps, id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
   await Promise.all([voteForFeedback(a, deps, id), voteForFeedback(a, deps, id)]);

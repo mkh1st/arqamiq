@@ -2,16 +2,14 @@ import { timingSafeEqual } from 'node:crypto';
 import {
   findBalanceDriftForTenants,
   findInterfundViolationsForTenants,
-  findReceiptAggregatesForTenants,
   findTrialBalanceViolationsForTenants,
   insertIntegrityAlerts,
-  listReceiptSequencesForTenants,
+  listReceiptYearSnapshotsForTenants,
   listTenantIdsBatch,
   type BalanceDriftRow,
   type IntegrityCheckType,
   type NewIntegrityAlert,
-  type ReceiptSequenceRow,
-  type ReceiptYearAggregateRow,
+  type ReceiptYearSnapshotRow,
   type TenantDbDeps,
 } from '@/db/repo';
 
@@ -47,77 +45,23 @@ function emptyChecksFailedByType(): Record<IntegrityCheckType, number> {
   };
 }
 
-function collectReceiptGaps(
-  tenantIds: readonly string[],
-  aggregates: readonly ReceiptYearAggregateRow[],
-  sequences: readonly ReceiptSequenceRow[],
-): Map<string, ReceiptGapDetail[]> {
-  const aggByTenant = new Map<string, Map<number, ReceiptYearAggregateRow>>();
-  for (const row of aggregates) {
-    let byYear = aggByTenant.get(row.tenantId);
-    if (!byYear) {
-      byYear = new Map();
-      aggByTenant.set(row.tenantId, byYear);
-    }
-    byYear.set(row.year, row);
-  }
-
-  const seqByTenant = new Map<string, Map<number, number>>();
-  for (const row of sequences) {
-    let byYear = seqByTenant.get(row.tenantId);
-    if (!byYear) {
-      byYear = new Map();
-      seqByTenant.set(row.tenantId, byYear);
-    }
-    byYear.set(row.year, row.lastNo);
-  }
-
+function collectReceiptGaps(rows: readonly ReceiptYearSnapshotRow[]): Map<string, ReceiptGapDetail[]> {
   const gapsByTenant = new Map<string, ReceiptGapDetail[]>();
-  for (const tenantId of tenantIds) {
-    const aggMap = aggByTenant.get(tenantId);
-    const seqMap = seqByTenant.get(tenantId);
-    if (!aggMap && !seqMap) continue;
+  for (const { tenantId, ...detail } of rows) {
+    const { rowCount, distinctSeqCount, minSeq, maxSeq, sequenceLastNo } = detail;
+    const hasGap =
+      rowCount === 0
+        ? sequenceLastNo !== null && sequenceLastNo !== 0
+        : minSeq !== 1 ||
+          maxSeq !== rowCount ||
+          distinctSeqCount !== maxSeq ||
+          (sequenceLastNo !== null && sequenceLastNo !== maxSeq);
+    if (!hasGap) continue;
 
-    const years = new Set<number>([
-      ...(aggMap ? aggMap.keys() : []),
-      ...(seqMap ? seqMap.keys() : []),
-    ]);
-    const sortedYears = [...years].sort((a, b) => a - b);
-    const gaps: ReceiptGapDetail[] = [];
-
-    for (const year of sortedYears) {
-      const agg = aggMap?.get(year);
-      const sequenceLastNo = seqMap?.get(year) ?? null;
-      const rowCount = agg?.rowCount ?? 0;
-      const distinctSeqCount = agg?.distinctSeqCount ?? 0;
-      const minSeq = agg?.minSeq ?? null;
-      const maxSeq = agg?.maxSeq ?? null;
-
-      const hasGap =
-        rowCount === 0
-          ? sequenceLastNo !== null && sequenceLastNo !== 0
-          : minSeq !== 1 ||
-            maxSeq !== rowCount ||
-            distinctSeqCount !== maxSeq ||
-            (sequenceLastNo !== null && sequenceLastNo !== maxSeq);
-
-      if (hasGap) {
-        gaps.push({
-          year,
-          rowCount,
-          distinctSeqCount,
-          minSeq,
-          maxSeq,
-          sequenceLastNo,
-        });
-      }
-    }
-
-    if (gaps.length > 0) {
-      gapsByTenant.set(tenantId, gaps);
-    }
+    const gaps = gapsByTenant.get(tenantId);
+    if (gaps) gaps.push(detail);
+    else gapsByTenant.set(tenantId, [detail]);
   }
-
   return gapsByTenant;
 }
 
@@ -162,13 +106,12 @@ export async function runIntegrityChecks(
     scannedTenants += tenantIds.length;
     cursor = tenantIds[tenantIds.length - 1]!;
 
-    const [drifts, trialViolations, interfundViolations, receiptAggs, receiptSeqs] =
+    const [drifts, trialViolations, interfundViolations, receiptSnapshots] =
       await Promise.all([
         findBalanceDriftForTenants(deps.db, tenantIds),
         findTrialBalanceViolationsForTenants(deps.db, tenantIds),
         findInterfundViolationsForTenants(deps.db, tenantIds),
-        findReceiptAggregatesForTenants(deps.db, tenantIds),
-        listReceiptSequencesForTenants(deps.db, tenantIds),
+        listReceiptYearSnapshotsForTenants(deps.db, tenantIds),
       ]);
 
     const batchAlerts: NewIntegrityAlert[] = [];
@@ -223,7 +166,7 @@ export async function runIntegrityChecks(
       });
     }
 
-    const receiptGapsByTenant = collectReceiptGaps(tenantIds, receiptAggs, receiptSeqs);
+    const receiptGapsByTenant = collectReceiptGaps(receiptSnapshots);
     for (const [tenantId, gaps] of receiptGapsByTenant) {
       checksFailedByType.receipt_gap += 1;
       batchAlerts.push({

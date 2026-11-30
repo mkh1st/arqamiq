@@ -90,6 +90,30 @@ afterAll(async () => {
 
 const tdb = (ctx: Ctx, c: Client = client) => createTenantDb(ctx, { db, client: c });
 
+describe('transaction-time tenant authorization', () => {
+  it.each(['suspension', 'disabled membership', 'changed role', 'deactivated user'] as const)(
+    'does not invoke the writer after %s',
+    async (change) => {
+      const id = `write-state-${++n}`;
+      const user = await mkUser(id);
+      await mkTenant(id, id);
+      await mkMember(id, user.id, 'cashier');
+      const ctx = (await resolveCtx(db, user, id))!;
+      const repo = tdb(ctx);
+      const stateChange = {
+        suspension: "UPDATE tenants SET status = 'suspended' WHERE id = ?",
+        'disabled membership': "UPDATE memberships SET status = 'disabled' WHERE tenant_id = ?",
+        'changed role': "UPDATE memberships SET role = 'collector' WHERE tenant_id = ?",
+        'deactivated user': 'UPDATE users SET is_active = 0 WHERE id = ?',
+      };
+      await exec(stateChange[change], [id]);
+      await expect(repo.write(async () => undefined)).rejects.toMatchObject({
+        code: change === 'suspension' ? 'TENANT_SUSPENDED' : 'FORBIDDEN_FIELD',
+      });
+    },
+  );
+});
+
 describe('resolveCtx: who is a member of the tenant in the URL', () => {
   it('resolves tenant, membership and role for an active member', async () => {
     expect(ctxA).toMatchObject({
