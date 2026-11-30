@@ -25,7 +25,7 @@ export default defineConfig({
   ],
   webServer: {
     // fresh migrated DB -> production build -> start. The DB is a local file recreated every run.
-    command: `npx tsx scripts/e2e-db.ts && npm run build && npm run start -- -p ${PORT}`,
+    command: `npx tsx scripts/e2e-db.ts && npm run build${process.env.E2E_WEBPACK === '1' ? ' -- --webpack' : ''} && node --import ./e2e/r2-head-fixture.mjs node_modules/next/dist/bin/next start -p ${PORT}`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: false,
     timeout: 300_000,

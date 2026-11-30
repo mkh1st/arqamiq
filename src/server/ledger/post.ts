@@ -6,6 +6,7 @@ import { fiscalYear, todayDhaka } from '@/lib/date';
 import { ulid } from '@/lib/ulid';
 import { audit } from '@/server/audit';
 import { assertWritable, requireCan, requireRole } from '@/server/auth/rbac';
+import { readR2Env, verifyVoucherUpload } from '@/server/uploads/r2';
 import { LedgerError, mapLedgerError, type ActionResult } from './errors';
 import { postEntrySchema, type AttachmentInput, type PostEntryInput } from './schemas';
 
@@ -32,6 +33,8 @@ export interface PostEntryOpts {
 }
 
 export interface PostEntryTxOpts extends PostEntryOpts {
+  /** Set only after verifying every expense attachment outside the write transaction. */
+  vouchersVerified?: boolean;
   /** Internal service flag (e.g. GATEWAY_FEE settlement expense); never exposed via `postEntry()`. */
   allowSystemHead?: boolean;
 }
@@ -221,6 +224,9 @@ export async function postEntryTx(
     if (input.amount >= voucherAbove && input.attachments.length === 0) {
       throw new LedgerError('VOUCHER_REQUIRED');
     }
+    if (input.attachments.length > 0 && !opts.vouchersVerified) {
+      throw new LedgerError('INVALID_ATTACHMENT');
+    }
   }
 
   // Step 3: Resolve / auto-create ledger accounts
@@ -374,9 +380,25 @@ export async function postEntry(
     validateAttachments(ctx.tenant.id, input.attachments);
 
     const tdb = createTenantDb(ctx, deps, { ledgerWriter: true });
+    let vouchersVerified = false;
+    if (input.type === 'expense' && input.attachments.length > 0) {
+      const [existing] = await tdb.select(tables.journalEntries, eq(tables.journalEntries.idempotencyKey, input.idempotencyKey));
+      if (!existing) {
+        if (new Set(input.attachments.map((attachment) => attachment.r2Key)).size !== input.attachments.length) {
+          throw new LedgerError('INVALID_ATTACHMENT');
+        }
+        const cfg = readR2Env(process.env);
+        const checks = await Promise.all(input.attachments.map((attachment) =>
+          verifyVoucherUpload(cfg, attachment, ctx.user.id, ctx.actor.id, input.idempotencyKey),
+        ));
+        if (!checks.every(Boolean)) throw new LedgerError('INVALID_ATTACHMENT');
+        vouchersVerified = true;
+      }
+    }
     const result = await tdb.write((w) =>
       postEntryTx(w, ctx, input, {
         now,
+        vouchersVerified,
         ipAddress: opts.ipAddress,
         userAgent: opts.userAgent,
       }),

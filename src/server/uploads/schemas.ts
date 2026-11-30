@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ALLOWED_ATTACHMENT_MIMES } from '@/server/ledger/schemas';
+import { ALLOWED_ATTACHMENT_MIMES, idempotencyKeySchema } from '@/server/ledger/schemas';
 
 export const MAX_ATTACHMENT_BYTES = 512_000; // 500 KB DB CHECK
 
@@ -14,6 +14,7 @@ export const ATTACHMENT_ENTITY_TYPES = [
 export const presignRequestSchema = z.object({
   mime: z.enum(ALLOWED_ATTACHMENT_MIMES),
   sizeBytes: z.number().int().min(1, 'invalid').max(MAX_ATTACHMENT_BYTES, 'tooLarge'),
+  expenseEntryKey: idempotencyKeySchema.optional(),
 });
 
 export const presignRouteBodySchema = presignRequestSchema.extend({

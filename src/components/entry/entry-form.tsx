@@ -121,6 +121,7 @@ export function EntryForm({
   }
 
   function handleSelectMode(nextMode: EntryMode) {
+    if (nextMode !== mode) setAttachments([]);
     setMode(nextMode);
     setFormErr(null);
     setServerErr(null);
@@ -129,6 +130,7 @@ export function EntryForm({
   function handleSelectKind(next: 'income' | 'expense') {
     if (next === 'expense' && !options.canExpense) return;
     setKind(next);
+    if (next !== kind) setAttachments([]);
     setSubtypeId(null);
     setFormErr(null);
     setServerErr(null);
@@ -568,8 +570,10 @@ export function EntryForm({
                 <EntryVoucher title={t('voucherSection')} threshold={labels.voucherThreshold} required={needsVoucher && attachments.length === 0}>
                   {localized(
                     <AttachmentPicker
+                      expenseEntryKey={idempotencyKey}
                       slug={options.slug}
                       disabled={!options.writable}
+                      onRemoved={(r2Key) => setAttachments((current) => current.filter((attachment) => attachment.r2Key !== r2Key))}
                       onUploaded={async (uploaded) => {
                         setAttachments((prev) => [...prev, ...uploaded]);
                         setFormErr(null);

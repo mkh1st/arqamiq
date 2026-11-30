@@ -4,10 +4,10 @@ import { tables, type Ctx, type TenantDbDeps } from '@/db/repo';
 import { createTenantDb } from '@/db/repo';
 import { ulid } from '@/lib/ulid';
 import { audit } from '@/server/audit';
-import { assertWritable, requireRole } from '@/server/auth/rbac';
+import { assertWritable, requireCan, requireRole } from '@/server/auth/rbac';
 import { LedgerError, mapLedgerError, type ActionResult } from '@/server/ledger/errors';
 import { isValidTenantR2Key } from '@/server/ledger/post';
-import { buildR2ObjectKey, MAX_GET_EXPIRES_SEC, MAX_PUT_EXPIRES_SEC, MIME_EXT, readR2Env, signR2Url } from './r2';
+import { bindVoucherKey, buildR2ObjectKey, MAX_GET_EXPIRES_SEC, MAX_PUT_EXPIRES_SEC, MIME_EXT, readR2Env, signR2Url } from './r2';
 import { getAttachmentUrlSchema, presignRequestSchema, saveAttachmentSchema } from './schemas';
 
 export type AttachmentRow = InferSelectModel<typeof tables.attachments>;
@@ -16,7 +16,7 @@ export interface PresignResultData {
   url: string;
   r2Key: string;
   method: 'PUT';
-  headers: { 'Content-Type': string };
+  headers: { 'Content-Type': string; 'If-None-Match'?: '*' };
   expiresInSec: number;
 }
 
@@ -48,12 +48,18 @@ export async function createUploadPresign(
     assertWritable(ctx);
     requireRole(ctx, 'collector');
     const cfg = readR2Env(env);
-    const r2Key = buildR2ObjectKey(ctx.tenant.id, parsed.data.mime, now);
+    const { expenseEntryKey, mime, sizeBytes } = parsed.data;
+    const baseKey = buildR2ObjectKey(ctx.tenant.id, mime, now);
+    if (expenseEntryKey) requireCan(ctx, 'entry.expense', {}, now);
+    const r2Key = expenseEntryKey
+      ? bindVoucherKey(cfg, { r2Key: baseKey, mime, sizeBytes }, ctx.user.id, ctx.actor.id, expenseEntryKey)
+      : baseKey;
     const url = signR2Url(cfg, {
       method: 'PUT',
       key: r2Key,
       contentType: parsed.data.mime,
       contentLength: parsed.data.sizeBytes,
+      createOnly: Boolean(expenseEntryKey),
       expiresInSec: MAX_PUT_EXPIRES_SEC,
       now,
     });
@@ -63,7 +69,7 @@ export async function createUploadPresign(
         url,
         r2Key,
         method: 'PUT',
-        headers: { 'Content-Type': parsed.data.mime },
+        headers: expenseEntryKey ? { 'Content-Type': mime, 'If-None-Match': '*' } : { 'Content-Type': mime },
         expiresInSec: MAX_PUT_EXPIRES_SEC,
       },
     };

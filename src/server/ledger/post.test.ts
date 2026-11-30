@@ -9,11 +9,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createClient, type Client } from '@libsql/client';
 import { drizzle } from 'drizzle-orm/libsql';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { migrateDb } from '@/db/migrate';
 import { resolveCtx, type Ctx, type CtxUser } from '@/db/repo';
 import * as schema from '@/db/schema';
 import { seedTenant } from '@/db/seed';
+import { createUploadPresign } from '@/server/uploads/service';
 import { postEntry, type LedgerDeps } from './post';
 
 let dir: string;
@@ -24,6 +25,11 @@ let seq = 0;
 // Fixed "now": 2026-11-24 12:00 Dhaka (= 06:00 UTC)
 const NOW = new Date('2026-11-24T06:00:00Z');
 const TODAY = '2026-11-24';
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 const exec = (sql: string, args: unknown[] = []) => client.execute({ sql, args: args as never });
 const rows = async (sql: string, args: unknown[] = []) => (await exec(sql, args)).rows as unknown as Record<string, unknown>[];
@@ -419,30 +425,68 @@ describe('income & expense recipes, auto-accounts, Dhaka dates, receipts, audit'
     );
     expect(missingVoucher).toEqual({ ok: false, code: 'VOUCHER_REQUIRED' });
 
-    const withVoucher = await postEntry(
-      tA.cashierCtx,
-      deps(),
-      {
-        type: 'expense',
-        fundId: tA.gfId,
-        headId: tA.foodHeadId,
-        paymentMethodId: tA.cashId,
-        amount: 100_000,
-        attachments: [
-          {
-            r2Key: `${tA.tenantId}/2026/11/01JB123456789ABCDEFGHJKMNP.webp`,
-            mime: 'image/webp',
-            sizeBytes: 64_000,
-            width: 1000,
-            height: 800,
-          },
-        ],
-        idempotencyKey: key('expV'),
-      },
-      { now: NOW },
-    );
+    const env = {
+      R2_ACCOUNT_ID: 'local-fixture',
+      R2_ACCESS_KEY_ID: 'fixture-access',
+      R2_SECRET_ACCESS_KEY: 'fixture-secret',
+      R2_BUCKET: 'fixture-vouchers',
+    };
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    const objectHead = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', objectHead);
+    async function voucher(expenseEntryKey: string, sizeBytes: number) {
+      const mime = 'image/webp' as const;
+      const signed = await createUploadPresign(tA.cashierCtx, env, { mime, sizeBytes, expenseEntryKey }, NOW);
+      if (!signed.ok) throw new Error('Voucher presign failed');
+      expect(signed.data.headers['If-None-Match']).toBe('*');
+      return { r2Key: signed.data.r2Key, mime, sizeBytes };
+    }
+
+    const unverified = await postEntry(tA.cashierCtx, deps(), {
+      type: 'expense',
+      fundId: tA.gfId,
+      headId: tA.foodHeadId,
+      paymentMethodId: tA.cashId,
+      amount: 100_000,
+      attachments: [{ r2Key: `${tA.tenantId}/2026/11/missing.webp`, mime: 'image/webp', sizeBytes: 1000 }],
+      idempotencyKey: key('expUnverified'),
+    }, { now: NOW });
+    expect(unverified).toEqual({ ok: false, code: 'INVALID_ATTACHMENT' });
+
+    const entryKey = key('expV');
+    const attachment = await voucher(entryKey, 64_000);
+    const submission = {
+      type: 'expense',
+      fundId: tA.gfId,
+      headId: tA.foodHeadId,
+      paymentMethodId: tA.cashId,
+      amount: 100_000,
+      attachments: [attachment],
+      idempotencyKey: entryKey,
+    };
+    expect(await postEntry(tA.cashierCtx, deps(), { ...submission, idempotencyKey: key('otherExpense') }, { now: NOW }))
+      .toEqual({ ok: false, code: 'INVALID_ATTACHMENT' });
+    expect(objectHead).not.toHaveBeenCalled();
+    const beforeAudit = await rows('SELECT COUNT(*) AS count FROM audit_logs WHERE tenant_id = ?', [tA.tenantId]);
+    for (const response of [
+      new Response(null, { status: 404 }),
+      new Response(null, { headers: { 'content-type': 'image/webp', 'content-length': '63999' } }),
+      new Response(null, { headers: { 'content-type': 'image/png', 'content-length': '64000' } }),
+    ]) {
+      objectHead.mockResolvedValueOnce(response);
+      expect(await postEntry(tA.cashierCtx, deps(), submission, { now: NOW })).toEqual({ ok: false, code: 'INVALID_ATTACHMENT' });
+    }
+    expect(await rows('SELECT id FROM journal_entries WHERE tenant_id = ? AND idempotency_key = ?', [tA.tenantId, entryKey])).toEqual([]);
+    expect(await rows('SELECT COUNT(*) AS count FROM audit_logs WHERE tenant_id = ?', [tA.tenantId])).toEqual(beforeAudit);
+    objectHead.mockResolvedValueOnce(new Response(null, { headers: { 'content-type': 'image/webp', 'content-length': '64000' } }));
+    const withVoucher = await postEntry(tA.cashierCtx, deps(), submission, { now: NOW });
     expect(withVoucher.ok).toBe(true);
     if (!withVoucher.ok) return;
+    objectHead.mockClear();
+    expect(await postEntry(tA.cashierCtx, deps(), submission, { now: NOW })).toEqual({
+      ok: true, data: { ...withVoucher.data, replay: true },
+    });
+    expect(objectHead).not.toHaveBeenCalled();
     const att = await rows("SELECT * FROM attachments WHERE tenant_id = ? AND entity_id = ?", [tA.tenantId, withVoucher.data.entry.id]);
     expect(att).toHaveLength(1);
     expect(att[0]).toMatchObject({
@@ -469,6 +513,8 @@ describe('income & expense recipes, auto-accounts, Dhaka dates, receipts, audit'
       );
       expect(customDenied).toEqual({ ok: false, code: 'VOUCHER_REQUIRED' });
 
+      const customEntryKey = key('expCustomV');
+      objectHead.mockResolvedValueOnce(new Response(null, { headers: { 'content-type': 'image/webp', 'content-length': '32000' } }));
       const customOk = await postEntry(
         tA.cashierCtx,
         deps(),
@@ -478,14 +524,8 @@ describe('income & expense recipes, auto-accounts, Dhaka dates, receipts, audit'
           headId: tA.foodHeadId,
           paymentMethodId: tA.cashId,
           amount: 50_000,
-          attachments: [
-            {
-              r2Key: `${tA.tenantId}/2026/11/01JB123456789ABCDEFGHJKMNQ.webp`,
-              mime: 'image/webp',
-              sizeBytes: 32_000,
-            },
-          ],
-          idempotencyKey: key('expCustomV'),
+          attachments: [await voucher(customEntryKey, 32_000)],
+          idempotencyKey: customEntryKey,
         },
         { now: NOW },
       );

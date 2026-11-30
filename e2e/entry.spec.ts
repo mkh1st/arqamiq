@@ -1,5 +1,7 @@
 import { createClient } from '@libsql/client';
 import { expect, test, type Page } from '@playwright/test';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 const PW = 'correct horse battery';
 const rnd = (n: number) => Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join('');
@@ -114,14 +116,14 @@ test('<= 5 taps income donation, Another entry preserves fund/head, Bangla decim
   expect(await violations()).toEqual([]);
 });
 
-test('expense enforces voucher >= threshold with real Chrome photo upload and blocks overdraft (I6)', async ({ page }) => {
+test('expense requires a verified voucher and blocks overdraft (I6)', async ({ page }) => {
   const violations = await watchViolations(page);
   const { slug, tenantId } = await signUpAndCreateInstitution(page);
   await page.goto(`/bn/t/${slug}/entry`);
 
-  // Post ৳500 income first so cash balance = ৳500 (50_000 poisha)
+  // Fund a voucher-required expense while leaving an overdraft case to test.
   await page.getByTestId('head-chip-DONATION').click();
-  await page.getByTestId('quick-amount-500').click();
+  await page.getByTestId('entry-amount-input').fill('1500');
   await page.getByTestId('entry-review-btn').click();
   await page.getByTestId('entry-confirm-btn').click();
   await expect(page.getByTestId('entry-receipt-card')).toBeVisible();
@@ -131,8 +133,7 @@ test('expense enforces voucher >= threshold with real Chrome photo upload and bl
   await page.getByTestId('entry-type-expense').click();
   await expect(page.getByTestId('entry-voucher-box')).toBeVisible();
 
-  // Attempt ৳1,200 (>= ৳1,000 threshold) WITHOUT voucher -> blocked cleanly before confirm sheet
-  await page.getByTestId('entry-amount-input').fill('1200');
+  await page.getByTestId('entry-amount-input').fill('2000');
   await page.getByTestId('entry-review-btn').click();
   await expect(page.getByTestId('error-state')).toContainText('ভাউচার');
   await expect(page.getByTestId('bottom-sheet')).toHaveCount(0);
@@ -151,7 +152,19 @@ test('expense enforces voucher >= threshold with real Chrome photo upload and bl
     const u8 = new Uint8Array(await blob.arrayBuffer());
     return btoa(String.fromCharCode(...u8));
   });
-  await page.route('https://e2e-only-account.r2.cloudflarestorage.com/**', (r) => r.fulfill({ status: 200, body: '' }));
+  let object: { file: string; bytes: Buffer } | undefined;
+  await page.route('https://e2e-only-account.r2.cloudflarestorage.com/**', async (route) => {
+    const request = route.request();
+    const name = new URL(request.url()).pathname.split('/').at(-1) ?? '';
+    expect(request.method()).toBe('PUT');
+    expect(request.headers()['if-none-match']).toBe('*');
+    expect(name).toMatch(/^[A-Z0-9]+-[a-f0-9]{64}\.webp$/);
+    object = {
+      file: join('node_modules', '.cache', 'arqamiq-e2e-r2', name),
+      bytes: request.postDataBuffer()!,
+    };
+    await route.fulfill({ status: 200, body: '' });
+  });
   await page.getByTestId('upload-file-input').setInputFiles({
     name: 'voucher.png',
     mimeType: 'image/png',
@@ -159,17 +172,27 @@ test('expense enforces voucher >= threshold with real Chrome photo upload and bl
   });
   await expect(page.getByTestId('upload-preview-list').locator('li')).toHaveCount(1);
 
-  // Confirm ৳1,200 expense with voucher -> I6 NEGATIVE_BALANCE error displayed in Bangla!
-  await page.getByTestId('entry-review-btn').click();
-  await page.getByTestId('entry-confirm-btn').click();
-  await expect(page.getByTestId('bottom-sheet').getByTestId('error-state')).toContainText('পর্যাপ্ত জমা নেই');
+  const uploaded = object!;
+  try {
+    // A successful PUT response alone does not establish that the object exists.
+    await page.getByTestId('entry-review-btn').click();
+    await page.getByTestId('entry-confirm-btn').click();
+    await expect(page.getByTestId('bottom-sheet').getByTestId('error-state')).toContainText('সংযুক্ত ফাইল');
+    expect(await rows("SELECT id FROM journal_entries WHERE tenant_id = ? AND type = 'expense'", [tenantId])).toEqual([]);
 
-  // Adjust to ৳400 (within ৳500 cash balance) and confirm -> succeeds with voucher saved!
-  await page.getByTestId('bottom-sheet-close').click();
-  await page.getByTestId('entry-amount-input').fill('400');
-  await page.getByTestId('entry-review-btn').click();
-  await page.getByTestId('entry-confirm-btn').click();
-  await expect(page.getByTestId('entry-receipt-card')).toBeVisible();
+    await mkdir(join('node_modules', '.cache', 'arqamiq-e2e-r2'), { recursive: true });
+    await writeFile(uploaded.file, uploaded.bytes);
+    await page.getByTestId('entry-confirm-btn').click();
+    await expect(page.getByTestId('bottom-sheet').getByTestId('error-state')).toContainText('পর্যাপ্ত জমা নেই');
+
+    await page.getByTestId('bottom-sheet-close').click();
+    await page.getByTestId('entry-amount-input').fill('1200');
+    await page.getByTestId('entry-review-btn').click();
+    await page.getByTestId('entry-confirm-btn').click();
+    await expect(page.getByTestId('entry-receipt-card')).toBeVisible();
+  } finally {
+    await rm(uploaded.file, { force: true });
+  }
 
   const atts = await rows('SELECT entity_type, mime FROM attachments WHERE tenant_id = ?', [tenantId]);
   expect(atts).toEqual([{ entity_type: 'journal_entry', mime: 'image/webp' }]);

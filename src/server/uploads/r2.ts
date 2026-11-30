@@ -1,4 +1,4 @@
-import { createHash, createHmac } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { todayDhaka } from '@/lib/date';
 import { ulid } from '@/lib/ulid';
 import type { AllowedUploadMime } from '@/lib/compress';
@@ -69,7 +69,8 @@ function encodeS3Path(raw: string): string {
 }
 
 export interface SignR2UrlOptions {
-  method: 'PUT' | 'GET';
+  method: 'PUT' | 'GET' | 'HEAD';
+  createOnly?: boolean;
   key: string;
   contentType?: string;
   /** When provided on PUT, binds Content-Length in SigV4 so R2 rejects payloads exceeding the signed size. */
@@ -112,6 +113,7 @@ export function signR2Url(cfg: R2Config, opts: SignR2UrlOptions): string {
     if (opts.contentLength !== undefined) {
       headerPairs.push(['content-length', String(opts.contentLength)]);
     }
+    if (opts.createOnly) headerPairs.push(['if-none-match', '*']);
   }
   headerPairs.sort(([a], [b]) => a.localeCompare(b));
   const signedHeaders = headerPairs.map(([k]) => k).join(';');
@@ -146,4 +148,39 @@ export function signR2Url(cfg: R2Config, opts: SignR2UrlOptions): string {
   const signature = hmac(kSigning, stringToSign).toString('hex');
 
   return `${cfg.endpoint}${canonicalUri}?${canonicalQuery}&X-Amz-Signature=${signature}`;
+}
+
+interface VoucherUpload {
+  r2Key: string;
+  mime: AllowedUploadMime;
+  sizeBytes: number;
+}
+
+// Bind the object key to a single expense submission, tenant, effective user and real actor.
+export function bindVoucherKey(cfg: R2Config, upload: VoucherUpload, userId: string, actorId: string, entryKey: string): string {
+  const { r2Key, mime, sizeBytes } = upload;
+  const signature = hmac(cfg.secretAccessKey, JSON.stringify(['expense-voucher', cfg.bucket, r2Key, mime, sizeBytes, userId, actorId, entryKey]));
+  const dot = r2Key.lastIndexOf('.');
+  return `${r2Key.slice(0, dot)}-${signature.toString('hex')}${r2Key.slice(dot)}`;
+}
+
+export async function verifyVoucherUpload(
+  cfg: R2Config,
+  upload: VoucherUpload,
+  userId: string,
+  actorId: string,
+  entryKey: string,
+): Promise<boolean> {
+  const match = /^(.*)-([a-f0-9]{64})(\.[a-z0-9]+)$/.exec(upload.r2Key);
+  if (!match || match[3] !== `.${MIME_EXT[upload.mime]}`) return false;
+  const expected = bindVoucherKey(cfg, { ...upload, r2Key: match[1] + match[3] }, userId, actorId, entryKey);
+  if (!timingSafeEqual(Buffer.from(upload.r2Key), Buffer.from(expected))) return false;
+
+  const url = signR2Url(cfg, { method: 'HEAD', key: upload.r2Key, expiresInSec: 30 });
+  const response = await fetch(url, { method: 'HEAD', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(5000) });
+  if (response.status === 404) return false;
+  if (!response.ok) throw new Error('Voucher storage unavailable');
+  return response.status === 200
+    && response.headers.get('content-type') === upload.mime
+    && response.headers.get('content-length') === String(upload.sizeBytes);
 }

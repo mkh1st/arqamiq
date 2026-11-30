@@ -20,14 +20,16 @@ interface PreviewItem extends UploadedAttachment {
 
 interface AttachmentPickerProps {
   slug: string;
+  expenseEntryKey?: string;
   disabled?: boolean;
   maxFiles?: number;
   onUploaded?: (items: UploadedAttachment[]) => Promise<void> | void;
+  onRemoved?: (r2Key: string) => void;
 }
 
 const KNOWN_UPLOAD_ERRORS = new Set(['FORBIDDEN', 'TENANT_SUSPENDED', 'READ_ONLY', 'INVALID_INPUT', 'SERVER_ERROR']);
 
-export function AttachmentPicker({ slug, disabled = false, maxFiles = 5, onUploaded }: AttachmentPickerProps) {
+export function AttachmentPicker({ slug, expenseEntryKey, disabled = false, maxFiles = 5, onUploaded, onRemoved }: AttachmentPickerProps) {
   const t = useTranslations('uploads');
   const inputId = useId();
   const cameraId = useId();
@@ -72,7 +74,7 @@ export function AttachmentPicker({ slug, disabled = false, maxFiles = 5, onUploa
         const presignRes = await fetch('/api/upload/presign', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ slug, mime: part.mime, sizeBytes: part.sizeBytes }),
+          body: JSON.stringify({ slug, mime: part.mime, sizeBytes: part.sizeBytes, expenseEntryKey }),
         });
         const presignJson = (await presignRes.json().catch(() => null)) as
           | { ok: true; data: { url: string; r2Key: string; headers: Record<string, string> } }
@@ -126,6 +128,7 @@ export function AttachmentPicker({ slug, disabled = false, maxFiles = 5, onUploa
   }
 
   function removeItem(r2Key: string) {
+    onRemoved?.(r2Key);
     setItems((prev) => {
       const target = prev.find((i) => i.r2Key === r2Key);
       if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);

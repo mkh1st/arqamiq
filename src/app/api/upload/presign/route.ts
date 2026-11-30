@@ -48,6 +48,7 @@ export async function POST(req: Request) {
   const res = await createUploadPresign(ctx, process.env, {
     mime: parsed.data.mime,
     sizeBytes: parsed.data.sizeBytes,
+    expenseEntryKey: parsed.data.expenseEntryKey,
   });
   if (!res.ok) {
     const status =
