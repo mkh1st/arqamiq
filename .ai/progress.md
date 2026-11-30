@@ -236,3 +236,17 @@ P13-S02: three subagents completed authorization, receipt integrity and CSP repo
 - `e2e/csp.spec.ts`
 
 ---
+
+## 2026-11-30 01:39 UTC — Phase P13: Production deploy on Vercel + Turso with release security review
+
+**Status**: 🔄 in progress
+**Next action**: Restore Vercel sign-in, identify the production Vercel project and Turso database, and complete production backup, migration and live rollout verification
+
+### Notes
+P13-S02 local serial pre-release gate passed. c92a439 fixes a Chrome pagination test race where auto-load removed the fallback button before the test queried it. Final evidence: 703 serial Vitest tests, 125 ledger checks, 313 one-worker production Chrome tests at 360/375/1280px, typecheck, lint and i18n. Isolated launch dashboard 141462 B gzip and 900 ms LCP; entry 149308 B and 804 ms. Verified disposable SQLite cleanup. Three subagents checked hosting access, release evidence and Android readiness in parallel. No Vercel authentication or named Vercel/Turso production targets. Production backup, migration, live auth/CSP/cron and merchant sandbox evidence remain open. Android depends on the production origin. No push or deployment.
+
+### Files changed
+- `.ai/ledger.json`
+- `e2e/transactions.spec.ts`
+
+---
