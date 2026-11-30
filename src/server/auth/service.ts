@@ -1,4 +1,4 @@
-import { APIError } from 'better-auth';
+import { isAPIError } from 'better-auth/api';
 import { and, eq, ne, or } from 'drizzle-orm';
 import type { Client } from '@libsql/client';
 import type { LibSQLDatabase } from 'drizzle-orm/libsql';
@@ -128,7 +128,7 @@ export async function signUp(d: AuthDeps, input: unknown): Promise<SignUpResult>
       setCookies: setCookiesOf(res.headers),
     };
   } catch (e) {
-    const code = e instanceof APIError ? String((e.body as { code?: string } | undefined)?.code ?? '') : '';
+    const code = isAPIError(e) ? String((e.body as { code?: string } | undefined)?.code ?? '') : '';
     if (/USER_ALREADY_EXISTS/.test(code)) return { ok: false, code: 'ACCOUNT_EXISTS' };
     // Two simultaneous sign-ups: the loser hits the UNIQUE index and Better Auth reports a generic failure.
     // Whatever the wrapper says, if the account now exists that is the real reason.
@@ -189,7 +189,7 @@ export async function signIn(d: AuthDeps, input: unknown): Promise<SignInResult>
     await authEvent(d, res.response.user.id, 'auth.signin.success');
     return { ok: true, user: toPublic(u!), setCookies: setCookiesOf(res.headers) };
   } catch (e) {
-    if (e instanceof APIError && (e.status === 401 || e.status === 400 || e.status === 'UNAUTHORIZED' || e.status === 'BAD_REQUEST')) {
+    if (isAPIError(e) && (e.status === 401 || e.status === 400 || e.status === 'UNAUTHORIZED' || e.status === 'BAD_REQUEST')) {
       await authEvent(d, null, 'auth.signin.failure', { identifierHash: idKey });
       return { ok: false, code: 'INVALID_CREDENTIALS' };
     }
