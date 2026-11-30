@@ -186,8 +186,8 @@ test('paginates >20 rows with load-more, filters cleanly, reverses entry into VO
   // Trigger infinite scroll (or click fallback if observer didn't fire yet) to reveal all >= 23 rows
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   const loadMoreBtn = page.getByTestId('tx-load-more-btn');
-  if (await loadMoreBtn.isEnabled().catch(() => false)) {
-    await loadMoreBtn.click({ force: true }).catch(() => undefined);
+  if (await loadMoreBtn.isVisible()) {
+    await loadMoreBtn.click({ timeout: 1_000 }).catch(() => undefined);
   }
   await expect(loadMoreBtn).toHaveCount(0);
   expect(await rowLocator.count()).toBeGreaterThanOrEqual(23);
