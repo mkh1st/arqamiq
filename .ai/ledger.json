@@ -6,14 +6,16 @@
     "id": "P13-S02",
     "title": "Production deploy on Vercel + Turso with release security review",
     "details": "Live production with migrations + triggers applied and a passed security review.",
-    "next_action": "Restore Vercel authentication and confirm the production Vercel project and Turso database, then close release review findings and run the full serial gate on the release candidate",
+    "next_action": "Restore Vercel sign-in and confirm the production Vercel project and Turso database, run the full serial browser release gate and verify the production rollout",
     "files": [
       "vercel.json",
       ".env.example"
     ],
     "notes": [
       "2026-11-30: Independent auth and payment reviews and Android readiness check completed in parallel. Local commit 0d49f4f disables raw Better Auth password change, enforces password change before upload presigning, and prevents temporary credential issuance during impersonation. Typecheck, lint, 695 serial Vitest tests, i18n, 125 ledger checks, and 51 targeted production Chrome tests (360/375/1280px) passed on disposable SQLite.",
-      "2026-11-30: Production blocked on Vercel sign-in and confirmation of the Vercel project and Turso database. No production resources changed. Remaining review items: transaction-time revocation and suspension checks, consistent integrity receipt snapshot, CSP reporting and production cron proof, and merchant sandbox confirmation before enabling live bKash. Full serial Chrome release gate remains due on the final candidate."
+      "2026-11-30: Production blocked on Vercel sign-in and confirmation of the Vercel project and Turso database. No production resources changed. Remaining review items: transaction-time revocation and suspension checks, consistent integrity receipt snapshot, CSP reporting and production cron proof, and merchant sandbox confirmation before enabling live bKash. Full serial Chrome release gate remains due on the final candidate.",
+      "2026-11-30: c2dbd6c closes local release findings for transaction-time tenant/role/impersonation checks, staff credential transactions and platform suspension, one-statement integrity receipt snapshots, and bounded privacy-preserving CSP reporting. All 703 serial Vitest, 125 ledger checks, and 48 targeted production Chrome tests at 360/375/1280px passed. Typecheck, lint, and i18n passed. Disposable SQLite files removed.",
+      "2026-11-30: Production still needs Vercel sign-in and a confirmed Vercel project and Turso database. Full serial browser release gate, Turso migration/transaction and backup checks, live report-only CSP and first-day cron verification remain due. Live bKash still needs merchant sandbox proof. Android remains dependent on the production origin."
     ]
   },
   "meta": {
@@ -76,7 +78,8 @@
       "2026-11-29: Phase P11 closed. Full npm run verify passed: typecheck, lint, 51 Vitest files/693 tests, i18n, 125 ledger smoke checks, 309 Chrome tests at 360/375/1280px. The separate P13-S01 launch case passed functionality/LCP but remains open for full initial gzip size.",
       "2026-11-29: P13-S01 performance improvements verified and committed without closing the step. Dashboard/entry still exceed full initial 150000-byte gzip target.",
       "2026-11-29: P13-S01 completed in 1b6f9db. Strict 360px production Chrome budget and persisted launch journey passed. Next P13-S02 release security review and production deployment.",
-      "2026-11-30: P13-S02 release review and local auth hardening (0d49f4f) verified. P13-S02 remains blocked on production access and unfinished release checks."
+      "2026-11-30: P13-S02 release review and local auth hardening (0d49f4f) verified. P13-S02 remains blocked on production access and unfinished release checks.",
+      "2026-11-30: P13-S02 local release review fixes verified and committed (c2dbd6c). Production access and rollout verification remain pending."
     ]
   },
   "agent_protocol": [
@@ -2985,7 +2988,9 @@
       "completed_at": null,
       "notes": [
         "2026-11-30: Independent auth and payment reviews and Android readiness check completed in parallel. Local commit 0d49f4f disables raw Better Auth password change, enforces password change before upload presigning, and prevents temporary credential issuance during impersonation. Typecheck, lint, 695 serial Vitest tests, i18n, 125 ledger checks, and 51 targeted production Chrome tests (360/375/1280px) passed on disposable SQLite.",
-        "2026-11-30: Production blocked on Vercel sign-in and confirmation of the Vercel project and Turso database. No production resources changed. Remaining review items: transaction-time revocation and suspension checks, consistent integrity receipt snapshot, CSP reporting and production cron proof, and merchant sandbox confirmation before enabling live bKash. Full serial Chrome release gate remains due on the final candidate."
+        "2026-11-30: Production blocked on Vercel sign-in and confirmation of the Vercel project and Turso database. No production resources changed. Remaining review items: transaction-time revocation and suspension checks, consistent integrity receipt snapshot, CSP reporting and production cron proof, and merchant sandbox confirmation before enabling live bKash. Full serial Chrome release gate remains due on the final candidate.",
+        "2026-11-30: c2dbd6c closes local release findings for transaction-time tenant/role/impersonation checks, staff credential transactions and platform suspension, one-statement integrity receipt snapshots, and bounded privacy-preserving CSP reporting. All 703 serial Vitest, 125 ledger checks, and 48 targeted production Chrome tests at 360/375/1280px passed. Typecheck, lint, and i18n passed. Disposable SQLite files removed.",
+        "2026-11-30: Production still needs Vercel sign-in and a confirmed Vercel project and Turso database. Full serial browser release gate, Turso migration/transaction and backup checks, live report-only CSP and first-day cron verification remain due. Live bKash still needs merchant sandbox proof. Android remains dependent on the production origin."
       ]
     },
     {
@@ -3028,6 +3033,6 @@
       ]
     }
   ],
-  "last_saved": "2026-11-30T00:30:45Z",
-  "last_full_progress_save": "2026-11-30T00:30:45Z"
+  "last_saved": "2026-11-30T00:59:59Z",
+  "last_full_progress_save": "2026-11-30T00:59:59Z"
 }

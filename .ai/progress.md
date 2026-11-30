@@ -216,3 +216,23 @@ P13-S02 release readiness. Three subagents reviewed auth/tenancy/impersonation, 
 - `src/app/api/upload/presign/route.ts`
 
 ---
+
+## 2026-11-30 00:59 UTC — Phase P13: Production deploy on Vercel + Turso with release security review
+
+**Status**: 🔄 in progress
+**Next action**: Restore Vercel sign-in and confirm the production Vercel project and Turso database, run the full serial browser release gate and verify the production rollout
+
+### Notes
+P13-S02: three subagents completed authorization, receipt integrity and CSP reporting in parallel. Commit c2dbd6c rechecks tenant/role and impersonation at write time, applies the guard to credential transactions, rechecks platform sessions for tenant suspension, reads receipt counters and aggregates in one snapshot, and adds a bounded CSP collector that logs only directive and mode. Typecheck, lint, 703 serial Vitest tests, i18n, 125 ledger checks and 48 targeted production Chrome tests at 360/375/1280px passed on disposable SQLite. Vercel sign-in and verified production Vercel/Turso targets are outstanding. Full serial browser gate, production database/backup checks, live CSP/cron and bKash merchant sandbox proof remain due. No push, deploy or migration. Android depends on production.
+
+### Files changed
+- `.ai/ledger.json`
+- `src/db/repo/tenant-db.ts`
+- `src/server/auth/staff.ts`
+- `src/db/repo/admin-console.ts`
+- `src/db/repo/integrity.ts`
+- `src/server/admin/integrity.ts`
+- `src/app/api/csp-report/route.ts`
+- `e2e/csp.spec.ts`
+
+---
