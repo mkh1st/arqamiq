@@ -200,3 +200,19 @@ P13-S01 completed in 1b6f9db. Three subagents worked on navigation, entry, and r
 - `src/components/entry/entry-secondary-fields.tsx`
 
 ---
+
+## 2026-11-30 00:30 UTC — Phase P13: Production deploy on Vercel + Turso with release security review
+
+**Status**: 🔄 in progress
+**Next action**: Restore Vercel authentication and confirm the production Vercel project and Turso database, then close release review findings and run the full serial gate on the release candidate
+
+### Notes
+P13-S02 release readiness. Three subagents reviewed auth/tenancy/impersonation, payments/integrity, and Android prerequisites. Local commit 0d49f4f closes three auth guard gaps. Typecheck, lint, 695 serial Vitest tests, i18n, 125 ledger checks and 51 targeted production Chrome tests at 360/375/1280px passed on disposable SQLite. Vercel sign-in and named production targets remain outstanding. Before release, close transaction-time revocation, consistent receipt snapshot and CSP reporting checks, verify cron on production and keep live bKash pending merchant sandbox proof. Full serial Chrome release gate remains due on the final candidate. Android depends on production HTTPS origin and signing certificate fingerprint. No push, deployment or production migration.
+
+### Files changed
+- `.ai/ledger.json`
+- `src/server/auth/auth.ts`
+- `src/server/settings/users.ts`
+- `src/app/api/upload/presign/route.ts`
+
+---
