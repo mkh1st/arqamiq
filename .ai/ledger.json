@@ -19,7 +19,8 @@
       "2026-11-30: Local T5 gate passed for c92a439: 703 serial Vitest tests, 125 ledger checks, and all 313 one-worker production Chrome tests at 360/375/1280px, plus typecheck, lint and i18n. Fixed a pagination test race exposed by the first serial run. Isolated launch measured dashboard 141462 B gzip / 900 ms LCP and entry 149308 B / 804 ms. Verified disposable SQLite cleanup.",
       "2026-11-30: Independent hosting, release evidence and Android readiness checks confirmed production remains blocked on Vercel sign-in and named production Vercel/Turso targets. Production backup, migration, live auth, CSP, cron and merchant verification remain open. Android depends on production HTTPS.",
       "2026-11-30: a720f86 uses the Better Auth API error predicate after Webpack Chrome exposed incorrect login error handling across bundles. Typecheck, lint, 186 targeted Vitest tests, 125 isolated ledger checks, and 51 production Chrome auth and PWA tests at 360/375/1280px passed on disposable SQLite with Webpack. Default Turbopack CSS worker exited before Chrome startup in both attempts. The full release gate remains due on the final candidate.",
-      "2026-11-30: Three parallel checks confirmed missing Vercel sign-in and project linkage, no named Turso target or backup/restore proof, and the Android dependency on the production HTTPS origin. No production changes."
+      "2026-11-30: Three parallel checks confirmed missing Vercel sign-in and project linkage, no named Turso target or backup/restore proof, and the Android dependency on the production HTTPS origin. No production changes.",
+      "2026-11-30: User reported 313 Chrome tests passed in 14.9 minutes. Dashboard 141462 B gzip, 704 ms LCP, 71.7 ms TTFB; entry 149308 B gzip, 608 ms LCP, 71.5 ms TTFB. Both routes met the JavaScript and LCP budgets. Supplied output confirms the browser leg; other full-gate command output was not supplied. Production access and rollout verification remain open."
     ]
   },
   "meta": {
@@ -2999,7 +3000,8 @@
         "2026-11-30: Local T5 gate passed for c92a439: 703 serial Vitest tests, 125 ledger checks, and all 313 one-worker production Chrome tests at 360/375/1280px, plus typecheck, lint and i18n. Fixed a pagination test race exposed by the first serial run. Isolated launch measured dashboard 141462 B gzip / 900 ms LCP and entry 149308 B / 804 ms. Verified disposable SQLite cleanup.",
         "2026-11-30: Independent hosting, release evidence and Android readiness checks confirmed production remains blocked on Vercel sign-in and named production Vercel/Turso targets. Production backup, migration, live auth, CSP, cron and merchant verification remain open. Android depends on production HTTPS.",
         "2026-11-30: a720f86 uses the Better Auth API error predicate after Webpack Chrome exposed incorrect login error handling across bundles. Typecheck, lint, 186 targeted Vitest tests, 125 isolated ledger checks, and 51 production Chrome auth and PWA tests at 360/375/1280px passed on disposable SQLite with Webpack. Default Turbopack CSS worker exited before Chrome startup in both attempts. The full release gate remains due on the final candidate.",
-        "2026-11-30: Three parallel checks confirmed missing Vercel sign-in and project linkage, no named Turso target or backup/restore proof, and the Android dependency on the production HTTPS origin. No production changes."
+        "2026-11-30: Three parallel checks confirmed missing Vercel sign-in and project linkage, no named Turso target or backup/restore proof, and the Android dependency on the production HTTPS origin. No production changes.",
+        "2026-11-30: User reported 313 Chrome tests passed in 14.9 minutes. Dashboard 141462 B gzip, 704 ms LCP, 71.7 ms TTFB; entry 149308 B gzip, 608 ms LCP, 71.5 ms TTFB. Both routes met the JavaScript and LCP budgets. Supplied output confirms the browser leg; other full-gate command output was not supplied. Production access and rollout verification remain open."
       ]
     },
     {
@@ -3043,6 +3045,6 @@
       ]
     }
   ],
-  "last_saved": "2026-11-30T09:50:47Z",
-  "last_full_progress_save": "2026-11-30T09:50:47Z"
+  "last_saved": "2026-11-30T10:49:07Z",
+  "last_full_progress_save": "2026-11-30T10:49:07Z"
 }

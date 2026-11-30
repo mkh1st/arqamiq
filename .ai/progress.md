@@ -265,3 +265,17 @@ P13 release prep. Three subagents checked Vercel, Turso, and Android in parallel
 - `.ai/progress.md`
 
 ---
+
+## 2026-11-30 10:49 UTC — Phase P13: Production deploy on Vercel + Turso with release security review
+
+**Status**: 🔄 in progress
+**Next action**: Restore Vercel sign-in, identify the production Vercel project and Turso database, and complete production backup, migration and live rollout verification
+
+### Notes
+2026-11-30: User reported 313 Chrome tests passed in 14.9 minutes. Dashboard 141462 B gzip, 704 ms LCP, 71.7 ms TTFB; entry 149308 B gzip, 608 ms LCP, 71.5 ms TTFB. Both routes met the JavaScript and LCP budgets. Supplied output confirms the browser leg; other full-gate command output was not supplied. Production access and rollout verification remain open.
+
+### Files changed
+- `.ai/ledger.json`
+- `.ai/progress.md`
+
+---
