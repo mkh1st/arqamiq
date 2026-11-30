@@ -46,6 +46,10 @@ afterAll(async () => {
   try { rmSync(dir, { recursive: true, force: true }); } catch { /* temp dir: the OS cleans it */ }
 });
 
+it('routes password changes through the application action', () => {
+  expect(auth.options.disabledPaths).toContain('/change-password');
+});
+
 describe('sign up', () => {
   it('with an email: creates user, hashed credential, session, and returns a session cookie', async () => {
     const email = `Admin${++n}@Example.COM`;

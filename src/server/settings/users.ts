@@ -321,6 +321,7 @@ export async function addOrInviteMember(
       };
     }
 
+    if (ctx.impersonation) throw new UserSettingsError('FORBIDDEN');
     const name = trimText(input.name ?? '');
     if (name.length === 0) {
       throw new UserSettingsError('NAME_REQUIRED', { name: ['required'] });

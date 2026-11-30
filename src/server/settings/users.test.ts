@@ -135,6 +135,14 @@ afterAll(async () => {
 });
 
 describe('P5-S02 CR06: new account temp password, claim attack block, forced change & CR05 reset', () => {
+  it('limits temporary credential issuance to regular staff sessions', async () => {
+    const impersonating: Ctx = { ...adminA, impersonation: { id: 'access', mode: 'write', originalSessionId: 'operator' } };
+    const result = await addOrInviteMember(impersonating, { auth, db, client, secret: SECRET }, {
+      name: 'New staff', mobile: nextMobile(), role: 'cashier', headIds: [],
+    });
+    expect(result).toEqual({ ok: false, code: 'FORBIDDEN' });
+  });
+
   it('creates new user with one-time temp password (never audited in clear), blocks signup claim attack, and forces password change', async () => {
     const mobile = nextMobile();
     const res = await addOrInviteMember(

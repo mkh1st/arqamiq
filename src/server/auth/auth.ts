@@ -108,7 +108,7 @@ export function createAuth({ db, secret, baseURL, nextCookies: useNextCookies = 
     },
     // The raw HTTP sign-up/sign-in routes would skip our validation, mobile normalisation and rate limits.
     // Sign-up and sign-in only happen through src/server/auth/service.ts (server actions).
-    disabledPaths: ['/sign-up/email', '/sign-in/email'],
+    disabledPaths: ['/sign-up/email', '/sign-in/email', '/change-password'],
     rateLimit: { enabled: true, storage: 'database', window: 60, max: 60 },
     plugins: useNextCookies ? [nextCookies()] : [],
   });

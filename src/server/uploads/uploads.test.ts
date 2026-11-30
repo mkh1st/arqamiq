@@ -371,7 +371,7 @@ describe('createUploadPresign(), saveAttachment() & getSignedAttachmentUrl()', (
 
 describe('POST /api/upload/presign route handler', () => {
   it('returns 401 unauthenticated, 404 non-member, 403 suspended, 400 invalid input, 200 valid, 503 missing R2 env', async () => {
-    let signedInUser: CtxUser | null = null;
+    let signedInUser: (CtxUser & { mustChangePassword?: boolean }) | null = null;
     vi.doMock('@/server/auth/session', () => ({ currentUser: async () => signedInUser }));
     vi.doMock('@/server/auth/auth', () => ({ getAuth: () => ({ db, client }) }));
 
@@ -389,6 +389,10 @@ describe('POST /api/upload/presign route handler', () => {
     // 404 when signed in as non-member (tenant B user requesting tenant A)
     signedInUser = tB.adminUser;
     expect((await POST(req({ slug: tA.slug, mime: 'image/webp', sizeBytes: 5000 }))).status).toBe(404);
+
+    // Staff must set their own password before using tenant uploads.
+    signedInUser = { ...tA.adminUser, mustChangePassword: true };
+    expect((await POST(req({ slug: tA.slug, mime: 'image/webp', sizeBytes: 5000 }))).status).toBe(403);
 
     // 503 when R2 env missing
     signedInUser = tA.adminUser;

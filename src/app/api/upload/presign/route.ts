@@ -21,6 +21,10 @@ export async function POST(req: Request) {
     return Response.json({ ok: false, code: 'UNAUTHENTICATED' }, { status: 401 });
   }
 
+  if (user.mustChangePassword) {
+    return Response.json({ ok: false, code: 'FORBIDDEN' }, { status: 403 });
+  }
+
   let body: unknown;
   try {
     body = await req.json();
