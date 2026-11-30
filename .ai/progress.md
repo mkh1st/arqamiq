@@ -250,3 +250,18 @@ P13-S02 local serial pre-release gate passed. c92a439 fixes a Chrome pagination 
 - `e2e/transactions.spec.ts`
 
 ---
+
+## 2026-11-30 09:50 UTC — Phase P13: Production deploy on Vercel + Turso with release security review
+
+**Status**: 🔄 in progress
+**Next action**: Restore Vercel sign-in, identify the production Vercel project and Turso database, and complete production backup, migration and live rollout verification
+
+### Notes
+P13 release prep. Three subagents checked Vercel, Turso, and Android in parallel. a720f86 fixed Better Auth error recognition across bundles. Typecheck, lint, 186 targeted Vitest tests, 125 isolated ledger checks and 51 production Chrome auth/PWA checks at 360/375/1280px passed with Webpack and disposable SQLite. Turbopack CSS worker failed before Chrome. Production still needs Vercel sign-in, confirmed Vercel/Turso targets and backup/restore verification. Android manifest and PWA proof passed locally. Signed Android build and fullscreen proof require production HTTPS. No push, migration or deployment.
+
+### Files changed
+- `src/server/auth/service.ts`
+- `.ai/ledger.json`
+- `.ai/progress.md`
+
+---
