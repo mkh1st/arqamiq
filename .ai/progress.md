@@ -279,3 +279,22 @@ P13 release prep. Three subagents checked Vercel, Turso, and Android in parallel
 - `.ai/progress.md`
 
 ---
+
+## 2026-11-30 23:41 UTC — Phase P13: Verify uploaded vouchers before posting voucher-required expenses
+
+**Status**: 🔄 in progress
+**Next action**: Prove signed voucher PUT, HEAD and authorized GET against an isolated private R2 bucket, including mobile interruption and repeat submission, then close independent review.
+
+### Notes
+Advanced P13-S04 (a15b13b), P13-S06 (0c877b7) and P13-S07 (f4c83e8). Typecheck, lint, 61 targeted Vitest tests, 125 ledger checks and 39 Chrome tests at 360/375/1280 px passed using disposable SQLite and a fresh Webpack production build. Pending isolated R2 voucher proof, wider finance reconciliation and owner decision on per-account balances, plus staging recovery and real Android measurements. P13 stays open.
+
+### Files changed
+- `src/server/ledger/post.ts`
+- `src/server/uploads/r2.ts`
+- `e2e/entry.spec.ts`
+- `src/server/reports/dashboard.ts`
+- `src/server/ledger/pledge.ts`
+- `e2e/reports.spec.ts`
+- `src/server/admin/integrity.test.ts`
+
+---

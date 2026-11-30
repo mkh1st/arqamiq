@@ -1,32 +1,28 @@
 {
   "project": "ArqamiQ — Intelligent Ledger for Modern Institutions",
-  "stack": "Next.js 15 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
+  "stack": "Next.js 16 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
   "current_phase": "P13",
   "current_task": {
-    "id": "P13-S02",
-    "title": "Production deploy on Vercel + Turso with release security review",
-    "details": "Live production with migrations + triggers applied and a passed security review.",
-    "next_action": "Restore Vercel sign-in, identify the production Vercel project and Turso database, and complete production backup, migration and live rollout verification",
+    "id": "P13-S04",
+    "title": "Verify uploaded vouchers before posting voucher-required expenses",
+    "details": "A committed voucher-required expense always references a verified, tenant-scoped R2 upload.",
+    "next_action": "Prove signed voucher PUT, HEAD and authorized GET against an isolated private R2 bucket, including mobile interruption and repeat submission, then close independent review.",
     "files": [
-      "vercel.json",
-      ".env.example"
+      "src/server/uploads/",
+      "src/server/ledger/post.ts",
+      "src/server/ledger/post.test.ts",
+      "e2e/entry.spec.ts"
     ],
     "notes": [
-      "2026-11-30: Independent auth and payment reviews and Android readiness check completed in parallel. Local commit 0d49f4f disables raw Better Auth password change, enforces password change before upload presigning, and prevents temporary credential issuance during impersonation. Typecheck, lint, 695 serial Vitest tests, i18n, 125 ledger checks, and 51 targeted production Chrome tests (360/375/1280px) passed on disposable SQLite.",
-      "2026-11-30: Production blocked on Vercel sign-in and confirmation of the Vercel project and Turso database. No production resources changed. Remaining review items: transaction-time revocation and suspension checks, consistent integrity receipt snapshot, CSP reporting and production cron proof, and merchant sandbox confirmation before enabling live bKash. Full serial Chrome release gate remains due on the final candidate.",
-      "2026-11-30: c2dbd6c closes local release findings for transaction-time tenant/role/impersonation checks, staff credential transactions and platform suspension, one-statement integrity receipt snapshots, and bounded privacy-preserving CSP reporting. All 703 serial Vitest, 125 ledger checks, and 48 targeted production Chrome tests at 360/375/1280px passed. Typecheck, lint, and i18n passed. Disposable SQLite files removed.",
-      "2026-11-30: Production still needs Vercel sign-in and a confirmed Vercel project and Turso database. Full serial browser release gate, Turso migration/transaction and backup checks, live report-only CSP and first-day cron verification remain due. Live bKash still needs merchant sandbox proof. Android remains dependent on the production origin.",
-      "2026-11-30: Local T5 gate passed for c92a439: 703 serial Vitest tests, 125 ledger checks, and all 313 one-worker production Chrome tests at 360/375/1280px, plus typecheck, lint and i18n. Fixed a pagination test race exposed by the first serial run. Isolated launch measured dashboard 141462 B gzip / 900 ms LCP and entry 149308 B / 804 ms. Verified disposable SQLite cleanup.",
-      "2026-11-30: Independent hosting, release evidence and Android readiness checks confirmed production remains blocked on Vercel sign-in and named production Vercel/Turso targets. Production backup, migration, live auth, CSP, cron and merchant verification remain open. Android depends on production HTTPS.",
-      "2026-11-30: a720f86 uses the Better Auth API error predicate after Webpack Chrome exposed incorrect login error handling across bundles. Typecheck, lint, 186 targeted Vitest tests, 125 isolated ledger checks, and 51 production Chrome auth and PWA tests at 360/375/1280px passed on disposable SQLite with Webpack. Default Turbopack CSS worker exited before Chrome startup in both attempts. The full release gate remains due on the final candidate.",
-      "2026-11-30: Three parallel checks confirmed missing Vercel sign-in and project linkage, no named Turso target or backup/restore proof, and the Android dependency on the production HTTPS origin. No production changes.",
-      "2026-11-30: User reported 313 Chrome tests passed in 14.9 minutes. Dashboard 141462 B gzip, 704 ms LCP, 71.7 ms TTFB; entry 149308 B gzip, 608 ms LCP, 71.5 ms TTFB. Both routes met the JavaScript and LCP budgets. Supplied output confirms the browser leg; other full-gate command output was not supplied. Production access and rollout verification remain open."
+      "2026-12-01: post.ts currently checks tenant key format and attachment count. Upload signing checks request metadata, while posting does not confirm that R2 has the object.",
+      "2026-12-01: Expense voucher presigns bind the R2 key to the tenant, effective uploader, real actor, expense idempotency key, MIME and byte count. New expense posts verify signed HEAD before taking the SQLite write lock. Matching committed retries use the existing entry. Voucher PUTs are conditional on the object being absent. Remaining: independently review the change and prove signed PUT, HEAD, authorised GET and mobile interruption against a private isolated R2 bucket whose CORS allows If-None-Match.",
+      "2026-12-01: Local commit a15b13b. Production Chrome entry and upload specs passed 21/21 across 360, 375 and 1280 px using a disposable object fixture and SQLite. The postEntry integration tests reject missing and mismatched objects before writing, and prove a matching committed replay skips R2. Real-bucket evidence is outstanding."
     ]
   },
   "meta": {
     "schema_version": "2.0",
     "created": "2026-11-24",
-    "updated": "2026-11-30",
+    "updated": "2026-12-01",
     "bootstrapped_by": "Claude Code (Opus 5.5) following .ai/protocols/bootstrap.md",
     "phase_sources": [
       ".ai/CONTEXT.md",
@@ -85,7 +81,9 @@
       "2026-11-29: P13-S01 completed in 1b6f9db. Strict 360px production Chrome budget and persisted launch journey passed. Next P13-S02 release security review and production deployment.",
       "2026-11-30: P13-S02 release review and local auth hardening (0d49f4f) verified. P13-S02 remains blocked on production access and unfinished release checks.",
       "2026-11-30: P13-S02 local release review fixes verified and committed (c2dbd6c). Production access and rollout verification remain pending.",
-      "2026-11-30: P13-S02 local serial release gate passed at c92a439. Production access and live verification remain blocked."
+      "2026-11-30: P13-S02 local serial release gate passed at c92a439. Production access and live verification remain blocked.",
+      "2026-12-01: Production-readiness audit added P13-S04-S08 and CR08, and synced CONTEXT to the active stack and release evidence. Production remains blocked. Next is P13-S04.",
+      "2026-12-01: Advanced P13-S04, S06 and S07 in parallel. Typecheck, lint, 61 targeted Vitest tests, 125 ledger smoke checks and 39 production Chrome checks passed. Chrome used a fresh Webpack build in a separate cache directory because the existing .next directory was locked. P13 and all three items remain open for external acceptance evidence or owner decisions."
     ]
   },
   "agent_protocol": [
@@ -307,7 +305,7 @@
       "date": "2026-11-24",
       "status": "open",
       "title": "Password recovery for mobile-only users",
-      "detail": "There is no way to recover a forgotten password: mobile-only users have no e-mail, and there is no SMS/WhatsApp integration (SMS is deliberately out of scope for v1). Options: (a) inst_admin resets a member's password (interim, planned in P5-S02), (b) Super Admin reset for the last admin, (c) WhatsApp/SMS OTP later, (d) e-mail reset for e-mail users. Needs the user's decision, especially for the LAST admin of an institution who forgets their password.",
+      "detail": "There is no way to recover a forgotten password: mobile-only users have no e-mail, and there is no SMS/WhatsApp integration (SMS is deliberately out of scope for v1). Options: (a) inst_admin resets a member's password (interim, planned in P5-S02), (b) Super Admin reset for the last admin, (c) WhatsApp/SMS OTP later, (d) e-mail reset for e-mail users. Needs the user's decision, especially for the LAST admin of an institution who forgets their password. 2026-12-01 audit: P5-S02 implemented a teammate temporary-password reset, but a sole administrator still needs an owner-approved, audited recovery process. Define identity proof and session revocation under P13-S08.",
       "raised_by_step": "P2-S01"
     },
     {
@@ -326,6 +324,14 @@
       "title": "Full income-expense app: loans both ways, bank deposit/withdraw, profit-loss, institution-type presets",
       "detail": "User request 2026-11-26: funds can borrow or lend (debt records per party, part repayments), cash<->bank/mobile moves inside a fund, profit-loss report, and the app must suit shops, small businesses, committees, clubs, schools and madrasas by choosing an institution type first.",
       "decision": "2026-11-26 user chose: loans both ways (payable + receivable); no interest field (principal only, any extra is a normal head); institution-type presets at signup (madrasah, mosque, school, orphanage/trust, shop/business, club, committee, personal) that seed funds, heads and modules, admin can toggle modules later; cash<->bank moves with optional slip photo. Steps P0-S06, P2-S05, P5-S05, P8-S02, P8-S03, P9-S05."
+    },
+    {
+      "id": "CR08",
+      "date": "2026-12-01",
+      "status": "open",
+      "title": "Decide what public receipts expose and how shared links are handled",
+      "detail": "The public share-token DTO includes payer/donor and collector names plus financial details. Agree which fields public verification needs and the retention and access-revocation policy with the owner. Preserve immutable receipt identity, void verification and staff-only access to private fields. Track release decision in P13-S08.",
+      "raised_by_step": "P13-S08"
     }
   ],
   "open_questions_ref": "No open-questions file yet. Ask the human; record each answer as a new decisions[] entry.",
@@ -2951,7 +2957,7 @@
       "phase": "P13",
       "title": "Production deploy on Vercel + Turso with release security review",
       "done": false,
-      "next": true,
+      "next": false,
       "status": "blocked",
       "depends_on": [
         "P13-S01"
@@ -2965,14 +2971,16 @@
         "Turso prod DB, npm run db:migrate",
         "Vercel env vars (CONTEXT §12)",
         "Full serial test suite (T5) + independent security review",
-        "Backups / point-in-time restore confirmed"
+        "Backups / point-in-time restore confirmed",
+        "Close P13-S04 through P13-S08 before onboarding production tenants. These appended steps can proceed locally or on isolated staging while production access is blocked."
       ],
       "files": [
         "vercel.json",
         ".env.example"
       ],
       "acceptance": [
-        "Integrity cron green on production after first day"
+        "Integrity cron green on production after first day",
+        "P13-S04 through P13-S08 are closed with evidence. Record exact Vercel deploy commit, named Vercel/Turso/R2 targets and authorised rollout verification."
       ],
       "security": [
         "Secrets only in Vercel env; CRON_SECRET and ENCRYPTION_KEY rotated from dev values"
@@ -2986,10 +2994,10 @@
         "Tenancy, auth, payments, impersonation end to end"
       ],
       "verify": [
-        "On real Turso: confirm recursive_triggers is ON inside a write transaction (INSERT OR REPLACE over an audit row must fail)",
+        "On an isolated remote Turso database: confirm recursive_triggers is ON inside a write transaction (INSERT OR REPLACE over an audit row must fail)",
         "Production: CSP_REPORT_ONLY=1 for the first deploy, watch for violations, then enforce; add a violation reporting endpoint",
         "Vercel env: TURSO_DATABASE_URL, TURSO_AUTH_TOKEN, BETTER_AUTH_SECRET (new random 48+ chars), BETTER_AUTH_URL=https://<domain>; run npm run db:migrate against Turso first. Then check on the real site: signup, login, logout, lockout, x-forwarded-for really is the client IP.",
-        "On real Turso: withWrite (BEGIN IMMEDIATE, pragmas inside the transaction, COMMIT) and the nested-call guard behave as in the local file tests; check write queue behaviour under concurrent requests"
+        "On an isolated remote Turso database: withWrite (BEGIN IMMEDIATE, pragmas inside the transaction, COMMIT) and the nested-call guard behave as in the local file tests; check write queue behaviour under concurrent requests"
       ],
       "completed_at": null,
       "notes": [
@@ -3001,7 +3009,10 @@
         "2026-11-30: Independent hosting, release evidence and Android readiness checks confirmed production remains blocked on Vercel sign-in and named production Vercel/Turso targets. Production backup, migration, live auth, CSP, cron and merchant verification remain open. Android depends on production HTTPS.",
         "2026-11-30: a720f86 uses the Better Auth API error predicate after Webpack Chrome exposed incorrect login error handling across bundles. Typecheck, lint, 186 targeted Vitest tests, 125 isolated ledger checks, and 51 production Chrome auth and PWA tests at 360/375/1280px passed on disposable SQLite with Webpack. Default Turbopack CSS worker exited before Chrome startup in both attempts. The full release gate remains due on the final candidate.",
         "2026-11-30: Three parallel checks confirmed missing Vercel sign-in and project linkage, no named Turso target or backup/restore proof, and the Android dependency on the production HTTPS origin. No production changes.",
-        "2026-11-30: User reported 313 Chrome tests passed in 14.9 minutes. Dashboard 141462 B gzip, 704 ms LCP, 71.7 ms TTFB; entry 149308 B gzip, 608 ms LCP, 71.5 ms TTFB. Both routes met the JavaScript and LCP budgets. Supplied output confirms the browser leg; other full-gate command output was not supplied. Production access and rollout verification remain open."
+        "2026-11-30: User reported 313 Chrome tests passed in 14.9 minutes. Dashboard 141462 B gzip, 704 ms LCP, 71.7 ms TTFB; entry 149308 B gzip, 608 ms LCP, 71.5 ms TTFB. Both routes met the JavaScript and LCP budgets. Supplied output confirms the browser leg; other full-gate command output was not supplied. Production access and rollout verification remain open.",
+        "2026-12-01: Production readiness audit found incomplete app payment flows, mandatory voucher verification, a pledge arrears discrepancy, and missing sign-off and operating evidence. Release requirements are tracked in P13-S04 through P13-S08. P13-S02 remains blocked on production access and release readiness.",
+        "2026-12-01: Local audit ran typecheck, lint, 45 focused posting/payment/integrity tests and all 125 ledger smoke checks on disposable SQLite. Previous 313-browser-test results are historical evidence.",
+        "2026-12-01: 26 targeted loan, pledge, dashboard, report and P&L tests passed locally. The missing-materialised-period discrepancy is tracked with cross-view acceptance in P13-S06."
       ]
     },
     {
@@ -3021,30 +3032,323 @@
       "goal": "A ~1 MB APK wrapping the production PWA.",
       "actions": [
         "Bubblewrap init/build",
-        "/.well-known/assetlinks.json"
+        "/.well-known/assetlinks.json",
+        "Record the canonical HTTPS origin, Android package ID and distribution route. Match Digital Asset Links to the certificate that signs the installed app."
       ],
       "files": [
         "public/.well-known/assetlinks.json",
         "android/*"
       ],
       "acceptance": [
-        "APK opens full-screen without URL bar"
+        "APK opens full-screen without URL bar",
+        "On a real Android phone, verify fullscreen from the distributed build, bn/en navigation, auth/resume and tenant switch, camera/upload/retry, PDF/WhatsApp, and offline/reconnect without a duplicate post."
       ],
       "security": [
-        "Signing key kept out of repo"
+        "Signing key kept out of repo",
+        "Verify the published Digital Asset Links association for the actual distribution signing certificate, and confirm logout prevents access to protected content."
       ],
       "risk": "routine",
       "review": "none",
       "pitfalls": [],
       "review_focus": [],
-      "verify": [],
+      "verify": [
+        "Record device/browser version, signed build, hosted Digital Asset Links result and actual phone flow outcomes against the confirmed HTTPS origin."
+      ],
       "completed_at": null,
       "notes": [
         "Needs the production domain from P13-S02 for assetlinks.json.",
         "2026-11-30: Two local manifest tests and 18 PWA Chrome checks at 360/375/1280px passed. JDK, Android SDK, ADB and apksigner are present. Bubblewrap, the signed wrapper, hosted Digital Asset Links and on-device fullscreen proof remain pending production HTTPS."
       ]
+    },
+    {
+      "id": "P13-S04",
+      "phase": "P13",
+      "title": "Verify uploaded vouchers before posting voucher-required expenses",
+      "done": false,
+      "next": true,
+      "status": "in_progress",
+      "depends_on": [
+        "P3-S01",
+        "P3-S03"
+      ],
+      "refs": [
+        "LEDGER_RULES.md §5.2",
+        "CONTEXT.md §4.5, §15"
+      ],
+      "goal": "A committed voucher-required expense always references a verified, tenant-scoped R2 upload.",
+      "actions": [
+        "Bind attachment verification to the uploader, tenant, business purpose and actual R2 object before posting.",
+        "Keep object-store requests outside the ledger write transaction. Define safe retry behaviour when upload or posting succeeds but the response is lost."
+      ],
+      "files": [
+        "src/server/uploads/",
+        "src/server/ledger/post.ts",
+        "src/server/ledger/post.test.ts",
+        "e2e/entry.spec.ts"
+      ],
+      "acceptance": [
+        "Absent, incomplete or mismatched uploads cannot satisfy the voucher rule. A failed validation creates no financial or audit side effects.",
+        "Same verified submission retries without a duplicate entry. Prove upload and retrieval against an isolated R2 bucket."
+      ],
+      "security": [
+        "Vouchers remain private and accessible only to the authorised tenant role."
+      ],
+      "risk": "critical",
+      "pitfalls": [
+        "Treating key shape or client-reported metadata as proof of upload.",
+        "Holding the shared database write lock during an object-store call."
+      ],
+      "review_focus": [
+        "Object verification boundary, association with the posting user and transaction rollback."
+      ],
+      "verify": [
+        "npx vitest run src/server/ledger/post.test.ts src/server/uploads/uploads.test.ts",
+        "npx playwright test e2e/entry.spec.ts",
+        "Isolated R2 PUT/verification/GET evidence, including mobile interruption and repeat submission."
+      ],
+      "notes": [
+        "2026-12-01: post.ts currently checks tenant key format and attachment count. Upload signing checks request metadata, while posting does not confirm that R2 has the object.",
+        "2026-12-01: Expense voucher presigns bind the R2 key to the tenant, effective uploader, real actor, expense idempotency key, MIME and byte count. New expense posts verify signed HEAD before taking the SQLite write lock. Matching committed retries use the existing entry. Voucher PUTs are conditional on the object being absent. Remaining: independently review the change and prove signed PUT, HEAD, authorised GET and mobile interruption against a private isolated R2 bucket whose CORS allows If-None-Match.",
+        "2026-12-01: Local commit a15b13b. Production Chrome entry and upload specs passed 21/21 across 360, 375 and 1280 px using a disposable object fixture and SQLite. The postEntry integration tests reject missing and mismatched objects before writing, and prove a matching committed replay skips R2. Real-bucket evidence is outstanding."
+      ],
+      "review": "required",
+      "completed_at": null
+    },
+    {
+      "id": "P13-S05",
+      "phase": "P13",
+      "title": "Complete and prove donor payment flows before live enablement",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P10-S01",
+        "P10-S02",
+        "P13-S04"
+      ],
+      "refs": [
+        "LEDGER_RULES.md §5.8",
+        "CONTEXT.md §7, §15"
+      ],
+      "goal": "Donors can complete the approved payment flows and operators can reconcile confirmed payments exactly once.",
+      "actions": [
+        "Wire donor-facing bKash initiation and return handling and the planned bank-slip self-submission, or record an explicit launch-scope decision from the owner for deferred modes.",
+        "Confirm the actual merchant callback/signature contract and fee timing in the sandbox. Define and prove pending and confirmed-but-unposted recovery, including a posting failure after provider success."
+      ],
+      "files": [
+        "src/server/payments/",
+        "src/app/api/webhooks/bkash/route.ts",
+        "src/app/[locale]/(donor)/",
+        "src/components/donors/donor-portal-view.tsx",
+        "e2e/payments-reconcile.spec.ts"
+      ],
+      "acceptance": [
+        "Each enabled mode is proven through its app entry point on mobile, with one receipt and one gross income post, separate fees when applicable, and an operator-visible outcome for pending or failed reconciliation.",
+        "Successful provider payment can be reconciled after an interrupted return or local write failure. Verify duplicate delivery, cancellation, and locked-period behaviour."
+      ],
+      "security": [
+        "Provider-side confirmation is required before posting. Before live credentials are used, confirm the merchant contract, role and tenant scope, and secret custody."
+      ],
+      "risk": "critical",
+      "pitfalls": [
+        "Mistaking test-only checkout callers for a user journey.",
+        "Assuming the provider has the same callback contract or retries as the mocked gateway."
+      ],
+      "review_focus": [
+        "Independent review of enabled modes, merchant callback, idempotent recovery and isolated sandbox proof."
+      ],
+      "verify": [
+        "npx vitest run src/server/payments/bkash.test.ts src/server/payments/reconcile.test.ts",
+        "npx playwright test e2e/payments-reconcile.spec.ts",
+        "Merchant sandbox evidence for each enabled bKash flow and mobile browser proof of each enabled donor mode."
+      ],
+      "notes": [
+        "2026-12-01: createBkashCheckoutIntent has no app caller. Donor portal shows static Bangla QR, and manual slip entry is wired through staff reconciliation."
+      ],
+      "review": "required",
+      "completed_at": null
+    },
+    {
+      "id": "P13-S06",
+      "phase": "P13",
+      "title": "Reconcile pledge arrears, loan dues, profit-loss and daily calculations",
+      "done": false,
+      "next": false,
+      "status": "in_progress",
+      "depends_on": [
+        "P6-S02",
+        "P6-S03",
+        "P8-S02",
+        "P8-S03",
+        "P9-S02",
+        "P9-S05"
+      ],
+      "refs": [
+        "LEDGER_RULES.md §5.5, §5.9, §5.10, §8",
+        "CONTEXT.md §10, §15",
+        "CR07"
+      ],
+      "goal": "Dashboard, donor portal, reports and exports agree on dues and financial totals for the same scope and Dhaka date.",
+      "actions": [
+        "Align dashboard arrears with donor portal and staff pledge reports for monthly and yearly pledges, including overdue periods that have not been materialised.",
+        "Reconcile loan principal due and overdue, profit-loss, position and daily cash-book summaries using one fixture with partial settlements, reversals, internal moves and cross-period boundaries.",
+        "Confirm with the owner whether daily reconciliation also needs opening and closing balances per payment account. Record the semantics in the ledger before expanding the report."
+      ],
+      "files": [
+        "src/server/reports/dashboard.ts",
+        "src/server/reports/reports.ts",
+        "src/server/reports/pnl.ts",
+        "src/server/donors/portal.ts",
+        "src/server/ledger/loan.ts",
+        "src/lib/xlsx/report-xlsx.ts",
+        "src/lib/pdf/report-pdf.ts",
+        "e2e/reports.spec.ts"
+      ],
+      "acceptance": [
+        "Identical date and role scope yields identical arrears for active monthly/yearly pledges, with partial, waived, cancelled and reversed payments covered.",
+        "Loan and in-fund transfer principal is excluded from P&L. Finance views and exports reconcile to posted lines, with day/month/year cutoff in Asia/Dhaka and no report-dependent change in balances."
+      ],
+      "security": [
+        "Preserve collector scope and tenant isolation across dashboards, reports and exports."
+      ],
+      "risk": "critical",
+      "pitfalls": [
+        "Dashboard counts only stored pledge periods while other views include elapsed lazy periods.",
+        "Treating liquid movement as turnover or using a current balance as a historical closing balance."
+      ],
+      "review_focus": [
+        "As-of semantics, monthly/yearly boundaries, reversals into later periods, per-account arithmetic and report/export parity."
+      ],
+      "verify": [
+        "npx vitest run src/server/reports/dashboard.test.ts src/server/reports/reports.test.ts src/server/reports/pnl.test.ts src/server/ledger/loan.test.ts src/server/ledger/pledge.test.ts",
+        "npx playwright test e2e/reports.spec.ts e2e/loans.spec.ts e2e/reports-export.spec.ts"
+      ],
+      "notes": [
+        "2026-12-01: dashboard.ts counts materialised unpaid/partial periods only. reports.ts and donor portal also count missing elapsed periods on active pledges. Daily cash book currently reports movement and surplus, with no opening/closing balance fields.",
+        "2026-12-01: Dashboard, donor portal and staff pledge report now share arrears calculations for stored and elapsed unmaterialised monthly/yearly periods. The disposable SQLite fixture compares their counts and amounts. Remaining: shared financial reconciliation fixture beyond pledges, review, and owner decision on daily opening and closing balance per payment account.",
+        "2026-12-01: Local commit 0c877b7. Production Chrome reports, loans and reports-export specs passed 15/15 on disposable SQLite, including dashboard and staff-report parity for an unmaterialised pledge period at all project widths. Targeted Vitest covered the donor portal, dashboard, reports, P&L, loans and pledge posting."
+      ],
+      "review": "required",
+      "completed_at": null
+    },
+    {
+      "id": "P13-S07",
+      "phase": "P13",
+      "title": "Prove report capacity and rehearse production recovery",
+      "done": false,
+      "next": false,
+      "status": "in_progress",
+      "depends_on": [
+        "P9-S03",
+        "P9-S04",
+        "P13-S01"
+      ],
+      "refs": [
+        "CONTEXT.md §8, §10, §12, §15",
+        "LEDGER_RULES.md §6, §8, §10"
+      ],
+      "goal": "The release has a measured operating envelope and a rehearsed recovery path for database and attachment failures.",
+      "actions": [
+        "Agree launch volumes and recovery targets. On isolated staging, measure concurrent write latency and timeouts, cash book and export memory/runtime, nightly scan duration, and Android entry/dashboard LCP on a representative Bangladesh mobile connection.",
+        "Rehearse interrupted migration, trigger integrity, application/database rollback and a verified Turso restore to a separate database with R2 object-reference recovery.",
+        "Add or configure monitoring for missed or partial integrity runs and repeated failures. Bound expensive reports or cron work where the staging run exceeds the agreed envelope."
+      ],
+      "files": [
+        "src/db/migrate.ts",
+        "src/server/admin/integrity.ts",
+        "src/db/repo/integrity.ts",
+        "src/server/reports/reports.ts",
+        "src/app/api/reports/export/route.ts",
+        "vercel.json",
+        "playwright.config.ts"
+      ],
+      "acceptance": [
+        "Evidence identifies staging region, expected and peak tenant/entry volume, final candidate, landings for report/export failure limits, and an alert owner.",
+        "Restore rehearsal verifies balances, receipts, attachment references, and no loss beyond the agreed target. A missed or incomplete cron run is visible to an operator."
+      ],
+      "security": [
+        "Use isolated databases, buckets and synthetic tenant data for volume, restore and failure drills. Evidence excludes secrets and donor data."
+      ],
+      "risk": "sensitive",
+      "pitfalls": [
+        "Assuming tenant batches bound the total cron run or the size of one tenant.",
+        "Assuming a Vercel application rollback also undoes a DB migration or restore recovers R2."
+      ],
+      "review_focus": [
+        "Per-tenant workload, resumability or bounded runtime, recovery runbook, deploy rollback, real-network latency."
+      ],
+      "verify": [
+        "Capture staging p95/report memory/cron duration and the restore drill result against approved targets.",
+        "Record real Android dashboard and entry LCP against the existing 2.5 s budget."
+      ],
+      "notes": [
+        "2026-12-01: cash book hydrates several whole-tenant tables and Excel export buffers the workbook. The cron scans every tenant per invocation and keeps progress in memory.",
+        "2026-12-01: Disposable SQLite snapshot test restores the earlier balance, receipt, attachment reference and mutation guard, excludes a later source write, and passes the integrity scan. Remaining: agreed volumes and recovery targets, isolated Turso and R2 recovery and load proof, missed-cron signal and alert ownership, and real-device Android measurements.",
+        "2026-12-01: Local commit f4c83e8. Integrity Vitest passed 12/12 and production Chrome admin-console passed 3/3 for operator alert visibility. That evidence covers the local snapshot and existing console; missed-run monitoring and staged recovery are still open."
+      ],
+      "review": "recommended",
+      "completed_at": null
+    },
+    {
+      "id": "P13-S08",
+      "phase": "P13",
+      "title": "Close independent release review and requirements evidence",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P13-S04",
+        "P13-S05",
+        "P13-S06",
+        "P13-S07"
+      ],
+      "refs": [
+        "AGENTS.md §3b",
+        "LEDGER_RULES.md §3, §5, §8",
+        "CONTEXT.md §15",
+        "CR02, CR04, CR05, CR08"
+      ],
+      "goal": "An independent reviewer can establish exactly which accounting and product claims the release candidate satisfies.",
+      "actions": [
+        "Trace I1-I16 and all accounting recipes from LEDGER_RULES to owning steps, entry points, guards, tests and candidate-commit results. Reconcile required review states against evidence.",
+        "Resolve CR02 reason-validation drift and record the owner decisions on last-admin recovery and public receipt link fields and lifecycle. Record the Bangla receipt terminology review under CR04.",
+        "Reconcile bootstrap/schema/handoff and AGENT_SKILLS drift with the project rules, including Windows/Linux path case, write helper, unavailable status/commands and obsolete framework references.",
+        "Run the final serial release gate on the exact candidate and record command output and unresolved live-only checks."
+      ],
+      "files": [
+        ".ai/ledger.json",
+        ".ai/CONTEXT.md",
+        ".ai/AGENT_SKILLS.md",
+        ".ai/HANDOFF-antigravity.md",
+        ".ai/protocols/",
+        ".ai/trigger-ledger-update.cjs"
+      ],
+      "acceptance": [
+        "Each invariant or launch flow has a named test, a supported independent verdict, or an explicitly accepted scope or evidence gap. Review states are backed by evidence.",
+        "The exact candidate and outputs for all verification legs are recorded. Cross-agent bootstrap and handoff lead to the same current item and applicable project commands."
+      ],
+      "security": [
+        "Verify tenant/role/audit boundaries, receipt privacy and staff recovery policy before inviting real tenants."
+      ],
+      "risk": "critical",
+      "pitfalls": [
+        "Treating implementation done or green SQLite tests as independent review or production validation.",
+        "Copying stale handoff instructions or marking policy decisions closed without the owner."
+      ],
+      "review_focus": [
+        "Missing invariant and recovery cases, review evidence provenance, exact commit/build command, privacy and restoration controls."
+      ],
+      "verify": [
+        "node .ai/trigger-ledger-update.cjs --validate",
+        "Run the AGENTS.md phase/release gate on the candidate commit. Record typecheck, lint, Vitest, i18n, ledger smoke and serial browser results."
+      ],
+      "notes": [
+        "2026-12-01: At audit start, 49/51 steps were done and 20 completed steps still had review: required and review_state: pending. Source documents have stale Next 15 and Laravel/Pint/Larastan references, script/docs command drift, and case-sensitive context path inconsistency."
+      ],
+      "review": "required",
+      "completed_at": null
     }
   ],
-  "last_saved": "2026-11-30T10:49:07Z",
-  "last_full_progress_save": "2026-11-30T10:49:07Z"
+  "last_saved": "2026-11-30T23:41:39Z",
+  "last_full_progress_save": "2026-11-30T23:41:39Z"
 }
