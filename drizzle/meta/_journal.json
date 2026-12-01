@@ -71,6 +71,13 @@
       "when": 1795854255116,
       "tag": "0009_zippy_jackal",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796166886099,
+      "tag": "0010_nasty_deathstrike",
+      "breakpoints": true
     }
   ]
 }

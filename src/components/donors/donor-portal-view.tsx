@@ -111,9 +111,11 @@ function formatQty(milli: number, locale: 'bn' | 'en'): string {
 export function DonorPortalView({
   data,
   locale,
+  transferForm,
 }: {
   data: DonorPortalDataDto;
   locale: 'bn' | 'en';
+  transferForm?: React.ReactNode;
 }) {
   const t = useTranslations('donorPortal.portal');
   const tPledges = useTranslations('pledges');
@@ -310,6 +312,7 @@ export function DonorPortalView({
           </div>
         </section>
       )}
+      {transferForm}
     </main>
   );
 }

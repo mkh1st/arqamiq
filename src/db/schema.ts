@@ -362,6 +362,7 @@ export const paymentMethods = sqliteTable(
     type: text('type', { enum: PAYMENT_METHOD_TYPES }).notNull(),
     label: text('label').notNull(), // "Cash Box", "Islami Bank A/C 1234", "bKash Merchant"
     accountNumber: text('account_number'),
+    donorTransferEnabled: integer('donor_transfer_enabled', { mode: 'boolean' }).notNull().default(false),
     /** AES-GCM encrypted JSON (bKash app key/secret etc). Key in env, never in DB. */
     configEncrypted: text('config_encrypted'),
     isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
@@ -850,6 +851,30 @@ export const paymentIntents = sqliteTable(
 );
 
 // ═════════════════════════ FILES / AUDIT / FEEDBACK ═════════════════════════
+export const donorPaymentReports = sqliteTable(
+  'donor_payment_reports',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    donorId: text('donor_id').notNull().references(() => donors.id),
+    paymentMethodId: text('payment_method_id').notNull().references(() => paymentMethods.id),
+    reference: text('reference').notNull(),
+    amount: integer('amount').notNull(),
+    note: text('note'),
+    status: text('status', { enum: ['pending', 'accepted', 'rejected'] }).notNull().default('pending'),
+    intentId: text('intent_id').references(() => paymentIntents.id),
+    reviewedBy: text('reviewed_by').references(() => users.id),
+    reviewedAt: integer('reviewed_at', { mode: 'timestamp_ms' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('donor_report_tenant_status_idx').on(t.tenantId, t.status),
+    uniqueIndex('donor_report_reference_uq').on(t.tenantId, t.donorId, t.paymentMethodId, t.reference),
+    check('donor_report_amount_ck', sql`${t.amount} > 0`),
+    check('donor_report_accepted_ck', sql`(${t.status} = 'accepted') = (${t.intentId} IS NOT NULL)`),
+  ],
+);
+
 export const attachments = sqliteTable(
   'attachments',
   {

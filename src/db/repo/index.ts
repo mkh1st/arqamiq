@@ -32,6 +32,8 @@ export {
   findDonorSessionByTokenHash,
   deleteDonorSessionByTokenHash,
   loadDonorPortalRecords,
+  loadDonorTransferData,
+  submitDonorPaymentReport,
 } from './donor-portal';
 export type {
   DonorPortalTenantRow,

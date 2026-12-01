@@ -5,6 +5,10 @@ import { cookies, headers } from 'next/headers';
 import { getLocale } from 'next-intl/server';
 import { redirect } from '@/i18n/navigation';
 import { getAuth, readAuthEnv } from '@/server/auth/auth';
+import { submitDonorPaymentReport } from '@/db/repo';
+import { toPoisha } from '@/lib/money';
+import { donorPaymentReportSchema } from '@/server/payments/donor-reports';
+import { getCurrentDonorSession } from './portal-session';
 import {
   DONOR_SESSION_COOKIE,
   donorSignIn,
@@ -114,4 +118,26 @@ export async function donorSignOutAction(): Promise<void> {
   const locale = await getLocale();
   revalidatePath(`/${locale}/d`, 'layout');
   redirect({ href: '/d/login', locale });
+}
+
+export async function reportDonorTransferAction(formData: FormData): Promise<boolean> {
+  const session = await getCurrentDonorSession();
+  if (!session) return false;
+  try {
+    const parsed = donorPaymentReportSchema.safeParse({
+      paymentMethodId: formText(formData, 'paymentMethodId'),
+      reference: formText(formData, 'reference'),
+      amount: toPoisha(formText(formData, 'amount')),
+      note: formText(formData, 'note'),
+    });
+    if (!parsed.success) return false;
+    const id = await submitDonorPaymentReport(getAuth().client, {
+      ...parsed.data, sessionId: session.sessionId, tenantId: session.tenant.id, donorId: session.donor.id, now: new Date(),
+    });
+    if (!id) return false;
+    revalidatePath('/[locale]/d', 'page');
+    return true;
+  } catch {
+    return false;
+  }
 }

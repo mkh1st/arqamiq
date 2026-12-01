@@ -17,6 +17,8 @@ import path from 'node:path';
 import { createClient, type Client } from '@libsql/client';
 import { drizzle } from 'drizzle-orm/libsql';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { loadDonorTransferData, submitDonorPaymentReport } from '@/db/repo';
+import { reviewDonorPaymentReport } from './donor-reports';
 import { migrateDb } from '@/db/migrate';
 import { resolveCtx, type Ctx, type CtxUser } from '@/db/repo';
 import * as schema from '@/db/schema';
@@ -203,6 +205,41 @@ afterAll(async () => {
   } catch {
     /* temp dir */
   }
+});
+
+it('posts a donor-reported transfer only once after a cashier verifies and allocates it', async () => {
+  await exec('UPDATE payment_methods SET donor_transfer_enabled = 1 WHERE tenant_id = ? AND id = ?', [tA.tenantId, tA.bkashId]);
+  await exec('INSERT INTO donor_sessions (id, donor_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)', [
+    'donor-payment-session', tA.donorId, 'donor-payment-session-hash', NOW.getTime() + 60_000, NOW.getTime(),
+  ]);
+  const input = {
+    sessionId: 'donor-payment-session', donorId: tA.donorId, tenantId: tA.tenantId,
+    paymentMethodId: tA.bkashId, reference: 'REPORT01', amount: 20_000, note: 'Transfer confirmation', now: NOW,
+  };
+  expect((await loadDonorTransferData(db, tA.tenantId, tA.donorId)).accounts.map((account) => account.id)).toEqual([tA.bkashId]);
+  expect(await submitDonorPaymentReport(client, { ...input, paymentMethodId: tB.bkashId })).toBeNull();
+  const report = await submitDonorPaymentReport(client, input);
+  expect(report).toBeTruthy();
+  expect(await submitDonorPaymentReport(client, input)).toBe(report);
+  expect(await submitDonorPaymentReport(client, { ...input, amount: 30_000 })).toBeNull();
+  expect((await loadDonorTransferData(db, tA.tenantId, tB.donorId)).reports).toEqual([]);
+  const review = { id: report, decision: 'accept', verified: true, fundId: tA.gfId, headId: tA.donHeadId, entryDate: '2026-11-28' };
+  expect(await rows('SELECT id FROM journal_entries WHERE tenant_id = ? AND idempotency_key = ?', [tA.tenantId, 'pi:' + report])).toEqual([]);
+  expect(await reviewDonorPaymentReport(tA.collectorCtx, { db, client }, review, NOW)).toMatchObject({ ok: false, code: 'FORBIDDEN' });
+  expect(await reviewDonorPaymentReport(tB.cashierCtx, { db, client }, review, NOW)).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+  expect(await reviewDonorPaymentReport(tA.cashierCtx, { db, client }, { ...review, verified: false }, NOW)).toMatchObject({ ok: false, code: 'INVALID_INPUT' });
+  const results = await Promise.all([
+    reviewDonorPaymentReport(tA.cashierCtx, { db, client }, review, NOW),
+    reviewDonorPaymentReport(tA.cashierCtx, { db, client }, review, NOW),
+  ]);
+  expect(results).toEqual([expect.objectContaining({ ok: true }), expect.objectContaining({ ok: true })]);
+  expect(await rows('SELECT id FROM journal_entries WHERE tenant_id = ? AND idempotency_key = ?', [tA.tenantId, 'pi:' + report])).toHaveLength(1);
+  const rejected = await submitDonorPaymentReport(client, { ...input, reference: 'REPORT02' });
+  expect(await reviewDonorPaymentReport(tA.cashierCtx, { db, client }, { id: rejected, decision: 'reject' }, NOW))
+    .toEqual({ ok: true, data: { status: 'rejected', entryId: null } });
+  expect(await reviewDonorPaymentReport(tA.cashierCtx, { db, client }, { ...review, id: rejected }, NOW))
+    .toMatchObject({ ok: false, code: 'ALREADY_RECONCILED' });
+  expect(await rows('SELECT id FROM journal_entries WHERE tenant_id = ? AND idempotency_key = ?', [tA.tenantId, 'pi:' + rejected])).toEqual([]);
 });
 
 describe('Bangla QR static payload & DTO generation', () => {

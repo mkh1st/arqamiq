@@ -114,7 +114,7 @@ async function setupOrgDonorAndPledge(page: Page) {
   );
   const receiptNo = String(receiptRow!.receipt_no);
 
-  return { slug, donorCode, donorPin, pledgeId, curYm, receiptNo };
+  return { slug, tenantId, donorCode, donorPin, pledgeId, curYm, receiptNo };
 }
 
 test('donor portal login, invalid PIN error, pledge matrix, donation history, receipt link, and sign-out', async ({
@@ -127,7 +127,7 @@ test('donor portal login, invalid PIN error, pledge matrix, donation history, re
   });
 
   const vw = page.viewportSize()!.width;
-  const { slug, donorCode, donorPin, pledgeId, curYm, receiptNo } = await setupOrgDonorAndPledge(page);
+  const { slug, tenantId, donorCode, donorPin, pledgeId, curYm, receiptNo } = await setupOrgDonorAndPledge(page);
 
   // Even while staff cookie is present, visiting /bn/d must redirect to /bn/d/login (strict cookie separation)
   await page.goto(`/bn/d`);
@@ -186,9 +186,42 @@ test('donor portal login, invalid PIN error, pledge matrix, donation history, re
   await expect(page.getByTestId('receipt-no')).toContainText(receiptNo);
   await expect(page.locator('main')).toContainText(donorCode);
 
-  // Go back to /bn/d and sign out
-  await page.goBack();
-  await expect(page).toHaveURL(/\/bn\/d$/);
+  // Publish a manual bKash account, report a transfer, and post only after statement review.
+  await page.goto(`/bn/t/${slug}/settings`);
+  await page.getByTestId('settings-tab-paymentMethods').click();
+  await page.getByTestId('add-pm-btn').click();
+  await page.locator('select[name=type]').selectOption('bkash');
+  await page.locator('input[name=label]').fill('Manual bKash');
+  await page.locator('input[name=accountNumber]').fill('01711000999');
+  await page.locator('input[name=donorTransferEnabled]').check();
+  await page.getByTestId('pm-save-btn').click();
+  await expect(page.getByTestId('pm-list')).toContainText('Manual bKash');
+
+  await page.goto('/bn/d');
+  const transfer = page.getByTestId('donor-transfer');
+  await transfer.locator('select[name=paymentMethodId]').selectOption({ label: 'Manual bKash' });
+  await expect(transfer.getByTestId('donor-transfer-account')).toHaveText('01711000999');
+  await transfer.locator('input[name=amount]').fill('125');
+  await transfer.locator('input[name=reference]').fill(`TRX-${slug}`);
+  await transfer.getByRole('button', { name: 'যাচাইয়ের জন্য পাঠান' }).click();
+  await expect(transfer).toContainText('যাচাইয়ের অপেক্ষায়');
+  const [report] = await rows('SELECT id FROM donor_payment_reports WHERE tenant_id = ?', [tenantId]);
+  const key = 'pi:' + report!.id;
+  expect(await rows('SELECT id FROM journal_entries WHERE tenant_id = ? AND idempotency_key = ?', [tenantId, key])).toHaveLength(0);
+
+  const [fund] = await rows("SELECT id FROM funds WHERE tenant_id = ? AND code = 'GF'", [tenantId]);
+  const [head] = await rows("SELECT id FROM heads WHERE tenant_id = ? AND code = 'DONATION'", [tenantId]);
+  await page.goto(`/bn/t/${slug}/payments`);
+  const review = page.getByTestId('donor-transfer-review');
+  await review.getByRole('combobox', { name: 'তহবিল', exact: true }).selectOption(String(fund!.id));
+  await review.getByRole('combobox', { name: 'আয়ের খাত', exact: true }).selectOption(String(head!.id));
+  await review.getByRole('checkbox').check();
+  await review.getByRole('button', { name: 'গ্রহণ করে হিসাবভুক্ত করুন' }).click();
+  await expect(review).toHaveCount(0);
+  expect(await rows('SELECT id FROM journal_entries WHERE tenant_id = ? AND idempotency_key = ?', [tenantId, key])).toHaveLength(1);
+
+  await page.goto('/bn/d');
+  await expect(transfer).toContainText('গৃহীত');
   await page.getByTestId('donor-signout-btn').click();
   await expect(page).toHaveURL(/\/bn\/d\/login$/);
 

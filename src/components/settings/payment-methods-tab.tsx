@@ -16,6 +16,8 @@ import {
 import type { PaymentMethodSettingsDto, SettingsErrorCode } from '@/server/settings/service';
 import { PAYMENT_METHOD_TYPE_LIST, resolveFieldError } from './settings-helpers';
 
+const merchantFields = ['appKey', 'appSecret', 'username', 'password'] as const;
+
 type PmSheetState =
   | { mode: 'closed' }
   | { mode: 'create' }
@@ -49,6 +51,11 @@ export function PaymentMethodsTab({
   const [type, setType] = useState<PaymentMethodSettingsDto['type']>('bank');
   const [label, setLabel] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
+  const [merchant, setMerchant] = useState<Partial<Record<(typeof merchantFields)[number], string>>>({});
+  const [merchantWebhookSecret, setMerchantWebhookSecret] = useState('');
+  const [merchantSandbox, setMerchantSandbox] = useState(true);
+  const [donorTransferEnabled, setDonorTransferEnabled] = useState(false);
+  const hasMerchantInput = Object.values(merchant).some((value) => value.trim()) || Boolean(merchantWebhookSecret.trim());
   const [pending, setPending] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [formErr, setFormErr] = useState<string | null>(null);
@@ -56,8 +63,12 @@ export function PaymentMethodsTab({
 
   const openCreate = () => {
     setType('bank');
+    setDonorTransferEnabled(false);
     setLabel('');
     setAccountNumber('');
+    setMerchant({});
+    setMerchantWebhookSecret('');
+    setMerchantSandbox(true);
     setFormErr(null);
     setFieldErrors(undefined);
     setSheet({ mode: 'create' });
@@ -65,8 +76,12 @@ export function PaymentMethodsTab({
 
   const openEdit = (pm: PaymentMethodSettingsDto) => {
     setType(pm.type);
+    setDonorTransferEnabled(pm.donorTransferEnabled);
     setLabel(pm.label);
     setAccountNumber(pm.accountNumber ?? '');
+    setMerchant({});
+    setMerchantWebhookSecret('');
+    setMerchantSandbox(true);
     setFormErr(null);
     setFieldErrors(undefined);
     setSheet({ mode: 'edit', pm });
@@ -79,10 +94,14 @@ export function PaymentMethodsTab({
     setFormErr(null);
     setFieldErrors(undefined);
 
+    const bkashMerchant = type === 'bkash' && hasMerchantInput
+      ? { ...merchant, sandbox: merchantSandbox, webhookSecret: merchantWebhookSecret.trim() || undefined }
+      : undefined;
+    const shareTransfer = (type === 'bank' || type === 'bkash') && donorTransferEnabled;
     const res =
       sheet.mode === 'create'
-        ? await createPaymentMethodAction(slug, { type, label, accountNumber })
-        : await updatePaymentMethodAction(slug, { id: sheet.pm.id, label, accountNumber });
+        ? await createPaymentMethodAction(slug, { type, label, accountNumber, bkashMerchant, donorTransferEnabled: shareTransfer })
+        : await updatePaymentMethodAction(slug, { id: sheet.pm.id, label, accountNumber, bkashMerchant, donorTransferEnabled: shareTransfer });
 
     setPending(false);
 
@@ -98,6 +117,8 @@ export function PaymentMethodsTab({
       return sortPaymentMethods(next);
     });
     const msg = sheet.mode === 'create' ? t('paymentMethods.savedCreated') : t('paymentMethods.savedUpdated');
+    setMerchant({});
+    setMerchantWebhookSecret('');
     setSheet({ mode: 'closed' });
     onSuccess(msg);
   };
@@ -253,11 +274,65 @@ export function PaymentMethodsTab({
             <Input
               id="pm-account"
               name="accountNumber"
+              required={(type === 'bank' || type === 'bkash') && donorTransferEnabled}
               value={accountNumber}
               onChange={(e) => setAccountNumber(e.target.value)}
               placeholder={t('paymentMethods.accountNumberPlaceholder')}
             />
           </div>
+
+          {(type === 'bank' || type === 'bkash') && (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="donorTransferEnabled" checked={donorTransferEnabled}
+                onChange={(event) => setDonorTransferEnabled(event.target.checked)} />
+              {t('paymentMethods.donorTransferEnabled')}
+            </label>
+          )}
+
+          {type === 'bkash' && (
+            <fieldset className="flex flex-col gap-3 rounded-lg border border-slate-200 p-3">
+              <legend className="px-1 font-medium">{t('paymentMethods.merchant.title')}</legend>
+              <p className="text-sm text-slate-600">
+                {t(sheet.mode === 'edit' && sheet.pm.hasBkashMerchant
+                  ? 'paymentMethods.merchant.saved'
+                  : 'paymentMethods.merchant.help')}
+              </p>
+              {merchantFields.map((field) => (
+                <label key={field} className="flex flex-col gap-1 text-sm">
+                  {t(`paymentMethods.merchant.${field}`)}
+                  <Input
+                    type="password"
+                    autoComplete="new-password"
+                    name={field}
+                    maxLength={512}
+                    required={hasMerchantInput}
+                    value={merchant[field] ?? ''}
+                    onChange={(event) => setMerchant({ ...merchant, [field]: event.target.value })}
+                  />
+                </label>
+              ))}
+              <label className="flex flex-col gap-1 text-sm">
+                {t('paymentMethods.merchant.webhookSecret')}
+                <Input
+                  type="password"
+                  autoComplete="new-password"
+                  name="webhookSecret"
+                  maxLength={512}
+                  value={merchantWebhookSecret}
+                  onChange={(event) => setMerchantWebhookSecret(event.target.value)}
+                />
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  name="merchantSandbox"
+                  checked={merchantSandbox}
+                  onChange={(event) => setMerchantSandbox(event.target.checked)}
+                />
+                {t('paymentMethods.merchant.sandbox')}
+              </label>
+            </fieldset>
+          )}
 
           <div className="flex gap-2 pt-1">
             <Button

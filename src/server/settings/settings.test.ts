@@ -1,3 +1,4 @@
+import { decryptSecretJson } from '@/server/payments/crypto';
 /**
  * Integration tests for P5-S01 master data management:
  * - Funds, heads, sub-types, payment methods CRUD + before/after audit
@@ -408,6 +409,45 @@ describe('P5-S01 settings: heads, sub-types, entry-form hiding & system head pro
 });
 
 describe('P5-S01 settings: payment methods, secrets, RBAC, tenancy & suspension', () => {
+  it('stores bKash merchant credentials encrypted without exposing them or altering regular methods', async () => {
+    const previous = process.env.ENCRYPTION_KEY;
+    const encryptionKey = Buffer.alloc(32, 7).toString('base64');
+    process.env.ENCRYPTION_KEY = encryptionKey;
+    const merchant = { appKey: 'merchant-app-key', appSecret: 'merchant-app-secret', username: 'merchant-user', password: 'merchant-password' };
+    try {
+      const created = await createPaymentMethod(adminA, { db, client }, {
+        type: 'bkash', label: 'Configured bKash', bkashMerchant: merchant,
+      });
+      if (!created.ok) throw new Error(created.code);
+      expect(created.data.hasBkashMerchant).toBe(true);
+      const [stored] = await rows('SELECT config_encrypted FROM payment_methods WHERE tenant_id = ? AND id = ?', [tenantAId, created.data.id]);
+      expect(decryptSecretJson(String(stored!.config_encrypted), encryptionKey)).toEqual({ ...merchant, sandbox: true });
+      expect(JSON.stringify(created.data)).not.toContain(merchant.appSecret);
+      const edit = await updatePaymentMethod(adminA, { db, client }, { id: created.data.id, label: 'Edited bKash' });
+      expect(edit).toMatchObject({ ok: true, data: { hasBkashMerchant: true } });
+      const [after] = await rows('SELECT config_encrypted FROM payment_methods WHERE tenant_id = ? AND id = ?', [tenantAId, created.data.id]);
+      expect(after!.config_encrypted).toBe(stored!.config_encrypted);
+      const liveMerchant = { ...merchant, appKey: 'live-app-key', sandbox: false, webhookSecret: 'merchant-webhook-secret' };
+      const replacement = await updatePaymentMethod(adminA, { db, client }, {
+        id: created.data.id, label: 'Edited bKash', bkashMerchant: liveMerchant,
+      });
+      expect(replacement).toMatchObject({ ok: true, data: { hasBkashMerchant: true } });
+      const [replaced] = await rows('SELECT config_encrypted FROM payment_methods WHERE tenant_id = ? AND id = ?', [tenantAId, created.data.id]);
+      expect(decryptSecretJson(String(replaced!.config_encrypted), encryptionKey)).toEqual(liveMerchant);
+      expect(await updatePaymentMethod(adminB, { db, client }, {
+        id: created.data.id, label: 'Other tenant', bkashMerchant: merchant,
+      })).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+      expect(await updatePaymentMethod(adminA, { db, client }, { id: cashAId, label: 'Cash', bkashMerchant: merchant })).toMatchObject({ ok: false, code: 'INVALID_INPUT' });
+      const audits = await rows('SELECT before, after FROM audit_logs WHERE tenant_id = ? AND entity_id = ?', [tenantAId, created.data.id]);
+      expect(JSON.stringify(audits)).not.toContain(merchant.password);
+      expect(JSON.stringify(audits)).not.toContain(String(stored!.config_encrypted));
+      await togglePaymentMethodActive(adminA, { db, client }, { id: created.data.id, isActive: false });
+    } finally {
+      if (previous === undefined) delete process.env.ENCRYPTION_KEY;
+      else process.env.ENCRYPTION_KEY = previous;
+    }
+  });
+
   it('creates/updates/toggles payment methods, protects last active method, and never exposes configEncrypted', async () => {
     const pmRes = await createPaymentMethod(adminA, { db, client }, {
       type: 'bkash',

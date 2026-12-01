@@ -1,4 +1,6 @@
 import { DonorPortalView } from '@/components/donors/donor-portal-view';
+import { DonorTransferForm } from '@/components/payments/donor-transfers';
+import { loadDonorTransferData } from '@/db/repo';
 import { redirect } from '@/i18n/navigation';
 import { getAuth } from '@/server/auth/auth';
 import { getDonorPortalData } from '@/server/donors/portal';
@@ -23,11 +25,11 @@ export default async function DonorPortalPage({
       ? Number(query.year)
       : undefined;
 
-  const data = await getDonorPortalData(
-    { db: getAuth().db },
-    session!,
-    { year: parsedYear, locale: lang },
-  );
+  const { db } = getAuth();
+  const [data, transfers] = await Promise.all([
+    getDonorPortalData({ db }, session!, { year: parsedYear, locale: lang }),
+    loadDonorTransferData(db, session!.tenant.id, session!.donor.id),
+  ]);
 
-  return <DonorPortalView data={data} locale={lang} />;
+  return <DonorPortalView data={data} locale={lang} transferForm={<DonorTransferForm data={transfers} locale={lang} />} />;
 }

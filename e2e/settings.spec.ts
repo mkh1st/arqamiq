@@ -125,8 +125,19 @@ test('admin manages funds (D13 restricted lock), heads/sub-types (entry hiding +
   await page.locator('select[name=type]').selectOption('bkash');
   await page.locator('input[name=label]').fill('bKash Merchant');
   await page.locator('input[name=accountNumber]').fill('01711000999');
+  await page.locator('input[name=appKey]').fill('e2e-sandbox-key');
+  await page.locator('input[name=appSecret]').fill('e2e-sandbox-secret');
+  await page.locator('input[name=username]').fill('e2e-sandbox-user');
+  await page.locator('input[name=password]').fill('e2e-sandbox-password');
+  await expect(page.locator('input[name=merchantSandbox]')).toBeChecked();
   await page.getByTestId('pm-save-btn').click();
   await expect(page.getByTestId('pm-list')).toContainText('bKash Merchant');
+  const bkashCard = page.getByTestId('pm-list').locator('li').filter({ hasText: 'bKash Merchant' });
+  await bkashCard.getByTestId(/^edit-pm-/).click();
+  await expect(page.getByTestId('bottom-sheet')).toContainText('মার্চেন্ট তথ্য সংরক্ষিত আছে');
+  await expect(page.locator('input[name=appSecret]')).toHaveValue('');
+  await expect(page.locator('input[name=password]')).toHaveValue('');
+  await page.getByTestId('bottom-sheet-close').click();
 
   // 4. Post an entry into ZAKAT using TUITION + MONTHLY
   await page.goto(`/bn/t/${info.slug}/entry`);

@@ -2,6 +2,7 @@ import type { ZodError } from 'zod';
 import { createTenantDb, tables, type Ctx, type TenantDbDeps } from '@/db/repo';
 import { audit } from '@/server/audit';
 import { assertWritable, requireCan } from '@/server/auth/rbac';
+import { encryptSecretJson } from '@/server/payments/crypto';
 import { LedgerError, mapLedgerError, type ActionErr, type ActionResult, type LedgerErrorCode } from '@/server/ledger/errors';
 import {
   createFundSchema,
@@ -76,6 +77,8 @@ export interface PaymentMethodSettingsDto {
   label: string;
   accountNumber: string | null;
   isActive: boolean;
+  hasBkashMerchant: boolean;
+  donorTransferEnabled: boolean;
 }
 
 export interface MasterDataDto {
@@ -182,6 +185,8 @@ const paymentMethodAudit = (pm: typeof tables.paymentMethods.$inferSelect) => ({
   label: pm.label,
   accountNumber: pm.accountNumber,
   isActive: pm.isActive,
+  hasBkashMerchant: pm.type === 'bkash' && Boolean(pm.configEncrypted),
+  donorTransferEnabled: pm.donorTransferEnabled,
 });
 
 const toFundDto = (f: typeof tables.funds.$inferSelect, lockedSet: ReadonlySet<string>): FundSettingsDto => ({
@@ -213,6 +218,8 @@ const toPaymentMethodDto = (pm: typeof tables.paymentMethods.$inferSelect): Paym
   label: pm.label,
   accountNumber: pm.accountNumber,
   isActive: pm.isActive,
+  hasBkashMerchant: pm.type === 'bkash' && Boolean(pm.configEncrypted),
+  donorTransferEnabled: pm.donorTransferEnabled,
 });
 
 export async function getMasterData(ctx: Ctx, deps: TenantDbDeps): Promise<MasterDataDto> {
@@ -720,6 +727,13 @@ export async function createPaymentMethod(
     requireCan(ctx, 'fund.manage');
     assertWritable(ctx);
     const input = parseOrThrow(createPaymentMethodSchema, rawInput);
+    if (input.bkashMerchant && input.type !== 'bkash') throw new SettingsError('INVALID_INPUT');
+    if (input.donorTransferEnabled && (!input.accountNumber || !['bank', 'bkash'].includes(input.type))) {
+      throw new SettingsError('INVALID_INPUT');
+    }
+    const configEncrypted = input.bkashMerchant
+      ? encryptSecretJson(input.bkashMerchant)
+      : undefined;
     const tdb = createTenantDb(ctx, deps);
 
     const created = await tdb.write(async (w) => {
@@ -728,6 +742,8 @@ export async function createPaymentMethod(
         label: input.label,
         accountNumber: input.accountNumber,
         isActive: true,
+        configEncrypted,
+        donorTransferEnabled: input.donorTransferEnabled,
       });
       await audit(w, ctx, {
         action: 'payment_method.create',
@@ -760,9 +776,19 @@ export async function updatePaymentMethod(
 
     const updated = await tdb.write(async (w) => {
       const before = await w.require(tables.paymentMethods, input.id);
+      if (input.bkashMerchant && before.type !== 'bkash') throw new SettingsError('INVALID_INPUT');
+      const donorTransferEnabled = input.donorTransferEnabled ?? before.donorTransferEnabled;
+      if (donorTransferEnabled && (!input.accountNumber || !['bank', 'bkash'].includes(before.type))) {
+        throw new SettingsError('INVALID_INPUT');
+      }
+      const configEncrypted = input.bkashMerchant
+        ? encryptSecretJson(input.bkashMerchant)
+        : undefined;
       const row = await w.update(tables.paymentMethods, input.id, {
         label: input.label,
         accountNumber: input.accountNumber,
+        configEncrypted,
+        donorTransferEnabled,
       });
       if (!row) throw new SettingsError('NOT_FOUND');
       await audit(w, ctx, {

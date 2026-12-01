@@ -7,6 +7,7 @@ import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
 import { assertWritable, requireRole } from '@/server/auth/rbac';
 import { mapLedgerError, type ActionResult } from '@/server/ledger/errors';
+import { reviewDonorPaymentReport } from './donor-reports';
 import {
   getPendingPaymentSlipUrl,
   reconcilePaymentIntent,
@@ -22,6 +23,24 @@ function clientIp(hdrs: Headers): string | null {
   const fwd = hdrs.get('x-forwarded-for');
   if (fwd) return fwd.split(',')[0]?.trim() || null;
   return hdrs.get('x-real-ip');
+}
+
+export async function reviewDonorTransferAction(slug: string, input: unknown) {
+  const ctx = await getCtx(slug);
+  try {
+    requireRole(ctx, 'cashier');
+    assertWritable(ctx);
+    const { db, client } = getAuth();
+    const result = await reviewDonorPaymentReport(ctx, { db, client }, input);
+    if (result.ok) {
+      const locale = await getLocale();
+      revalidatePath(`/${locale}/t/${ctx.tenant.slug}`, 'layout');
+      revalidatePath('/[locale]/d', 'page');
+    }
+    return result;
+  } catch (err) {
+    return mapLedgerError(err);
+  }
 }
 
 export async function submitManualPaymentAction(

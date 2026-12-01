@@ -805,6 +805,18 @@
       "labelPlaceholder": "e.g. Islami Bank A/C 1234",
       "accountNumberLabel": "Account / wallet number (optional)",
       "accountNumberPlaceholder": "e.g. 017XXXXXXXX",
+      "donorTransferEnabled": "Show this account to signed-in donors for manual transfers",
+      "merchant": {
+        "title": "bKash merchant setup",
+        "help": "Optional. Enter all four credentials. Saving credentials does not enable donor checkout.",
+        "saved": "Credentials saved. Leave all fields blank to keep them, or enter all four to replace them.",
+        "appKey": "App key",
+        "appSecret": "App secret",
+        "username": "Merchant username",
+        "password": "Merchant password",
+        "sandbox": "Sandbox credentials",
+        "webhookSecret": "Webhook signing secret (optional)"
+      },
       "types": {
         "cash": "Cash box",
         "bank": "Bank",
@@ -2125,6 +2137,30 @@
       "pdfSuccess": "PDF file downloaded.",
       "exportError": "Could not export report."
     }
+  },
+  "donorTransfers": {
+    "title": "Report a transfer",
+    "instructions": "Send money to an account listed here, then submit its transaction reference. The institution will verify it before adding it to your donations.",
+    "account": "Receiving account",
+    "choose": "Choose an option",
+    "amount": "Amount (৳)",
+    "reference": "Transaction reference",
+    "note": "Transfer details (optional)",
+    "submit": "Send for review",
+    "submitted": "Transfer submitted for review.",
+    "submitError": "Could not submit the transfer. Check the account, amount, and reference.",
+    "history": "Reported transfers",
+    "pending": "Awaiting review",
+    "accepted": "Accepted",
+    "rejected": "Rejected",
+    "reviewTitle": "Donor transfers awaiting review",
+    "fund": "Fund",
+    "head": "Income head",
+    "subtype": "Subtype (optional)",
+    "date": "Transaction date",
+    "verified": "I matched this transfer against the receiving account statement.",
+    "accept": "Accept and post",
+    "reject": "Reject"
   },
   "reconcilePayments": {
     "title": "Bangla QR & Bank Reconciliation",

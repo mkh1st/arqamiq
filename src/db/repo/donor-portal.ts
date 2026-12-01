@@ -1,7 +1,8 @@
 import type { Client } from '@libsql/client';
-import { and, eq, gt, inArray, isNotNull, or } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, or } from 'drizzle-orm';
 import {
   donorSessions,
+  donorPaymentReports,
   donors,
   funds,
   goodsUnits,
@@ -16,10 +17,68 @@ import {
   tenantSlugAliases,
   tenants,
 } from '../schema';
+import { ulid } from '@/lib/ulid';
 import { withWrite, type Db } from '../write';
 import { insertAuditRow } from './audit';
 
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
+const TRANSFER_TYPES = ['bank', 'bkash'] as const;
+
+export async function loadDonorTransferData(db: Db, tenantId: string, donorId: string) {
+  const [accounts, reports] = await Promise.all([
+    db.select({
+      id: paymentMethods.id, label: paymentMethods.label, accountNumber: paymentMethods.accountNumber,
+    }).from(paymentMethods).where(and(
+      eq(paymentMethods.tenantId, tenantId), eq(paymentMethods.isActive, true),
+      eq(paymentMethods.donorTransferEnabled, true), isNotNull(paymentMethods.accountNumber),
+      inArray(paymentMethods.type, [...TRANSFER_TYPES]),
+    )),
+    db.select({
+      id: donorPaymentReports.id, reference: donorPaymentReports.reference,
+      amount: donorPaymentReports.amount, status: donorPaymentReports.status,
+    }).from(donorPaymentReports).where(and(
+      eq(donorPaymentReports.tenantId, tenantId), eq(donorPaymentReports.donorId, donorId),
+    )).orderBy(desc(donorPaymentReports.createdAt)).limit(20),
+  ]);
+  return { accounts, reports };
+}
+
+export async function submitDonorPaymentReport(client: Client, input: {
+  sessionId: string; tenantId: string; donorId: string; paymentMethodId: string;
+  reference: string; amount: number; note: string | null; now: Date;
+}): Promise<string | null> {
+  return withWrite(client, async (tx) => {
+    const [session] = await tx.select({ id: donorSessions.id }).from(donorSessions)
+      .innerJoin(donors, eq(donors.id, donorSessions.donorId))
+      .innerJoin(tenants, eq(tenants.id, donors.tenantId)).where(and(
+        eq(donorSessions.id, input.sessionId), gt(donorSessions.expiresAt, input.now),
+        eq(donors.id, input.donorId), eq(donors.tenantId, input.tenantId),
+        eq(donors.isActive, true), eq(tenants.status, 'active'),
+      )).limit(1);
+    if (!session) return null;
+    const { accounts } = await loadDonorTransferData(tx, input.tenantId, input.donorId);
+    if (!accounts.some((account) => account.id === input.paymentMethodId)) return null;
+    const [existing] = await tx.select({
+      id: donorPaymentReports.id, amount: donorPaymentReports.amount, note: donorPaymentReports.note,
+    }).from(donorPaymentReports).where(and(
+      eq(donorPaymentReports.tenantId, input.tenantId), eq(donorPaymentReports.donorId, input.donorId),
+      eq(donorPaymentReports.paymentMethodId, input.paymentMethodId), eq(donorPaymentReports.reference, input.reference),
+    )).limit(1);
+    if (existing) return existing.amount === input.amount && existing.note === input.note ? existing.id : null;
+    const id = ulid();
+    await tx.insert(donorPaymentReports).values({
+      id, tenantId: input.tenantId, donorId: input.donorId, paymentMethodId: input.paymentMethodId,
+      reference: input.reference, amount: input.amount, note: input.note, createdAt: input.now,
+    });
+    await insertAuditRow(tx, {
+      tenantId: input.tenantId, actorDonorId: input.donorId, action: 'donor_payment.report',
+      actorUserId: null, effectiveUserId: null, impersonationSessionId: null,
+      entityType: 'donor_payment_report', entityId: id, before: null, ipAddress: null, userAgent: null,
+      after: { paymentMethodId: input.paymentMethodId, amount: input.amount, status: 'pending' },
+    });
+    return id;
+  });
+}
 
 export interface DonorPortalTenantRow {
   id: string;

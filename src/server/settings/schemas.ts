@@ -106,16 +106,30 @@ export const updateSubtypeSchema = z.object({
 
 export const PAYMENT_METHOD_TYPE_LIST = ['cash', 'bank', 'bkash', 'nagad', 'bangla_qr'] as const;
 
+const merchantField = z.string().trim().min(1).max(512);
+const bkashMerchantSchema = z.object({
+  appKey: merchantField,
+  appSecret: merchantField,
+  username: merchantField,
+  password: merchantField,
+  webhookSecret: merchantField.optional(),
+  sandbox: z.boolean().default(true),
+});
+
 export const createPaymentMethodSchema = z.object({
   type: z.enum(PAYMENT_METHOD_TYPE_LIST),
   label: requiredNameSchema,
   accountNumber: optionalNullableText(40),
+  bkashMerchant: bkashMerchantSchema.optional(),
+  donorTransferEnabled: z.boolean().optional(),
 });
 
 export const updatePaymentMethodSchema = z.object({
   id: requiredId,
   label: requiredNameSchema,
   accountNumber: optionalNullableText(40),
+  bkashMerchant: bkashMerchantSchema.optional(),
+  donorTransferEnabled: z.boolean().optional(),
 });
 
 export type CreateFundInput = z.infer<typeof createFundSchema>;
