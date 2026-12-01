@@ -783,15 +783,25 @@ describe('/api/cron/integrity route & CRON_SECRET enforcement', () => {
       });
     }
 
-    const allLogs = [
+    expect(infoSpy).toHaveBeenCalledTimes(4);
+    for (const [index, method] of ['GET', 'POST'].entries()) {
+      const started = infoSpy.mock.calls[index * 2]?.[0];
+      expect(started).toMatchObject({
+        action: 'cron.integrity.started', method, runId: expect.any(String),
+      });
+      expect(infoSpy.mock.calls[index * 2 + 1]?.[0]).toMatchObject({
+        action: 'cron.integrity.completed', method, runId: started.runId,
+        scannedTenants: 1, alertsCreated: 0, durationMs: expect.any(Number),
+      });
+    }
+    expect(infoSpy.mock.calls[0]?.[0].runId).not.toBe(infoSpy.mock.calls[2]?.[0].runId);
+
+    const allLogs = JSON.stringify([
       ...logSpy.mock.calls,
       ...infoSpy.mock.calls,
       ...warnSpy.mock.calls,
       ...errorSpy.mock.calls,
-    ]
-      .flat()
-      .map(String)
-      .join('\n');
+    ]);
     expect(allLogs).not.toContain('Route Private Madrasa');
     expect(allLogs).not.toContain('+8801811223344');
     expect(allLogs).not.toContain('route-private@example.com');
@@ -799,19 +809,43 @@ describe('/api/cron/integrity route & CRON_SECRET enforcement', () => {
   });
 
   it('returns 503 without leaking secrets when DB initialization fails', async () => {
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const res = await handleIntegrityCron(
       new Request('http://localhost/api/cron/integrity', {
         headers: { authorization: 'Bearer test-cron-secret' },
       }),
       () => {
-        throw new Error('TURSO_DATABASE_URL is required in production');
+        throw new Error('Database initialization failed with test-cron-secret');
       },
       { CRON_SECRET: 'test-cron-secret' },
     );
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ ok: false, code: 'SERVER_ERROR' });
+    expect(infoSpy).toHaveBeenCalledTimes(1);
     expect(errorSpy).toHaveBeenCalledTimes(1);
+    expect(errorSpy.mock.calls[0]?.[0]).toMatchObject({
+      action: 'cron.integrity.failed', stage: 'database', runId: infoSpy.mock.calls[0]?.[0].runId,
+    });
     expect(JSON.stringify(errorSpy.mock.calls[0])).not.toContain('test-cron-secret');
+  });
+
+  it('records an interrupted scan as a correlated failure without a completed event', async () => {
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(routeDb.db, 'select').mockImplementationOnce(() => {
+      throw new Error('Query failed with private data');
+    });
+    const res = await GET(new Request('http://localhost/api/cron/integrity', {
+      headers: { authorization: `Bearer ${process.env.CRON_SECRET}` },
+    }));
+    expect(res.status).toBe(500);
+    expect(infoSpy).toHaveBeenCalledTimes(1);
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    expect(errorSpy.mock.calls[0]?.[0]).toMatchObject({
+      action: 'cron.integrity.failed', stage: 'scan', method: 'GET',
+      runId: infoSpy.mock.calls[0]?.[0].runId, durationMs: expect.any(Number),
+    });
+    expect(JSON.stringify(errorSpy.mock.calls[0])).not.toContain('private data');
   });
 });

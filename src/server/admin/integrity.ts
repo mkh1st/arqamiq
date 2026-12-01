@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { ulid } from '@/lib/ulid';
 import {
   findBalanceDriftForTenants,
   findInterfundViolationsForTenants,
@@ -225,24 +226,28 @@ export async function handleIntegrityCron(
     return Response.json({ ok: false, code: 'UNAUTHORIZED' }, { status: 401 });
   }
 
+  const run = { runId: ulid(), method: req.method, startedAt: new Date().toISOString() };
+  const started = performance.now();
+  const durationMs = () => Math.round(performance.now() - started);
+  console.info({ action: 'cron.integrity.started', ...run });
+
   let deps: TenantDbDeps;
   try {
     deps = getDeps();
-  } catch (err) {
+  } catch {
     console.error({
-      action: 'cron.integrity.db',
-      error: err instanceof Error ? err.message : String(err),
+      action: 'cron.integrity.failed', ...run, stage: 'database', durationMs: durationMs(),
     });
     return Response.json({ ok: false, code: 'SERVER_ERROR' }, { status: 503 });
   }
 
   try {
     const summary = await runIntegrityChecks(deps);
+    console.info({ action: 'cron.integrity.completed', ...run, ...summary, durationMs: durationMs() });
     return Response.json({ ok: true, data: summary }, { status: 200 });
-  } catch (err) {
+  } catch {
     console.error({
-      action: 'cron.integrity.run',
-      error: err instanceof Error ? err.message : String(err),
+      action: 'cron.integrity.failed', ...run, stage: 'scan', durationMs: durationMs(),
     });
     return Response.json({ ok: false, code: 'SERVER_ERROR' }, { status: 500 });
   }
