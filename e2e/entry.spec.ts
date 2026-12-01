@@ -153,23 +153,51 @@ test('expense requires a verified voucher and blocks overdraft (I6)', async ({ p
     return btoa(String.fromCharCode(...u8));
   });
   let object: { file: string; bytes: Buffer } | undefined;
+  let releaseFirstUpload!: () => void;
+  const holdFirstUpload = new Promise<void>((resolve) => { releaseFirstUpload = resolve; });
+  const firstUploadStarted = page.waitForRequest('https://e2e-only-account.r2.cloudflarestorage.com/**');
   await page.route('https://e2e-only-account.r2.cloudflarestorage.com/**', async (route) => {
     const request = route.request();
     const name = new URL(request.url()).pathname.split('/').at(-1) ?? '';
     expect(request.method()).toBe('PUT');
     expect(request.headers()['if-none-match']).toBe('*');
     expect(name).toMatch(/^[A-Z0-9]+-[a-f0-9]{64}\.webp$/);
+    const firstUpload = object === undefined;
     object = {
       file: join('node_modules', '.cache', 'arqamiq-e2e-r2', name),
       bytes: request.postDataBuffer()!,
     };
+    if (firstUpload) await holdFirstUpload;
     await route.fulfill({ status: 200, body: '' });
   });
-  await page.getByTestId('upload-file-input').setInputFiles({
+  const voucherFile = {
     name: 'voucher.png',
     mimeType: 'image/png',
     buffer: Buffer.from(pngB64, 'base64'),
+  };
+  await page.getByTestId('upload-file-input').setInputFiles(voucherFile);
+  await firstUploadStarted;
+  const firstUploadFinished = page.waitForEvent('requestfinished', {
+    predicate: (request) => request.url().startsWith('https://e2e-only-account.r2.cloudflarestorage.com/'),
   });
+  try {
+    await page.getByTestId('entry-type-income').click();
+    await expect(page.getByTestId('upload-file-input')).toHaveCount(0);
+  } finally {
+    releaseFirstUpload();
+  }
+  await firstUploadFinished;
+  await page.getByTestId('head-chip-DONATION').click();
+  await page.getByTestId('entry-amount-input').fill('100');
+  await page.getByTestId('entry-review-btn').click();
+  await page.getByTestId('entry-confirm-btn').click();
+  await expect(page.getByTestId('entry-receipt-card')).toBeVisible();
+  expect(await rows('SELECT id FROM attachments WHERE tenant_id = ?', [tenantId])).toEqual([]);
+
+  await page.getByTestId('entry-another-btn').click();
+  await page.getByTestId('entry-type-expense').click();
+  await page.getByTestId('entry-amount-input').fill('4000');
+  await page.getByTestId('upload-file-input').setInputFiles(voucherFile);
   await expect(page.getByTestId('upload-preview-list').locator('li')).toHaveCount(1);
 
   const uploaded = object!;

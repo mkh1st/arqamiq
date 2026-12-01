@@ -2,7 +2,7 @@
 
 import { Camera, FileText, ImagePlus, Loader2, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { CompressionError, prepareUploadFiles, type AllowedUploadMime } from '@/lib/compress';
 
 export interface UploadedAttachment {
@@ -40,12 +40,15 @@ export function AttachmentPicker({ slug, expenseEntryKey, disabled = false, maxF
   const [items, setItems] = useState<PreviewItem[]>([]);
 
   const itemsRef = useRef<PreviewItem[]>([]);
+  const mounted = useRef(false);
   useEffect(() => {
     itemsRef.current = items;
   }, [items]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    mounted.current = true;
     return () => {
+      mounted.current = false;
       for (const it of itemsRef.current) {
         if (it.previewUrl) URL.revokeObjectURL(it.previewUrl);
       }
@@ -60,9 +63,11 @@ export function AttachmentPicker({ slug, expenseEntryKey, disabled = false, maxF
     setErrorMsg(null);
     setStage('compressing');
     const createdPreviews: string[] = [];
+    let previewsKept = false;
 
     try {
       const prepared = await prepareUploadFiles(file);
+      if (!mounted.current) return;
       if (items.length + prepared.length > maxFiles) {
         setErrorMsg(t('errors.TOO_MANY_FILES', { max: maxFiles }));
         return;
@@ -81,6 +86,7 @@ export function AttachmentPicker({ slug, expenseEntryKey, disabled = false, maxF
           | { ok: false; code: string }
           | null;
 
+        if (!mounted.current) return;
         if (!presignRes.ok || !presignJson?.ok) {
           const code = presignJson && !presignJson.ok && KNOWN_UPLOAD_ERRORS.has(presignJson.code) ? presignJson.code : 'PRESIGN_FAILED';
           setErrorMsg(t(`errors.${code}`));
@@ -92,6 +98,7 @@ export function AttachmentPicker({ slug, expenseEntryKey, disabled = false, maxF
           headers: presignJson.data.headers,
           body: part.file,
         });
+        if (!mounted.current) return;
         if (!putRes.ok) {
           setErrorMsg(t('errors.UPLOAD_FAILED'));
           return;
@@ -114,16 +121,21 @@ export function AttachmentPicker({ slug, expenseEntryKey, disabled = false, maxF
       await onUploaded?.(
         uploaded.map(({ r2Key, mime, sizeBytes, width, height }) => ({ r2Key, mime, sizeBytes, width, height })),
       );
+      if (!mounted.current) return;
       setItems((prev) => [...prev, ...uploaded]);
+      previewsKept = true;
     } catch (err) {
-      for (const u of createdPreviews) URL.revokeObjectURL(u);
+      if (!mounted.current) return;
       if (err instanceof CompressionError) {
         setErrorMsg(t(`errors.${err.code}`));
       } else {
         setErrorMsg(t('errors.UPLOAD_FAILED'));
       }
     } finally {
-      setStage('idle');
+      if (!previewsKept) {
+        for (const url of createdPreviews) URL.revokeObjectURL(url);
+      }
+      if (mounted.current) setStage('idle');
     }
   }
 
