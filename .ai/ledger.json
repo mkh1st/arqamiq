@@ -87,7 +87,8 @@
       "2026-11-30: P13-S02 local serial release gate passed at c92a439. Production access and live verification remain blocked.",
       "2026-12-01: Production-readiness audit added P13-S04-S08 and CR08, and synced CONTEXT to the active stack and release evidence. Production remains blocked. Next is P13-S04.",
       "2026-12-01: Advanced P13-S04, S06 and S07 in parallel. Typecheck, lint, 61 targeted Vitest tests, 125 ledger smoke checks and 39 production Chrome checks passed. Chrome used a fresh Webpack build in a separate cache directory because the existing .next directory was locked. P13 and all three items remain open for external acceptance evidence or owner decisions.",
-      "2026-12-01: Recorded P13-S04 independent review and approved interruption fix d9c7a84. Local checks are green. Real R2 acceptance remains blocked on isolated configuration."
+      "2026-12-01: Recorded P13-S04 independent review and approved interruption fix d9c7a84. Local checks are green. Real R2 acceptance remains blocked on isolated configuration.",
+      "2026-12-01: Closed P13-S06 at 2aba90f after independent review and fresh targeted gates, advanced P13-S07 at 608c324 with cron telemetry, and recorded a preliminary P13-S08 trace. P13 remains open; the next ledger item stays P13-S04 pending isolated R2 credentials."
     ]
   },
   "agent_protocol": [
@@ -269,6 +270,12 @@
       "date": "2026-11-24",
       "title": "Auth limits and session length (author's defaults, please confirm)",
       "why": "Sessions 7 days (sliding 1 day); 5 attempts per 15 min per account, 60 per 15 min per IP, 10 sign-ups per hour per IP; passwords 8-128 chars; no e-mail verification. Chosen for a finance app used on shared phones; adjust in src/server/auth/auth.ts and service.ts LIMITS."
+    },
+    {
+      "id": "D16",
+      "date": "2026-12-01",
+      "title": "Keep the daily cash book movement-only",
+      "why": "Owner confirmed that the daily cash book should retain its current movement view. Per-payment-account opening and closing balances are outside this release scope."
     }
   ],
   "change_requests": [
@@ -3180,9 +3187,9 @@
       "id": "P13-S06",
       "phase": "P13",
       "title": "Reconcile pledge arrears, loan dues, profit-loss and daily calculations",
-      "done": false,
+      "done": true,
       "next": false,
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "P6-S02",
         "P6-S03",
@@ -3234,10 +3241,13 @@
       "notes": [
         "2026-12-01: dashboard.ts counts materialised unpaid/partial periods only. reports.ts and donor portal also count missing elapsed periods on active pledges. Daily cash book currently reports movement and surplus, with no opening/closing balance fields.",
         "2026-12-01: Dashboard, donor portal and staff pledge report now share arrears calculations for stored and elapsed unmaterialised monthly/yearly periods. The disposable SQLite fixture compares their counts and amounts. Remaining: shared financial reconciliation fixture beyond pledges, review, and owner decision on daily opening and closing balance per payment account.",
-        "2026-12-01: Local commit 0c877b7. Production Chrome reports, loans and reports-export specs passed 15/15 on disposable SQLite, including dashboard and staff-report parity for an unmaterialised pledge period at all project widths. Targeted Vitest covered the donor portal, dashboard, reports, P&L, loans and pledge posting."
+        "2026-12-01: Local commit 0c877b7. Production Chrome reports, loans and reports-export specs passed 15/15 on disposable SQLite, including dashboard and staff-report parity for an unmaterialised pledge period at all project widths. Targeted Vitest covered the donor portal, dashboard, reports, P&L, loans and pledge posting.",
+        "2026-12-01: D16 owner decision confirms a movement-only daily cash book. The reconciliation fixture preserves cash inflows/outflows for principal movements without attributing them to turnover.",
+        "2026-12-01: Local commit 2aba90f closes finance reconciliation. Shared fixtures cover partial settlement, reversals across a Dhaka day/month/year boundary, loan dues, cash movement without turnover, P&L and balance position. Staff pledge arrears include elapsed lazy periods in suspended read-only tenants. Excel carries the displayed date bounds and pledge cutoff. Independent reviewer approved the corrections. Typecheck, lint, 54 targeted Vitest tests plus 13 report tests rerun after final export changes, and 24 production Chrome tests at 360/375/1280 px passed on disposable SQLite."
       ],
       "review": "required",
-      "completed_at": null
+      "completed_at": "2026-12-01T00:34:44.147Z",
+      "review_state": "fixed"
     },
     {
       "id": "P13-S07",
@@ -3292,7 +3302,9 @@
       "notes": [
         "2026-12-01: cash book hydrates several whole-tenant tables and Excel export buffers the workbook. The cron scans every tenant per invocation and keeps progress in memory.",
         "2026-12-01: Disposable SQLite snapshot test restores the earlier balance, receipt, attachment reference and mutation guard, excludes a later source write, and passes the integrity scan. Remaining: agreed volumes and recovery targets, isolated Turso and R2 recovery and load proof, missed-cron signal and alert ownership, and real-device Android measurements.",
-        "2026-12-01: Local commit f4c83e8. Integrity Vitest passed 12/12 and production Chrome admin-console passed 3/3 for operator alert visibility. That evidence covers the local snapshot and existing console; missed-run monitoring and staged recovery are still open."
+        "2026-12-01: Local commit f4c83e8. Integrity Vitest passed 12/12 and production Chrome admin-console passed 3/3 for operator alert visibility. That evidence covers the local snapshot and existing console; missed-run monitoring and staged recovery are still open.",
+        "2026-12-01: Local commit 608c324 emits correlated integrity cron start, completion and failure events with run ID, method, timing and aggregate completion counts, without exception text. Thirteen focused integrity tests passed. A staging monitor still needs a named owner, absent nightly GET completion detection after 20:00 UTC, and proof that missed and partial runs alert.",
+        "2026-12-01: Final production Chrome admin-console checks passed 3/3 at 360/375/1280 px for existing operator alert visibility. Cron event delivery and absence/partial-run detection still require an isolated staging log monitor. Backup/restore and launch-envelope criteria remain open."
       ],
       "review": "recommended",
       "completed_at": null
@@ -3351,12 +3363,15 @@
         "Run the AGENTS.md phase/release gate on the candidate commit. Record typecheck, lint, Vitest, i18n, ledger smoke and serial browser results."
       ],
       "notes": [
-        "2026-12-01: At audit start, 49/51 steps were done and 20 completed steps still had review: required and review_state: pending. Source documents have stale Next 15 and Laravel/Pint/Larastan references, script/docs command drift, and case-sensitive context path inconsistency."
+        "2026-12-01: At audit start, 49/51 steps were done and 20 completed steps still had review: required and review_state: pending. Source documents have stale Next 15 and Laravel/Pint/Larastan references, script/docs command drift, and case-sensitive context path inconsistency.",
+        "2026-12-01: Preliminary trace on af36224 passed 125 ledger smoke checks and 76 targeted accounting/auth/payment tests. I1–I10 use journal/account trigger and CHECK coverage in scripts/ledger-smoke.ts; I11 receipt sequence and rollback use post.test.ts; I12 allocations use smoke and pledge.test.ts; I13 approvals use smoke and transfers.test.ts; I14 audit immutability uses smoke; I15 key uniqueness and safe replay use smoke and post.test.ts; I16 actor/effective attribution uses post.test.ts and impersonation-scope.test.ts.",
+        "2026-12-01: Recipe evidence index: §5.1–5.2 post.test.ts and entry.spec.ts; §5.3 transfers.test.ts and transfers.spec.ts; §5.4 goods.test.ts and goods.spec.ts; §5.5 pledge.test.ts and pledges.spec.ts; §5.6 reverse.test.ts and transactions.spec.ts; §5.7 controls.spec.ts; §5.8 bkash.test.ts and reconcile.test.ts with merchant/app evidence outstanding; §5.9 loan.test.ts and loans.spec.ts; §5.10 cashMove.test.ts and bank-move.spec.ts. This preliminary trace leaves final exact-candidate release gates and policy decisions open.",
+        "2026-12-01: Final targeted P13 Chrome run included 3/3 controls checks for opening balance, overdraft and month locks at 360/375/1280 px. Exact release-candidate full gate remains open. CR02 impersonation reason whitespace parity, CR04 terminology and CR08 receipt privacy decisions remain open."
       ],
       "review": "required",
       "completed_at": null
     }
   ],
-  "last_saved": "2026-11-30T23:41:39Z",
-  "last_full_progress_save": "2026-11-30T23:41:39Z"
+  "last_saved": "2026-12-01T00:34:44Z",
+  "last_full_progress_save": "2026-12-01T00:34:44Z"
 }

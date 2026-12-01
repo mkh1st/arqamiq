@@ -298,3 +298,24 @@ Advanced P13-S04 (a15b13b), P13-S06 (0c877b7) and P13-S07 (f4c83e8). Typecheck, 
 - `src/server/admin/integrity.test.ts`
 
 ---
+
+## 2026-12-01 00:34 UTC — Phase P13: Verify uploaded vouchers before posting voucher-required expenses
+
+**Status**: 🔄 in progress
+**Next action**: Load the isolated R2 environment and prove signed voucher PUT, HEAD, authorised GET and repeat submission against the private bucket, including the interrupted mobile path.
+
+### Notes
+Closed P13-S06 at 2aba90f after independent review. Daily cash book remains movement-only (D16). Loan reversal, pledge arrears and export cutoffs were reconciled. Added correlated cron telemetry for P13-S07 at 608c324; staging monitor is outstanding. Added preliminary P13-S08 trace. Passed typecheck, lint, targeted Vitest, 125 ledger smoke checks and 24 production Chrome tests (360/375/1280 px). P13-S04 still awaits isolated R2 configuration.
+
+### Files changed
+- `src/server/reports/reports.ts`
+- `src/server/reports/pnl.test.ts`
+- `src/server/ledger/pledge.ts`
+- `src/app/api/reports/export/route.ts`
+- `e2e/loans.spec.ts`
+- `e2e/pledges.spec.ts`
+- `e2e/reports-export.spec.ts`
+- `src/server/admin/integrity.ts`
+- `src/server/admin/integrity.test.ts`
+
+---
