@@ -6,7 +6,7 @@
     "id": "P13-S04",
     "title": "Verify uploaded vouchers before posting voucher-required expenses",
     "details": "A committed voucher-required expense always references a verified, tenant-scoped R2 upload.",
-    "next_action": "Prove signed voucher PUT, HEAD and authorized GET against an isolated private R2 bucket, including mobile interruption and repeat submission, then close independent review.",
+    "next_action": "Load the isolated R2 environment and prove signed voucher PUT, HEAD, authorised GET and repeat submission against the private bucket, including the interrupted mobile path.",
     "files": [
       "src/server/uploads/",
       "src/server/ledger/post.ts",
@@ -16,7 +16,10 @@
     "notes": [
       "2026-12-01: post.ts currently checks tenant key format and attachment count. Upload signing checks request metadata, while posting does not confirm that R2 has the object.",
       "2026-12-01: Expense voucher presigns bind the R2 key to the tenant, effective uploader, real actor, expense idempotency key, MIME and byte count. New expense posts verify signed HEAD before taking the SQLite write lock. Matching committed retries use the existing entry. Voucher PUTs are conditional on the object being absent. Remaining: independently review the change and prove signed PUT, HEAD, authorised GET and mobile interruption against a private isolated R2 bucket whose CORS allows If-None-Match.",
-      "2026-12-01: Local commit a15b13b. Production Chrome entry and upload specs passed 21/21 across 360, 375 and 1280 px using a disposable object fixture and SQLite. The postEntry integration tests reject missing and mismatched objects before writing, and prove a matching committed replay skips R2. Real-bucket evidence is outstanding."
+      "2026-12-01: Local commit a15b13b. Production Chrome entry and upload specs passed 21/21 across 360, 375 and 1280 px using a disposable object fixture and SQLite. The postEntry integration tests reject missing and mismatched objects before writing, and prove a matching committed replay skips R2. Real-bucket evidence is outstanding.",
+      "2026-12-01: Independent code review of a15b13b found that an in-flight AttachmentPicker can finish after unmount and repopulate EntryForm attachments after a kind or mode switch or entry reset. Prevent superseded uploads from updating the form and cover interrupted mobile upload in Chrome before clearing review. The two local voucher/upload suites passed all 18 tests; isolated bucket credentials/configuration were unavailable in this workspace, so live PUT/HEAD/GET and retry evidence remains outstanding.",
+      "2026-12-01: d9c7a84 prevents an unmounted picker from applying a late upload result. The delayed PUT regression failed on a15b13b at 375 px by saving a voucher on income, then passed on the fix at 360, 375 and 1280 px. Independent reviewer approved the fix. Typecheck, lint, 18 local Vitest tests and 21 production Chrome tests passed with disposable SQLite and a local R2 object fixture.",
+      "2026-12-01: Review also documented that generic attachment records can independently reference a voucher key; single-record exclusivity would require hardening other attachment writers. The expense validation itself still checks the bound uploader, actor, purpose, metadata and current object. Real R2 remains blocked because the isolated environment variables or local configuration are not present."
     ]
   },
   "meta": {
@@ -83,7 +86,8 @@
       "2026-11-30: P13-S02 local release review fixes verified and committed (c2dbd6c). Production access and rollout verification remain pending.",
       "2026-11-30: P13-S02 local serial release gate passed at c92a439. Production access and live verification remain blocked.",
       "2026-12-01: Production-readiness audit added P13-S04-S08 and CR08, and synced CONTEXT to the active stack and release evidence. Production remains blocked. Next is P13-S04.",
-      "2026-12-01: Advanced P13-S04, S06 and S07 in parallel. Typecheck, lint, 61 targeted Vitest tests, 125 ledger smoke checks and 39 production Chrome checks passed. Chrome used a fresh Webpack build in a separate cache directory because the existing .next directory was locked. P13 and all three items remain open for external acceptance evidence or owner decisions."
+      "2026-12-01: Advanced P13-S04, S06 and S07 in parallel. Typecheck, lint, 61 targeted Vitest tests, 125 ledger smoke checks and 39 production Chrome checks passed. Chrome used a fresh Webpack build in a separate cache directory because the existing .next directory was locked. P13 and all three items remain open for external acceptance evidence or owner decisions.",
+      "2026-12-01: Recorded P13-S04 independent review and approved interruption fix d9c7a84. Local checks are green. Real R2 acceptance remains blocked on isolated configuration."
     ]
   },
   "agent_protocol": [
@@ -3066,7 +3070,7 @@
       "title": "Verify uploaded vouchers before posting voucher-required expenses",
       "done": false,
       "next": true,
-      "status": "in_progress",
+      "status": "blocked",
       "depends_on": [
         "P3-S01",
         "P3-S03"
@@ -3109,10 +3113,14 @@
       "notes": [
         "2026-12-01: post.ts currently checks tenant key format and attachment count. Upload signing checks request metadata, while posting does not confirm that R2 has the object.",
         "2026-12-01: Expense voucher presigns bind the R2 key to the tenant, effective uploader, real actor, expense idempotency key, MIME and byte count. New expense posts verify signed HEAD before taking the SQLite write lock. Matching committed retries use the existing entry. Voucher PUTs are conditional on the object being absent. Remaining: independently review the change and prove signed PUT, HEAD, authorised GET and mobile interruption against a private isolated R2 bucket whose CORS allows If-None-Match.",
-        "2026-12-01: Local commit a15b13b. Production Chrome entry and upload specs passed 21/21 across 360, 375 and 1280 px using a disposable object fixture and SQLite. The postEntry integration tests reject missing and mismatched objects before writing, and prove a matching committed replay skips R2. Real-bucket evidence is outstanding."
+        "2026-12-01: Local commit a15b13b. Production Chrome entry and upload specs passed 21/21 across 360, 375 and 1280 px using a disposable object fixture and SQLite. The postEntry integration tests reject missing and mismatched objects before writing, and prove a matching committed replay skips R2. Real-bucket evidence is outstanding.",
+        "2026-12-01: Independent code review of a15b13b found that an in-flight AttachmentPicker can finish after unmount and repopulate EntryForm attachments after a kind or mode switch or entry reset. Prevent superseded uploads from updating the form and cover interrupted mobile upload in Chrome before clearing review. The two local voucher/upload suites passed all 18 tests; isolated bucket credentials/configuration were unavailable in this workspace, so live PUT/HEAD/GET and retry evidence remains outstanding.",
+        "2026-12-01: d9c7a84 prevents an unmounted picker from applying a late upload result. The delayed PUT regression failed on a15b13b at 375 px by saving a voucher on income, then passed on the fix at 360, 375 and 1280 px. Independent reviewer approved the fix. Typecheck, lint, 18 local Vitest tests and 21 production Chrome tests passed with disposable SQLite and a local R2 object fixture.",
+        "2026-12-01: Review also documented that generic attachment records can independently reference a voucher key; single-record exclusivity would require hardening other attachment writers. The expense validation itself still checks the bound uploader, actor, purpose, metadata and current object. Real R2 remains blocked because the isolated environment variables or local configuration are not present."
       ],
       "review": "required",
-      "completed_at": null
+      "completed_at": null,
+      "review_state": "fixed"
     },
     {
       "id": "P13-S05",
