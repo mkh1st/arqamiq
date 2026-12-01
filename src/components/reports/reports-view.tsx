@@ -276,15 +276,16 @@ export function ReportsView({
         slug,
         report: activeFilters.report,
         range: activeFilters.range,
+        dateFrom: activeFilters.dateFrom,
+        dateTo: activeFilters.dateTo,
         hideReversed: activeFilters.hideReversed ? '1' : '0',
         locale,
       });
-      if (activeFilters.range === 'custom') {
-        params.set('dateFrom', activeFilters.dateFrom);
-        params.set('dateTo', activeFilters.dateTo);
-      }
       if (activeFilters.fundId) params.set('fundId', activeFilters.fundId);
-      if (activeFilters.report === 'pledge') params.set('year', String(activeFilters.year));
+      if (activeFilters.report === 'pledge') {
+        params.set('year', String(activeFilters.year));
+        params.set('pledgeAsOf', data.today);
+      }
 
       const res = await fetch(`/api/reports/export?${params.toString()}`, { method: 'GET' });
       if (!res.ok) {

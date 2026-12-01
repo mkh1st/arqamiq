@@ -620,6 +620,21 @@ describe('P9-S02 Reports', () => {
     expect(pl.yearPaidAmount).toBe(14_000);
     expect(pl.yearArrearsAmount).toBe(16_000);
     expect(pl.yearArrearsCount).toBe(2);
+
+    const pinned = await loadReportsWorkspace(
+      adminCtxA, deps, { report: 'pledge', year: 2026, locale: 'en' }, DHAKA_DEC_1,
+      { pledgeAsOf: res.data.today },
+    );
+    if (!pinned.ok || pinned.data.payload.kind !== 'pledge') throw new Error('Expected pinned pledge report');
+    expect(pinned.data.today).toBe(res.data.today);
+    expect(pinned.data.payload.data).toEqual(data);
+
+    const invalid = await loadReportsWorkspace(adminCtxA, deps, { report: 'pledge' }, NOW, { pledgeAsOf: '2026-12-31' });
+    expect(invalid).toMatchObject({ ok: false, code: 'INVALID_INPUT' });
+    const forbidden = await loadReportsWorkspace(
+      collector1CtxA, deps, { report: 'pledge' }, DHAKA_DEC_1, { pledgeAsOf: res.data.today },
+    );
+    expect(forbidden).toMatchObject({ ok: false, code: 'FORBIDDEN' });
   });
 
   it('6. Goods register lists valued and unvalued memo items, quantities, book values, and disposals in range', async () => {

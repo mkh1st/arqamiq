@@ -64,6 +64,7 @@ export async function GET(req: Request) {
   const rawRange = sp.get('range')?.trim() || undefined;
   const rawDateFrom = sp.get('dateFrom')?.trim() || null;
   const rawDateTo = sp.get('dateTo')?.trim() || null;
+  const pledgeAsOf = sp.get('pledgeAsOf') ?? undefined;
   const rawFundId = sp.get('fundId')?.trim() || null;
   const rawYear = sp.get('year')?.trim();
   const parsedYear = rawYear ? Number(rawYear) : null;
@@ -84,7 +85,7 @@ export async function GET(req: Request) {
     year: parsedYear,
     hideReversed,
     locale: localeParam,
-  });
+  }, new Date(), { pledgeAsOf });
 
   if (!workspaceRes.ok) {
     const status =
@@ -124,6 +125,7 @@ export async function GET(req: Request) {
       fundId: workspace.filters.fundId,
       year: workspace.filters.year,
       hideReversed: workspace.filters.hideReversed,
+      ...(workspace.filters.report === 'pledge' ? { pledgeAsOf: workspace.today } : {}),
       locale: exportLocale,
       impersonated: Boolean(ctx.impersonation),
     },

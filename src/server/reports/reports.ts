@@ -422,16 +422,17 @@ export function resolveDateRange(
   now: Date = new Date(),
 ): { ok: true; dateFrom: string; dateTo: string; today: string } | { ok: false; fieldErrors: Record<string, string[]> } {
   const today = todayDhaka(now);
-  if (range === 'today') {
+  const hasExplicitBounds = customFrom !== null || customTo !== null;
+  if (!hasExplicitBounds && range === 'today') {
     return { ok: true, dateFrom: today, dateTo: today, today };
   }
-  if (range === 'month') {
+  if (!hasExplicitBounds && range === 'month') {
     const yStr = today.slice(0, 4);
     const mStr = today.slice(5, 7);
     const lastDay = String(new Date(Date.UTC(Number(yStr), Number(mStr), 0)).getUTCDate()).padStart(2, '0');
     return { ok: true, dateFrom: `${yStr}-${mStr}-01`, dateTo: `${yStr}-${mStr}-${lastDay}`, today };
   }
-  if (range === 'year') {
+  if (!hasExplicitBounds && range === 'year') {
     const yStr = today.slice(0, 4);
     return { ok: true, dateFrom: `${yStr}-01-01`, dateTo: `${yStr}-12-31`, today };
   }
@@ -499,16 +500,6 @@ function classifyCashBookCategory(type: string): CashBookCategory {
   return 'income';
 }
 
-function countsInIncomeExpense(type: string, amount: number): boolean {
-  if (type === 'transfer' || type === 'cash_move' || type === 'opening_balance' || type.startsWith('loan_')) {
-    return false;
-  }
-  if (type === 'goods_receipt' && amount === 0) {
-    return false;
-  }
-  return true;
-}
-
 /**
  * Loads one of the 7 financial/operational reports strictly scoped to `ctx.tenant.id` via `createTenantDb`,
  * enforcing `report.own` (collector: `collector` & `cashbook` only, SQL-filtered to own entries) and
@@ -519,6 +510,7 @@ export async function loadReportsWorkspace(
   deps: TenantDbDeps,
   rawInput: unknown = {},
   now: Date = new Date(),
+  options: { pledgeAsOf?: string } = {},
 ): Promise<ActionResult<ReportsWorkspaceDto>> {
   const parsed = reportsFilterSchema.safeParse(rawInput ?? {});
   if (!parsed.success) {
@@ -544,12 +536,20 @@ export async function loadReportsWorkspace(
       return { ok: false, code: 'INVALID_INPUT', fieldErrors: resolvedRange.fieldErrors };
     }
 
+    const { pledgeAsOf } = options;
+    if (pledgeAsOf !== undefined && (
+      report !== 'pledge' || !isEntryDate(pledgeAsOf) || pledgeAsOf > resolvedRange.today
+    )) {
+      return { ok: false, code: 'INVALID_INPUT', fieldErrors: { pledgeAsOf: ['invalid'] } };
+    }
+    const reportToday = pledgeAsOf ?? resolvedRange.today;
+
     const tdb = createTenantDb(ctx, deps);
     if (input.fundId) {
       await tdb.require(tables.funds, input.fundId);
     }
 
-    const currentYear = Number(resolvedRange.today.slice(0, 4));
+    const currentYear = Number(reportToday.slice(0, 4));
     const year = input.year ?? currentYear;
     const locale = input.locale ?? ctx.tenant.defaultLocale;
 
@@ -591,7 +591,7 @@ export async function loadReportsWorkspace(
         payload = { kind: 'collector', data: await buildCollectorReport(ctx, tdb, filters, isCollectorScoped) };
         break;
       case 'pledge':
-        payload = { kind: 'pledge', data: await buildPledgeReport(tdb, rawFunds, filters, resolvedRange.today) };
+        payload = { kind: 'pledge', data: await buildPledgeReport(tdb, rawFunds, filters, reportToday) };
         break;
       case 'goods':
         payload = { kind: 'goods', data: await buildGoodsReport(ctx, tdb, deps, rawFunds, filters) };
@@ -625,7 +625,7 @@ export async function loadReportsWorkspace(
       data: {
         isCollectorScoped,
         allowedReports,
-        today: resolvedRange.today,
+        today: reportToday,
         currentYear,
         funds,
         filters,
@@ -967,6 +967,19 @@ async function buildCashBookReport(
   });
 
   const { hiddenPairIds, reversedTargetIds, hiddenPairsCount } = findReversedPairsInSet(filteredEntries);
+  // Out-of-range reversals mark the original row without hiding it or changing period totals.
+  const unpairedEntryIds = filteredEntries
+    .filter((entry) => entry.type !== 'reversal' && !reversedTargetIds.has(entry.id))
+    .map((entry) => entry.id);
+  for (let i = 0; i < unpairedEntryIds.length; i += CHUNK_SIZE) {
+    const reversals = await tdb.select(tables.journalEntries, and(
+      eq(tables.journalEntries.status, 'posted'),
+      inArray(tables.journalEntries.reversesEntryId, unpairedEntryIds.slice(i, i + CHUNK_SIZE)),
+    ));
+    for (const reversal of reversals) {
+      if (reversal.reversesEntryId) reversedTargetIds.add(reversal.reversesEntryId);
+    }
+  }
 
   const accountById = new Map(rawAccounts.map((a) => [a.id, a]));
   const fundById = new Map(rawFunds.map((f) => [f.id, f]));
@@ -992,6 +1005,7 @@ async function buildCashBookReport(
   let totalExpense = 0;
   let liquidInflow = 0;
   let liquidOutflow = 0;
+  const incomeExpenseEntryIds = new Set<string>();
 
   for (const e of filteredEntries) {
     const eLines = linesByEntry.get(e.id) ?? [];
@@ -1001,8 +1015,10 @@ async function buildCashBookReport(
       if (!acc) continue;
       if (acc.type === 'income') {
         totalIncome += l.credit - l.debit;
+        incomeExpenseEntryIds.add(e.id);
       } else if (acc.type === 'expense') {
         totalExpense += l.debit - l.credit;
+        incomeExpenseEntryIds.add(e.id);
       } else if (LIQUID_TYPES.has(acc.type)) {
         liquidInflow += l.debit;
         liquidOutflow += l.credit;
@@ -1046,7 +1062,7 @@ async function buildCashBookReport(
       postedAtIso: (e.postedAt ?? e.createdAt).toISOString(),
       type: e.type,
       category: classifyCashBookCategory(e.type),
-      countsInIncomeExpense: countsInIncomeExpense(e.type, e.amount),
+      countsInIncomeExpense: incomeExpenseEntryIds.has(e.id),
       amount: e.type === 'transfer' ? Math.floor(e.amount / 2) : e.amount,
       fundId: fromFund?.id ?? e.fundId,
       fundName: fromFund?.name ?? null,

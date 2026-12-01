@@ -10,12 +10,12 @@ import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/libsql';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrateDb } from '@/db/migrate';
-import { createTenantDb, ensureSystemGoodsUnits, resolveCtx, type Ctx, type CtxUser } from '@/db/repo';
+import { createTenantDb, ensureSystemGoodsUnits, resolveCtx, tables, type Ctx, type CtxUser } from '@/db/repo';
 import * as schema from '@/db/schema';
 import { seedTenant } from '@/db/seed';
 import { postCashMove } from '@/server/ledger/cashMove';
 import { receiveGoods, sellGoodsItem } from '@/server/ledger/goods';
-import { collectLoan, giveLoan, receiveLoan, repayLoan } from '@/server/ledger/loan';
+import { collectLoan, getUpcomingDueLoans, giveLoan, receiveLoan, repayLoan } from '@/server/ledger/loan';
 import { postOpeningBalance } from '@/server/ledger/opening';
 import { postEntry } from '@/server/ledger/post';
 import { reverseEntry } from '@/server/ledger/reverse';
@@ -448,6 +448,7 @@ describe('P9-S05 Profit & Loss and Balance Position', () => {
         partyId: partyBankA,
         paymentMethodId: bankA,
         principal: 80_000,
+        dueOn: '2027-01-01',
         entryDate: '2026-11-26',
         note: 'Working capital loan',
         idempotencyKey: 'pnl-a-loan-rcv',
@@ -735,5 +736,68 @@ describe('P9-S05 Profit & Loss and Balance Position', () => {
     expect(bPos.data.payload.data.netWorth).toBe(850_000);
     expect(bPos.data.payload.data.partyLoans).toHaveLength(0);
     expect(bPos.data.payload.data.isBalanced).toBe(true);
+  });
+
+  it('reconciles a loan payment reversal across the Dhaka year boundary without changing surplus or equity', async () => {
+    const deps = { db, client };
+    const tdb = createTenantDb(adminCtxA, deps);
+    const beforeMidnight = new Date('2026-12-31T17:59:59Z');
+    const midnight = new Date('2026-12-31T18:00:00Z');
+    const dayAfter = new Date('2027-01-01T18:00:00Z');
+    const [beforeDue] = await getUpcomingDueLoans(adminCtxA, deps, beforeMidnight);
+    expect(beforeDue).toMatchObject({ dueOn: '2027-01-01', remainingAmount: 50_000, isDueToday: false, isOverdue: false });
+    if (!beforeDue) throw new Error('Expected a partially settled loan with a due date');
+
+    const [repayment] = await tdb.select(
+      tables.journalEntries,
+      eq(tables.journalEntries.idempotencyKey, 'pnl-a-loan-repay'),
+    );
+    if (!repayment) throw new Error('Expected a loan repayment');
+    const reversal = await reverseEntry(adminCtxA, deps, {
+      entryId: repayment.id,
+      reason: 'Repayment was entered in error',
+      idempotencyKey: 'pnl-a-loan-repay-reversal',
+    }, { now: midnight });
+    if (!reversal.ok) throw new Error(reversal.code);
+
+    const [dueToday] = await getUpcomingDueLoans(adminCtxA, deps, midnight);
+    expect(dueToday).toMatchObject({ id: beforeDue.id, remainingAmount: 80_000, isDueToday: true, isOverdue: false });
+    const [overdue] = await getUpcomingDueLoans(adminCtxA, deps, dayAfter);
+    expect(overdue).toMatchObject({ id: beforeDue.id, remainingAmount: 80_000, isDueToday: false, isOverdue: true });
+
+    const historical = await loadReportsWorkspace(adminCtxA, deps, {
+      report: 'cashbook', range: 'custom', dateFrom: '2026-11-27', dateTo: '2026-11-27',
+    }, midnight);
+    if (!historical.ok || historical.data.payload.kind !== 'cashbook') throw new Error('Expected historical cash book');
+    expect(historical.data.payload.data.entries).toContainEqual(expect.objectContaining({
+      id: repayment.id, category: 'loan', countsInIncomeExpense: false, isReversed: true,
+    }));
+
+    const pinnedDaily = await loadReportsWorkspace(adminCtxA, deps, {
+      report: 'cashbook', range: 'today', dateFrom: '2026-12-31', dateTo: '2026-12-31',
+    }, midnight);
+    if (!pinnedDaily.ok || pinnedDaily.data.payload.kind !== 'cashbook') throw new Error('Expected pinned cash book');
+    expect(pinnedDaily.data.filters).toMatchObject({ range: 'today', dateFrom: '2026-12-31', dateTo: '2026-12-31' });
+    expect(pinnedDaily.data.payload.data.summary.liquidInflow).toBe(0);
+
+    for (const range of ['today', 'month', 'year'] as const) {
+      const cashbook = await loadReportsWorkspace(adminCtxA, deps, { report: 'cashbook', range }, midnight);
+      if (!cashbook.ok || cashbook.data.payload.kind !== 'cashbook') throw new Error('Expected cash book');
+      expect(cashbook.data.today).toBe('2027-01-01');
+      expect(cashbook.data.payload.data.summary).toMatchObject({
+        totalIncome: 0, totalExpense: 0, netSurplus: 0, liquidInflow: 30_000, liquidOutflow: 0, entryCount: 1,
+      });
+      expect(cashbook.data.payload.data.entries[0]).toMatchObject({
+        entryDate: '2027-01-01', reversesEntryId: repayment.id, countsInIncomeExpense: false,
+      });
+      const pnl = await loadReportsWorkspace(adminCtxA, deps, { report: 'pnl', range }, midnight);
+      if (!pnl.ok || pnl.data.payload.kind !== 'pnl') throw new Error('Expected P&L');
+      expect(pnl.data.payload.data).toMatchObject({ totalIncome: 0, totalExpense: 0, netSurplusOrDeficit: 0 });
+    }
+
+    expect(await getPositionSummaryReport(tdb)).toMatchObject({
+      bank: 100_000, liquidTotal: 420_000, payable: 80_000, receivable: 10_000,
+      netWorth: 375_000, totalEquity: 375_000, trialBalanceSum: 0,
+    });
   });
 });

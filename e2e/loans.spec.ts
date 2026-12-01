@@ -178,5 +178,30 @@ for (const viewport of [
 
     await expect(page.getByTestId('loan-detail-remaining')).toContainText('৳1,000.00');
     await expect(page.getByTestId(`payment-reversed-${repayEntryId}`)).toBeVisible();
+
+    // The reversed repayment moves liquid funds and leaves turnover and net worth at zero.
+    const [reversalRow] = await rows(
+      'SELECT id FROM journal_entries WHERE tenant_id = ? AND reverses_entry_id = ?',
+      [tenantId, repayEntryId],
+    );
+    await page.goto(`/en/t/${slug}/reports`);
+    await page.getByTestId('report-tab-cashbook').click();
+    await expect(page.getByTestId('report-panel-cashbook')).toBeVisible();
+    await page.getByTestId('hide-reversed-toggle').uncheck();
+    const cashbookRowPrefix = viewport.width >= 1024 ? 'cashbook-table-row' : 'cashbook-row';
+    await expect(page.getByTestId(`${cashbookRowPrefix}-${String(reversalRow!.id)}`)).toContainText('Non-income/expense');
+    await expect(page.getByTestId('cashbook-total-income')).toContainText('৳0.00');
+    await expect(page.getByTestId('cashbook-total-expense')).toContainText('৳0.00');
+    await expect(page.getByTestId('cashbook-liquid-in')).toContainText('৳1,600.00');
+    await expect(page.getByTestId('cashbook-liquid-out')).toContainText('৳900.00');
+
+    await page.getByTestId('report-tab-pnl').click();
+    await expect(page.getByTestId('pnl-net-surplus')).toContainText('৳0.00');
+
+    await page.getByTestId('report-tab-position').click();
+    await expect(page.getByTestId('position-liquid-total')).toContainText('৳700.00');
+    await expect(page.getByTestId('position-receivable')).toContainText('৳300.00');
+    await expect(page.getByTestId('position-payable')).toContainText('৳1,000.00');
+    await expect(page.getByTestId('position-net-worth')).toContainText('৳0.00');
   });
 }

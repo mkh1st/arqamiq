@@ -731,6 +731,12 @@ describe('Pledges: pause, resume, cancel, explicit periodIds, and reversal integ
     const suspendedAdminCtx = (await resolveCtx(db, tA.adminCtx.user, tA.slug))!;
     const readSuspended = await listPledgesData(suspendedAdminCtx, deps(), { year: 2026, locale: 'bn' }, NOW);
     expect(readSuspended.pledges.length).toBeGreaterThan(0);
+    const december = await listPledgesData(suspendedAdminCtx, deps(), { year: 2026, locale: 'bn' }, new Date('2026-11-30T18:00:00Z'));
+    const decemberCard = december.pledges.find((pledge) => pledge.id === pledgeAId);
+    expect(decemberCard?.cells.find((cell) => cell.period === '2026-12')).toMatchObject({
+      periodId: null, status: 'unpaid', dueAmount: 50_000,
+    });
+    expect(decemberCard).toMatchObject({ arrearsCount: 3, arrearsAmount: 150_000 });
 
     expect(
       await createPledge(

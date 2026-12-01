@@ -1183,7 +1183,7 @@ export async function listPledgesData(
         if (pl.status === 'paused' || pl.status === 'cancelled') {
           return { period: periodStr, periodId: null, dueAmount: 0, paidAmount: 0, status: 'waived' };
         }
-        if (periodStr <= curPeriod) {
+        if (pl.status === 'active' && periodStr <= curPeriod) {
           return { period: periodStr, periodId: null, dueAmount: pl.amount, paidAmount: 0, status: 'unpaid' };
         }
         return { period: periodStr, periodId: null, dueAmount: pl.amount, paidAmount: 0, status: 'not_yet' };
@@ -1200,16 +1200,8 @@ export async function listPledgesData(
           status: p.status,
         }));
 
-      let arrearsCount = 0;
-      let arrearsAmount = 0;
-      let totalPaid = 0;
-      for (const p of plPeriods) {
-        totalPaid += p.paidAmount;
-        if ((p.status === 'unpaid' || p.status === 'partial') && p.period <= curPeriod) {
-          arrearsCount++;
-          arrearsAmount += Math.max(0, p.dueAmount - p.paidAmount);
-        }
-      }
+      const { count: arrearsCount, amount: arrearsAmount } = getPledgeArrears(pl, plPeriods, today);
+      const totalPaid = plPeriods.reduce((total, period) => total + period.paidAmount, 0);
 
       const pledgeEntryMap = allocsByPledgeEntry.get(pl.id) ?? new Map();
       const recentPayments: PledgePaymentHistoryDto[] = [...pledgeEntryMap.entries()]

@@ -178,14 +178,30 @@ test('Excel (.xlsx) and lazy Bangla PDF exports work at 360px with zero CSP/cons
     page.getByTestId('export-excel-btn').click(),
   ]);
   expect(xlsxRes.status()).toBe(200);
+  const exportParams = new URL(xlsxRes.url()).searchParams;
+  const dateFrom = exportParams.get('dateFrom')!;
+  const dateTo = exportParams.get('dateTo')!;
+  await expect(page.getByTestId('active-date-range')).toContainText(dateFrom);
+  await expect(page.getByTestId('active-date-range')).toContainText(dateTo);
   expect(xlsxRes.headers()['content-type']).toBe(
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   );
-  expect(xlsxDownload.suggestedFilename()).toMatch(new RegExp(`^arqamiq-${info.slug}-fund-.*\\.xlsx$`));
+  expect(xlsxDownload.suggestedFilename()).toBe(`arqamiq-${info.slug}-fund-${dateFrom}_${dateTo}.xlsx`);
   const xlsxPath = await xlsxDownload.path();
   expect(xlsxPath).toBeTruthy();
   const xlsxBytes = readFileSync(xlsxPath!);
   expect(xlsxBytes.subarray(0, 2).toString('utf8')).toBe('PK');
+
+  await page.getByTestId('report-tab-pledge').click();
+  await expect(page.getByTestId('report-panel-pledge')).toBeVisible();
+  const [pledgeResponse] = await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/api/reports/export') && r.url().includes('report=pledge')),
+    page.waitForEvent('download'),
+    page.getByTestId('export-excel-btn').click(),
+  ]);
+  expect(pledgeResponse.status()).toBe(200);
+  const pledgeAsOf = new URL(pledgeResponse.url()).searchParams.get('pledgeAsOf');
+  expect(pledgeAsOf).toBe(todayDhakaStr());
 
   // 2. Switch to cashbook tab and trigger lazy Bangla PDF export
   await page.getByTestId('report-tab-cashbook').click();
@@ -212,7 +228,12 @@ test('Excel (.xlsx) and lazy Bangla PDF exports work at 360px with zero CSP/cons
       );
       return aRows.length;
     })
-    .toBeGreaterThanOrEqual(2);
+    .toBeGreaterThanOrEqual(3);
+  const [pledgeAudit] = await rows(
+    "SELECT after FROM audit_logs WHERE tenant_id = ? AND action = 'report.export' AND entity_id = 'pledge'",
+    [info.tenantId],
+  );
+  expect(JSON.parse(String(pledgeAudit?.after))).toMatchObject({ format: 'xlsx', pledgeAsOf });
 
   // 4. Zero CSP violations & zero console/page errors
   expect(await getCsp()).toEqual([]);

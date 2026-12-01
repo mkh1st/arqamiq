@@ -150,6 +150,20 @@ test('pledge creation, 12-cell matrix, partial + advance payment + receipt link,
   await expect(page.getByTestId(`pledge-cell-${pledgeId}-${curYm}`)).toHaveAttribute('data-status', 'unpaid');
   expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no horizontal scroll with matrix').toBeLessThanOrEqual(vw);
 
+  // Simulate an elapsed period that the read-only workspace cannot materialize.
+  const previousMonth = addMonths(curYm, -1);
+  await rows('UPDATE tenants SET status = ? WHERE id = ?', ['suspended', tenantId]);
+  await rows('UPDATE pledges SET start_period = ? WHERE id = ? AND tenant_id = ?', [previousMonth, pledgeId, tenantId]);
+  try {
+    await page.reload();
+    await expect(page.getByTestId(`pledge-arrears-${pledgeId}`)).toContainText('৳১,০০০');
+    expect(await rows('SELECT period FROM pledge_periods WHERE pledge_id = ? AND period = ?', [pledgeId, previousMonth])).toEqual([]);
+  } finally {
+    await rows('UPDATE pledges SET start_period = ? WHERE id = ? AND tenant_id = ?', [curYm, pledgeId, tenantId]);
+    await rows('UPDATE tenants SET status = ? WHERE id = ?', ['active', tenantId]);
+  }
+  await page.reload();
+
   // 2. Partial payment of 200 -> curYm becomes partial + receipt link works
   await page.getByTestId(`pledge-pay-${pledgeId}`).click();
   await page.getByTestId('pledge-pay-amount').fill('200');
