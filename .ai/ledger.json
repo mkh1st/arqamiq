@@ -3,24 +3,26 @@
   "stack": "Next.js 16 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
   "current_phase": "P13",
   "current_task": {
-    "id": "P13-S05",
-    "title": "Complete and prove donor payment flows before live enablement",
-    "details": "Donors can complete the approved payment flows and operators can reconcile confirmed payments exactly once.",
-    "next_action": "Prove donor bKash merchant checkout, webhook signature contract, fee timing, and recovery in the real bKash merchant sandbox once onboarding credentials are available, then run independent review.",
+    "id": "P13-S07",
+    "title": "Prove report capacity and rehearse production recovery",
+    "details": "The release has a measured operating envelope and a rehearsed recovery path for database and attachment failures.",
+    "next_action": "Confirm the isolated staging deployment, database and recovery targets, then run staged report capacity and Turso/R2 recovery drills.",
     "files": [
-      "src/server/payments/",
-      "src/app/api/webhooks/bkash/route.ts",
-      "src/app/[locale]/(donor)/",
-      "src/components/donors/donor-portal-view.tsx",
-      "e2e/payments-reconcile.spec.ts"
+      "src/db/migrate.ts",
+      "src/server/admin/integrity.ts",
+      "src/db/repo/integrity.ts",
+      "src/server/reports/reports.ts",
+      "src/app/api/reports/export/route.ts",
+      "vercel.json",
+      "playwright.config.ts"
     ],
     "notes": [
-      "2026-12-01: createBkashCheckoutIntent has no app caller. Donor portal shows static Bangla QR, and manual slip entry is wired through staff reconciliation.",
-      "2026-12-02: Existing bKash and reconciliation integration suites passed 22/22 with disposable SQLite. Donor checkout is still test-only, and donor bank-slip self-submission has no app entry point. Launch scope for those modes and evidence from an actual bKash merchant sandbox remain open.",
-      "2026-12-02: Owner selected both donor payment modes and wants tenant admin dashboard credential setup. Merchant account and sandbox credentials are not yet available. Added write-only bKash App Key, App Secret, username, password, mode and optional webhook secret fields to existing payment method settings, encrypted at rest and excluded from audit payloads and DTOs. Credential setup alone does not activate donor checkout. Bank-slip fund/head allocation decision and merchant sandbox contract verification remain outstanding.",
-      "2026-12-02: Admin credential setup passed 32 targeted integration tests, typecheck, lint, bilingual i18n parity and 3 edited production Chrome settings journeys (360/375/1280px) with disposable SQLite and CSP enforcement. The new credential settings are local changes. Donor bank-slip allocation and bKash merchant onboarding/sandbox proof remain open.",
-      "2026-12-02: Owner approved manual donor reports to an institution bank or personal bKash account, with staff matching the statement and selecting fund/head before posting. Admin explicitly opts an account into the donor portal. A report carries amount, reference and optional text details; approval posts one income entry and receipt atomically with audit and reconciliation, and rejection posts nothing. Donor checkout credentials remain separately configurable. Production Chrome donor journey passed at 360, 375 and 1280px after repairing the test selector; six settings and reconciliation Chrome checks also passed. Ledger smoke 125/125. No hosted database migration or deployment was performed.",
-      "2026-12-02: Wired donor bKash merchant checkout initiation, /d/bkash/return verification, and confirmed-but-unposted recovery behind explicit admin bkashCheckoutEnabled activation (default false, stored inside encrypted config_encrypted and excluded from DTOs/audit). Added operator Verify & Post / Retry Post recovery on /t/[slug]/payments. Verified with typecheck (0), eslint src e2e scripts (0), i18n:check (match), 35 targeted Vitest tests (bkash.test.ts 14, reconcile.test.ts 11, settings.test.ts 10), and 12 production Chrome Playwright tests (payments-reconcile, settings, donor-portal across 360/375/1280px with CSP_REPORT_ONLY=0 and disposable SQLite). Real bKash merchant sandbox credentials, callback/signature contract proof, and independent review remain open."
+      "2026-12-01: cash book hydrates several whole-tenant tables and Excel export buffers the workbook. The cron scans every tenant per invocation and keeps progress in memory.",
+      "2026-12-01: Disposable SQLite snapshot test restores the earlier balance, receipt, attachment reference and mutation guard, excludes a later source write, and passes the integrity scan. Remaining: agreed volumes and recovery targets, isolated Turso and R2 recovery and load proof, missed-cron signal and alert ownership, and real-device Android measurements.",
+      "2026-12-01: Local commit f4c83e8. Integrity Vitest passed 12/12 and production Chrome admin-console passed 3/3 for operator alert visibility. That evidence covers the local snapshot and existing console; missed-run monitoring and staged recovery are still open.",
+      "2026-12-01: Local commit 608c324 emits correlated integrity cron start, completion and failure events with run ID, method, timing and aggregate completion counts, without exception text. Thirteen focused integrity tests passed. A staging monitor still needs a named owner, absent nightly GET completion detection after 20:00 UTC, and proof that missed and partial runs alert.",
+      "2026-12-01: Final production Chrome admin-console checks passed 3/3 at 360/375/1280 px for existing operator alert visibility. Cron event delivery and absence/partial-run detection still require an isolated staging log monitor. Backup/restore and launch-envelope criteria remain open.",
+      "2026-12-02: Resumed after deferred bKash verification. Fresh isolated SQLite integrity, reports, P&L and export tests passed 27/27. Staged load, Turso restore, R2 reference recovery, cron alert delivery, and Android network proof remain open."
     ]
   },
   "meta": {
@@ -3140,8 +3142,8 @@
       "phase": "P13",
       "title": "Complete and prove donor payment flows before live enablement",
       "done": false,
-      "next": true,
-      "status": "in_progress",
+      "next": false,
+      "status": "blocked",
       "depends_on": [
         "P10-S01",
         "P10-S02",
@@ -3189,7 +3191,8 @@
         "2026-12-02: Owner selected both donor payment modes and wants tenant admin dashboard credential setup. Merchant account and sandbox credentials are not yet available. Added write-only bKash App Key, App Secret, username, password, mode and optional webhook secret fields to existing payment method settings, encrypted at rest and excluded from audit payloads and DTOs. Credential setup alone does not activate donor checkout. Bank-slip fund/head allocation decision and merchant sandbox contract verification remain outstanding.",
         "2026-12-02: Admin credential setup passed 32 targeted integration tests, typecheck, lint, bilingual i18n parity and 3 edited production Chrome settings journeys (360/375/1280px) with disposable SQLite and CSP enforcement. The new credential settings are local changes. Donor bank-slip allocation and bKash merchant onboarding/sandbox proof remain open.",
         "2026-12-02: Owner approved manual donor reports to an institution bank or personal bKash account, with staff matching the statement and selecting fund/head before posting. Admin explicitly opts an account into the donor portal. A report carries amount, reference and optional text details; approval posts one income entry and receipt atomically with audit and reconciliation, and rejection posts nothing. Donor checkout credentials remain separately configurable. Production Chrome donor journey passed at 360, 375 and 1280px after repairing the test selector; six settings and reconciliation Chrome checks also passed. Ledger smoke 125/125. No hosted database migration or deployment was performed.",
-        "2026-12-02: Wired donor bKash merchant checkout initiation, /d/bkash/return verification, and confirmed-but-unposted recovery behind explicit admin bkashCheckoutEnabled activation (default false, stored inside encrypted config_encrypted and excluded from DTOs/audit). Added operator Verify & Post / Retry Post recovery on /t/[slug]/payments. Verified with typecheck (0), eslint src e2e scripts (0), i18n:check (match), 35 targeted Vitest tests (bkash.test.ts 14, reconcile.test.ts 11, settings.test.ts 10), and 12 production Chrome Playwright tests (payments-reconcile, settings, donor-portal across 360/375/1280px with CSP_REPORT_ONLY=0 and disposable SQLite). Real bKash merchant sandbox credentials, callback/signature contract proof, and independent review remain open."
+        "2026-12-02: Wired donor bKash merchant checkout initiation, /d/bkash/return verification, and confirmed-but-unposted recovery behind explicit admin bkashCheckoutEnabled activation (default false, stored inside encrypted config_encrypted and excluded from DTOs/audit). Added operator Verify & Post / Retry Post recovery on /t/[slug]/payments. Verified with typecheck (0), eslint src e2e scripts (0), i18n:check (match), 35 targeted Vitest tests (bkash.test.ts 14, reconcile.test.ts 11, settings.test.ts 10), and 12 production Chrome Playwright tests (payments-reconcile, settings, donor-portal across 360/375/1280px with CSP_REPORT_ONLY=0 and disposable SQLite). Real bKash merchant sandbox credentials, callback/signature contract proof, and independent review remain open.",
+        "2026-12-02: Owner explicitly deferred real bKash sandbox testing because merchant sandbox access is unavailable and asked to move on. Keep live checkout inactive pending provider callback/signature and fee proof, recovery rehearsal, and independent sign-off. Local mock results do not establish merchant compatibility."
       ],
       "review": "required",
       "completed_at": null
@@ -3265,7 +3268,7 @@
       "phase": "P13",
       "title": "Prove report capacity and rehearse production recovery",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "in_progress",
       "depends_on": [
         "P9-S03",
@@ -3315,7 +3318,8 @@
         "2026-12-01: Disposable SQLite snapshot test restores the earlier balance, receipt, attachment reference and mutation guard, excludes a later source write, and passes the integrity scan. Remaining: agreed volumes and recovery targets, isolated Turso and R2 recovery and load proof, missed-cron signal and alert ownership, and real-device Android measurements.",
         "2026-12-01: Local commit f4c83e8. Integrity Vitest passed 12/12 and production Chrome admin-console passed 3/3 for operator alert visibility. That evidence covers the local snapshot and existing console; missed-run monitoring and staged recovery are still open.",
         "2026-12-01: Local commit 608c324 emits correlated integrity cron start, completion and failure events with run ID, method, timing and aggregate completion counts, without exception text. Thirteen focused integrity tests passed. A staging monitor still needs a named owner, absent nightly GET completion detection after 20:00 UTC, and proof that missed and partial runs alert.",
-        "2026-12-01: Final production Chrome admin-console checks passed 3/3 at 360/375/1280 px for existing operator alert visibility. Cron event delivery and absence/partial-run detection still require an isolated staging log monitor. Backup/restore and launch-envelope criteria remain open."
+        "2026-12-01: Final production Chrome admin-console checks passed 3/3 at 360/375/1280 px for existing operator alert visibility. Cron event delivery and absence/partial-run detection still require an isolated staging log monitor. Backup/restore and launch-envelope criteria remain open.",
+        "2026-12-02: Resumed after deferred bKash verification. Fresh isolated SQLite integrity, reports, P&L and export tests passed 27/27. Staged load, Turso restore, R2 reference recovery, cron alert delivery, and Android network proof remain open."
       ],
       "review": "recommended",
       "completed_at": null
