@@ -22,7 +22,8 @@
       "2026-12-01: Local commit f4c83e8. Integrity Vitest passed 12/12 and production Chrome admin-console passed 3/3 for operator alert visibility. That evidence covers the local snapshot and existing console; missed-run monitoring and staged recovery are still open.",
       "2026-12-01: Local commit 608c324 emits correlated integrity cron start, completion and failure events with run ID, method, timing and aggregate completion counts, without exception text. Thirteen focused integrity tests passed. A staging monitor still needs a named owner, absent nightly GET completion detection after 20:00 UTC, and proof that missed and partial runs alert.",
       "2026-12-01: Final production Chrome admin-console checks passed 3/3 at 360/375/1280 px for existing operator alert visibility. Cron event delivery and absence/partial-run detection still require an isolated staging log monitor. Backup/restore and launch-envelope criteria remain open.",
-      "2026-12-02: Resumed after deferred bKash verification. Fresh isolated SQLite integrity, reports, P&L and export tests passed 27/27. Staged load, Turso restore, R2 reference recovery, cron alert delivery, and Android network proof remain open."
+      "2026-12-02: Resumed after deferred bKash verification. Fresh isolated SQLite integrity, reports, P&L and export tests passed 27/27. Staged load, Turso restore, R2 reference recovery, cron alert delivery, and Android network proof remain open.",
+      "2026-12-02: The pre-push local verification caught a stale fake voucher in the P5-S03 overdraft fixture. The test tenant now uses a voucher threshold above the test expenses, so the overdraft test reaches the ledger guard without R2. Overdraft and voucher posting suites passed 17/17. Production code and voucher validation were unchanged. Full Vitest rerun passed 710/710 across 52 files."
     ]
   },
   "meta": {
@@ -3319,7 +3320,8 @@
         "2026-12-01: Local commit f4c83e8. Integrity Vitest passed 12/12 and production Chrome admin-console passed 3/3 for operator alert visibility. That evidence covers the local snapshot and existing console; missed-run monitoring and staged recovery are still open.",
         "2026-12-01: Local commit 608c324 emits correlated integrity cron start, completion and failure events with run ID, method, timing and aggregate completion counts, without exception text. Thirteen focused integrity tests passed. A staging monitor still needs a named owner, absent nightly GET completion detection after 20:00 UTC, and proof that missed and partial runs alert.",
         "2026-12-01: Final production Chrome admin-console checks passed 3/3 at 360/375/1280 px for existing operator alert visibility. Cron event delivery and absence/partial-run detection still require an isolated staging log monitor. Backup/restore and launch-envelope criteria remain open.",
-        "2026-12-02: Resumed after deferred bKash verification. Fresh isolated SQLite integrity, reports, P&L and export tests passed 27/27. Staged load, Turso restore, R2 reference recovery, cron alert delivery, and Android network proof remain open."
+        "2026-12-02: Resumed after deferred bKash verification. Fresh isolated SQLite integrity, reports, P&L and export tests passed 27/27. Staged load, Turso restore, R2 reference recovery, cron alert delivery, and Android network proof remain open.",
+        "2026-12-02: The pre-push local verification caught a stale fake voucher in the P5-S03 overdraft fixture. The test tenant now uses a voucher threshold above the test expenses, so the overdraft test reaches the ledger guard without R2. Overdraft and voucher posting suites passed 17/17. Production code and voucher validation were unchanged. Full Vitest rerun passed 710/710 across 52 files."
       ],
       "review": "recommended",
       "completed_at": null

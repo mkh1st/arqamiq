@@ -270,7 +270,8 @@ describe('P5-S03: opening balances', () => {
 
 describe('P5-S03: overdraft toggle & negative balance', () => {
   it('requires reason, writes audit row, and allows negative balance only while allowOverdraft is enabled', async () => {
-    const voucher = [{ r2Key: `${tenantAId}/2026/11/01JBCTRLATT000000000000001.webp`, mime: 'image/webp' as const, sizeBytes: 12_000 }];
+    // Keep these expenses below this fixture's voucher threshold to exercise overdraft independently.
+    await exec("UPDATE tenants SET settings = json_set(COALESCE(settings, '{}'), '$.voucherRequiredAbove', 200000) WHERE id = ?", [tenantAId]);
 
     // Without overdraft, spending 1500 from GF (balance 1000) fails with NEGATIVE_BALANCE
     expect(
@@ -284,7 +285,6 @@ describe('P5-S03: overdraft toggle & negative balance', () => {
           paymentMethodId: cashAId,
           amount: 150_000,
           entryDate: '2026-11-27',
-          attachments: voucher,
           idempotencyKey: '01JBCTRL000000000000000007',
         },
         { now: NOW },
@@ -319,7 +319,6 @@ describe('P5-S03: overdraft toggle & negative balance', () => {
         paymentMethodId: cashAId,
         amount: 150_000,
         entryDate: '2026-11-27',
-        attachments: voucher,
         idempotencyKey: '01JBCTRL000000000000000008',
       },
       { now: NOW },
