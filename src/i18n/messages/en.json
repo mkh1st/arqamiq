@@ -815,7 +815,9 @@
         "username": "Merchant username",
         "password": "Merchant password",
         "sandbox": "Sandbox credentials",
-        "webhookSecret": "Webhook signing secret (optional)"
+        "webhookSecret": "Webhook signing secret (optional)",
+        "checkoutEnabled": "Enable donor bKash checkout on donor portal",
+        "checkoutActive": "Donor checkout active"
       },
       "types": {
         "cash": "Cash box",
@@ -2287,6 +2289,53 @@
       "title": "Uploaded Payment Slip",
       "pdfHint": "This slip is a PDF file. Open it in a new tab to inspect.",
       "openLink": "Open slip in new tab"
+    },
+    "bkash": {
+      "verifyAndPost": "Verify & Post",
+      "retryPost": "Retry Post",
+      "confirmedUnposted": "bKash confirmed (TrxID: {trxId}), awaiting ledger post",
+      "lastError": "Last error: {reason}"
+    }
+  },
+  "donorBkash": {
+    "title": "Pay with bKash",
+    "subtitle": "Pay directly through bKash checkout and receive an instant receipt.",
+    "methodLabel": "bKash merchant account",
+    "methodSingle": "Account: {label}",
+    "fundLabel": "Fund",
+    "headLabel": "Income head",
+    "subtypeLabel": "Sub-type (optional)",
+    "subtypeOptional": "None",
+    "amountLabel": "Amount (৳)",
+    "amountPlaceholder": "e.g. 500",
+    "submit": "Pay with bKash",
+    "submitting": "Redirecting to bKash…",
+    "submitError": "Could not start bKash checkout. Please try again.",
+    "historyTitle": "Recent bKash checkouts",
+    "recoveryHint": "Confirmed by bKash (TrxID: {trxId}). The institution is finalizing your receipt.",
+    "status": {
+      "created": "Started",
+      "pending": "Pending",
+      "paid": "Paid",
+      "reconciled": "Reconciled",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "expired": "Expired",
+      "recoveryPending": "Awaiting posting"
+    },
+    "returnPage": {
+      "paidTitle": "bKash payment confirmed",
+      "paidDesc": "Your payment of {amount} has been recorded.",
+      "receiptNo": "Receipt No: {no}",
+      "trxId": "bKash TrxID: {trxId}",
+      "viewReceipt": "View receipt",
+      "recoveryTitle": "Payment received by bKash",
+      "recoveryDesc": "Your bKash payment succeeded, but the institution is still finalizing the receipt. Please check back shortly.",
+      "cancelledTitle": "bKash payment cancelled",
+      "cancelledDesc": "No money was posted. You can try again from the donor portal.",
+      "failedTitle": "bKash payment not completed",
+      "failedDesc": "We could not confirm this payment yet. If money was deducted, contact the institution with your TrxID.",
+      "backToPortal": "Back to donor portal"
     }
   }
 }

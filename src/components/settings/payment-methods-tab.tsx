@@ -54,8 +54,10 @@ export function PaymentMethodsTab({
   const [merchant, setMerchant] = useState<Partial<Record<(typeof merchantFields)[number], string>>>({});
   const [merchantWebhookSecret, setMerchantWebhookSecret] = useState('');
   const [merchantSandbox, setMerchantSandbox] = useState(true);
+  const [bkashCheckoutEnabled, setBkashCheckoutEnabled] = useState(false);
   const [donorTransferEnabled, setDonorTransferEnabled] = useState(false);
-  const hasMerchantInput = Object.values(merchant).some((value) => value.trim()) || Boolean(merchantWebhookSecret.trim());
+  const hasMerchantInput = Object.values(merchant).some((value) => (value ?? '').trim().length > 0) || Boolean(merchantWebhookSecret.trim());
+  const canEnableCheckout = hasMerchantInput || (sheet.mode === 'edit' && sheet.pm.hasBkashMerchant);
   const [pending, setPending] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [formErr, setFormErr] = useState<string | null>(null);
@@ -69,6 +71,7 @@ export function PaymentMethodsTab({
     setMerchant({});
     setMerchantWebhookSecret('');
     setMerchantSandbox(true);
+    setBkashCheckoutEnabled(false);
     setFormErr(null);
     setFieldErrors(undefined);
     setSheet({ mode: 'create' });
@@ -81,7 +84,8 @@ export function PaymentMethodsTab({
     setAccountNumber(pm.accountNumber ?? '');
     setMerchant({});
     setMerchantWebhookSecret('');
-    setMerchantSandbox(true);
+    setMerchantSandbox(pm.bkashSandbox);
+    setBkashCheckoutEnabled(pm.bkashCheckoutEnabled);
     setFormErr(null);
     setFieldErrors(undefined);
     setSheet({ mode: 'edit', pm });
@@ -98,10 +102,25 @@ export function PaymentMethodsTab({
       ? { ...merchant, sandbox: merchantSandbox, webhookSecret: merchantWebhookSecret.trim() || undefined }
       : undefined;
     const shareTransfer = (type === 'bank' || type === 'bkash') && donorTransferEnabled;
+    const checkoutFlag = type === 'bkash' ? bkashCheckoutEnabled : undefined;
     const res =
       sheet.mode === 'create'
-        ? await createPaymentMethodAction(slug, { type, label, accountNumber, bkashMerchant, donorTransferEnabled: shareTransfer })
-        : await updatePaymentMethodAction(slug, { id: sheet.pm.id, label, accountNumber, bkashMerchant, donorTransferEnabled: shareTransfer });
+        ? await createPaymentMethodAction(slug, {
+            type,
+            label,
+            accountNumber,
+            bkashMerchant,
+            bkashCheckoutEnabled: checkoutFlag,
+            donorTransferEnabled: shareTransfer,
+          })
+        : await updatePaymentMethodAction(slug, {
+            id: sheet.pm.id,
+            label,
+            accountNumber,
+            bkashMerchant,
+            bkashCheckoutEnabled: checkoutFlag,
+            donorTransferEnabled: shareTransfer,
+          });
 
     setPending(false);
 
@@ -180,6 +199,14 @@ export function PaymentMethodsTab({
                   >
                     {pm.isActive ? t('badges.active') : t('badges.inactive')}
                   </span>
+                  {pm.type === 'bkash' && pm.bkashCheckoutEnabled && (
+                    <span
+                      data-testid={`pm-bkash-checkout-badge-${pm.id}`}
+                      className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-medium text-brand"
+                    >
+                      {t('paymentMethods.merchant.checkoutActive')}
+                    </span>
+                  )}
                 </div>
                 {pm.accountNumber && (
                   <p className="mt-1 font-mono text-sm text-slate-600">{pm.accountNumber}</p>
@@ -330,6 +357,16 @@ export function PaymentMethodsTab({
                   onChange={(event) => setMerchantSandbox(event.target.checked)}
                 />
                 {t('paymentMethods.merchant.sandbox')}
+              </label>
+              <label className="flex min-h-11 items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  name="bkashCheckoutEnabled"
+                  checked={bkashCheckoutEnabled}
+                  disabled={!canEnableCheckout}
+                  onChange={(event) => setBkashCheckoutEnabled(event.target.checked)}
+                />
+                <span>{t('paymentMethods.merchant.checkoutEnabled')}</span>
               </label>
             </fieldset>
           )}

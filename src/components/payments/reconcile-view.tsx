@@ -39,6 +39,7 @@ import {
   getPaymentSlipUrlAction,
   reconcilePaymentAction,
   rejectPaymentAction,
+  retryBkashPaymentAction,
   submitManualPaymentAction,
 } from '@/server/payments/reconcile-actions';
 import { BanglaQrCard } from './bangla-qr-card';
@@ -156,6 +157,7 @@ export function ReconcileView({ initialData }: { initialData: PaymentsWorkspaceD
   // Slip Preview BottomSheet state
   const [slipPreview, setSlipPreview] = useState<{ item: PaymentIntentWorkspaceDto; url: string } | null>(null);
   const [loadingSlipId, setLoadingSlipId] = useState<string | null>(null);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
 
   const mapErrorText = (code: string) =>
     KNOWN_LEDGER_ERRORS.has(code) ? tLedgerErr(code as LedgerErrorCode) : tLedgerErr('SERVER_ERROR');
@@ -327,6 +329,28 @@ export function ReconcileView({ initialData }: { initialData: PaymentsWorkspaceD
       setSlipPreview({ item, url: res.data.url });
     } finally {
       setLoadingSlipId(null);
+    }
+  }
+
+  async function handleRetryBkash(item: PaymentIntentWorkspaceDto) {
+    if (retryingId) return;
+    setRetryingId(item.id);
+    setBanner(null);
+    try {
+      const res = await retryBkashPaymentAction(data.slug, item.id);
+      if (!res.ok) {
+        setBanner({ kind: 'error', text: mapErrorText(res.code) });
+        return;
+      }
+      setBanner({
+        kind: 'success',
+        text: res.data.receipt
+          ? t('reconcileSheet.successWithReceipt', { receiptNo: res.data.receipt.receiptNo })
+          : t('reconcileSheet.success'),
+      });
+      router.refresh();
+    } finally {
+      setRetryingId(null);
     }
   }
 
@@ -773,43 +797,82 @@ export function ReconcileView({ initialData }: { initialData: PaymentsWorkspaceD
 
                   {item.note && <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700">{item.note}</p>}
 
+                  {item.provider === 'bkash' && item.providerConfirmed && (
+                    <div
+                      data-testid={`bkash-confirmed-notice-${item.id}`}
+                      className="flex flex-col gap-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950"
+                    >
+                      <span className="font-semibold tabular-nums">
+                        {t('bkash.confirmedUnposted', { trxId: item.providerTxnId ?? '' })}
+                      </span>
+                      {item.lastPostError && (
+                        <span>
+                          {t('bkash.lastError', {
+                            reason: KNOWN_LEDGER_ERRORS.has(item.lastPostError)
+                              ? tLedgerErr(item.lastPostError as LedgerErrorCode)
+                              : item.lastPostError,
+                          })}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
                   {data.canReconcile ? (
                     <div className="flex flex-wrap gap-2 pt-1">
-                      {item.hasSlip && (
+                      {item.provider === 'bkash' ? (
                         <Button
                           type="button"
-                          variant="outline"
-                          data-testid={`view-slip-btn-${item.id}`}
-                          disabled={loadingSlipId === item.id}
-                          onClick={() => handleViewSlip(item)}
+                          data-testid={`retry-bkash-btn-${item.id}`}
+                          disabled={!data.writable || retryingId === item.id}
+                          onClick={() => handleRetryBkash(item)}
+                          className="min-h-11"
                         >
-                          {loadingSlipId === item.id ? (
+                          {retryingId === item.id ? (
                             <Loader2 aria-hidden="true" className="size-4 animate-spin" />
                           ) : (
-                            <FileImage aria-hidden="true" className="size-4" />
+                            <CheckCircle2 aria-hidden="true" className="size-4" />
                           )}
-                          <span>{t('pendingQueue.viewSlip')}</span>
+                          <span>{item.providerConfirmed ? t('bkash.retryPost') : t('bkash.verifyAndPost')}</span>
                         </Button>
+                      ) : (
+                        <>
+                          {item.hasSlip && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              data-testid={`view-slip-btn-${item.id}`}
+                              disabled={loadingSlipId === item.id}
+                              onClick={() => handleViewSlip(item)}
+                            >
+                              {loadingSlipId === item.id ? (
+                                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                              ) : (
+                                <FileImage aria-hidden="true" className="size-4" />
+                              )}
+                              <span>{t('pendingQueue.viewSlip')}</span>
+                            </Button>
+                          )}
+                          <Button
+                            type="button"
+                            data-testid={`reconcile-btn-${item.id}`}
+                            disabled={!data.writable}
+                            onClick={() => openReconcileSheet(item)}
+                          >
+                            <CheckCircle2 aria-hidden="true" className="size-4" />
+                            <span>{t('pendingQueue.reconcile')}</span>
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            data-testid={`reject-btn-${item.id}`}
+                            disabled={!data.writable}
+                            onClick={() => openRejectSheet(item)}
+                          >
+                            <XCircle aria-hidden="true" className="size-4" />
+                            <span>{t('pendingQueue.reject')}</span>
+                          </Button>
+                        </>
                       )}
-                      <Button
-                        type="button"
-                        data-testid={`reconcile-btn-${item.id}`}
-                        disabled={!data.writable}
-                        onClick={() => openReconcileSheet(item)}
-                      >
-                        <CheckCircle2 aria-hidden="true" className="size-4" />
-                        <span>{t('pendingQueue.reconcile')}</span>
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        data-testid={`reject-btn-${item.id}`}
-                        disabled={!data.writable}
-                        onClick={() => openRejectSheet(item)}
-                      >
-                        <XCircle aria-hidden="true" className="size-4" />
-                        <span>{t('pendingQueue.reject')}</span>
-                      </Button>
                     </div>
                   ) : (
                     <p className="text-xs font-medium text-amber-800">{t('pendingQueue.awaitingCashier')}</p>

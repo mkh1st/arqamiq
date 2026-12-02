@@ -221,6 +221,8 @@ export interface PaymentIntentWorkspaceDto {
   reconciledBy: string | null;
   reconciledByName: string | null;
   rejectionReason: string | null;
+  providerConfirmed: boolean;
+  lastPostError: string | null;
   feePoisha: number;
   createdAtIso: string;
   updatedAtIso: string;
@@ -902,6 +904,9 @@ export async function getPaymentsWorkspace(
       reconciledBy: row.reconciledBy,
       reconciledByName: row.reconciledBy ? (memberNameByUserId.get(row.reconciledBy) ?? null) : null,
       rejectionReason: readOptionalString(rejectionObj, 'reason'),
+      providerConfirmed:
+        row.provider === 'bkash' && (Boolean(row.providerTxnId) || Boolean(rawObj && isRecord(rawObj.providerConfirmation))),
+      lastPostError: row.provider === 'bkash' ? readOptionalString(rawObj, 'lastPostError') : null,
       feePoisha,
       createdAtIso: row.createdAt.toISOString(),
       updatedAtIso: row.updatedAt.toISOString(),

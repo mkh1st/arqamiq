@@ -2,7 +2,8 @@ import type { ZodError } from 'zod';
 import { createTenantDb, tables, type Ctx, type TenantDbDeps } from '@/db/repo';
 import { audit } from '@/server/audit';
 import { assertWritable, requireCan } from '@/server/auth/rbac';
-import { encryptSecretJson } from '@/server/payments/crypto';
+import { decryptSecretJson, encryptSecretJson } from '@/server/payments/crypto';
+import { bkashProviderConfigSchema, readBkashMerchantMeta } from '@/server/payments/bkash';
 import { LedgerError, mapLedgerError, type ActionErr, type ActionResult, type LedgerErrorCode } from '@/server/ledger/errors';
 import {
   createFundSchema,
@@ -78,6 +79,8 @@ export interface PaymentMethodSettingsDto {
   accountNumber: string | null;
   isActive: boolean;
   hasBkashMerchant: boolean;
+  bkashCheckoutEnabled: boolean;
+  bkashSandbox: boolean;
   donorTransferEnabled: boolean;
 }
 
@@ -179,15 +182,19 @@ const subtypeAudit = (s: typeof tables.headSubtypes.$inferSelect) => ({
 });
 
 // Explicitly excludes configEncrypted so secrets never enter DTOs or audit logs.
-const paymentMethodAudit = (pm: typeof tables.paymentMethods.$inferSelect) => ({
-  id: pm.id,
-  type: pm.type,
-  label: pm.label,
-  accountNumber: pm.accountNumber,
-  isActive: pm.isActive,
-  hasBkashMerchant: pm.type === 'bkash' && Boolean(pm.configEncrypted),
-  donorTransferEnabled: pm.donorTransferEnabled,
-});
+const paymentMethodAudit = (pm: typeof tables.paymentMethods.$inferSelect) => {
+  const meta = pm.type === 'bkash' ? readBkashMerchantMeta(pm.configEncrypted) : { hasMerchant: false, checkoutEnabled: false, sandbox: true };
+  return {
+    id: pm.id,
+    type: pm.type,
+    label: pm.label,
+    accountNumber: pm.accountNumber,
+    isActive: pm.isActive,
+    hasBkashMerchant: meta.hasMerchant,
+    bkashCheckoutEnabled: meta.checkoutEnabled,
+    donorTransferEnabled: pm.donorTransferEnabled,
+  };
+};
 
 const toFundDto = (f: typeof tables.funds.$inferSelect, lockedSet: ReadonlySet<string>): FundSettingsDto => ({
   id: f.id,
@@ -212,15 +219,20 @@ const toSubtypeDto = (s: typeof tables.headSubtypes.$inferSelect): SubtypeSettin
   sortOrder: s.sortOrder,
 });
 
-const toPaymentMethodDto = (pm: typeof tables.paymentMethods.$inferSelect): PaymentMethodSettingsDto => ({
-  id: pm.id,
-  type: pm.type,
-  label: pm.label,
-  accountNumber: pm.accountNumber,
-  isActive: pm.isActive,
-  hasBkashMerchant: pm.type === 'bkash' && Boolean(pm.configEncrypted),
-  donorTransferEnabled: pm.donorTransferEnabled,
-});
+const toPaymentMethodDto = (pm: typeof tables.paymentMethods.$inferSelect): PaymentMethodSettingsDto => {
+  const meta = pm.type === 'bkash' ? readBkashMerchantMeta(pm.configEncrypted) : { hasMerchant: false, checkoutEnabled: false, sandbox: true };
+  return {
+    id: pm.id,
+    type: pm.type,
+    label: pm.label,
+    accountNumber: pm.accountNumber,
+    isActive: pm.isActive,
+    hasBkashMerchant: meta.hasMerchant,
+    bkashCheckoutEnabled: meta.checkoutEnabled,
+    bkashSandbox: meta.sandbox,
+    donorTransferEnabled: pm.donorTransferEnabled,
+  };
+};
 
 export async function getMasterData(ctx: Ctx, deps: TenantDbDeps): Promise<MasterDataDto> {
   requireCan(ctx, 'fund.manage');
@@ -728,11 +740,14 @@ export async function createPaymentMethod(
     assertWritable(ctx);
     const input = parseOrThrow(createPaymentMethodSchema, rawInput);
     if (input.bkashMerchant && input.type !== 'bkash') throw new SettingsError('INVALID_INPUT');
+    if (input.bkashCheckoutEnabled && (input.type !== 'bkash' || !input.bkashMerchant)) {
+      throw new SettingsError('INVALID_INPUT');
+    }
     if (input.donorTransferEnabled && (!input.accountNumber || !['bank', 'bkash'].includes(input.type))) {
       throw new SettingsError('INVALID_INPUT');
     }
     const configEncrypted = input.bkashMerchant
-      ? encryptSecretJson(input.bkashMerchant)
+      ? encryptSecretJson({ ...input.bkashMerchant, checkoutEnabled: Boolean(input.bkashCheckoutEnabled) })
       : undefined;
     const tdb = createTenantDb(ctx, deps);
 
@@ -777,17 +792,47 @@ export async function updatePaymentMethod(
     const updated = await tdb.write(async (w) => {
       const before = await w.require(tables.paymentMethods, input.id);
       if (input.bkashMerchant && before.type !== 'bkash') throw new SettingsError('INVALID_INPUT');
+      if (input.bkashCheckoutEnabled !== undefined && before.type !== 'bkash') {
+        throw new SettingsError('INVALID_INPUT');
+      }
       const donorTransferEnabled = input.donorTransferEnabled ?? before.donorTransferEnabled;
       if (donorTransferEnabled && (!input.accountNumber || !['bank', 'bkash'].includes(before.type))) {
         throw new SettingsError('INVALID_INPUT');
       }
-      const configEncrypted = input.bkashMerchant
-        ? encryptSecretJson(input.bkashMerchant)
-        : undefined;
+      let configEncrypted: string | undefined;
+      if (input.bkashMerchant) {
+        const checkoutEnabled =
+          input.bkashCheckoutEnabled ?? readBkashMerchantMeta(before.configEncrypted).checkoutEnabled;
+        configEncrypted = encryptSecretJson({ ...input.bkashMerchant, checkoutEnabled });
+      } else if (input.bkashCheckoutEnabled !== undefined) {
+        if (!before.configEncrypted) {
+          if (input.bkashCheckoutEnabled) throw new SettingsError('INVALID_INPUT');
+        } else {
+          let existingConfig;
+          try {
+            const parsedConfig = bkashProviderConfigSchema.safeParse(decryptSecretJson(before.configEncrypted));
+            if (!parsedConfig.success) throw new SettingsError('INVALID_INPUT');
+            existingConfig = parsedConfig.data;
+          } catch (err) {
+            if (err instanceof SettingsError) throw err;
+            throw new SettingsError('INVALID_INPUT');
+          }
+          if (
+            input.bkashCheckoutEnabled &&
+            !(existingConfig.appKey && existingConfig.appSecret && existingConfig.username && existingConfig.password)
+          ) {
+            throw new SettingsError('INVALID_INPUT');
+          }
+          configEncrypted = encryptSecretJson({
+            ...existingConfig,
+            checkoutEnabled: input.bkashCheckoutEnabled,
+          });
+        }
+      }
       const row = await w.update(tables.paymentMethods, input.id, {
         label: input.label,
         accountNumber: input.accountNumber,
-        configEncrypted,
+        ...(configEncrypted !== undefined ? { configEncrypted } : {}),
         donorTransferEnabled,
       });
       if (!row) throw new SettingsError('NOT_FOUND');

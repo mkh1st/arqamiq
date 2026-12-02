@@ -6,10 +6,12 @@ import {
   donors,
   funds,
   goodsUnits,
+  headFunds,
   headSubtypes,
   heads,
   inventoryItems,
   journalEntries,
+  paymentIntents,
   paymentMethods,
   pledgePeriods,
   pledges,
@@ -78,6 +80,135 @@ export async function submitDonorPaymentReport(client: Client, input: {
     });
     return id;
   });
+}
+
+export async function isDonorSessionActive(
+  db: Db,
+  sessionId: string,
+  tenantId: string,
+  donorId: string,
+  now: Date,
+): Promise<{ active: boolean; donorMobile: string | null }> {
+  const [row] = await db
+    .select({ id: donorSessions.id, mobile: donors.mobile })
+    .from(donorSessions)
+    .innerJoin(donors, eq(donors.id, donorSessions.donorId))
+    .innerJoin(tenants, eq(tenants.id, donors.tenantId))
+    .where(
+      and(
+        eq(donorSessions.id, sessionId),
+        gt(donorSessions.expiresAt, now),
+        eq(donors.id, donorId),
+        eq(donors.tenantId, tenantId),
+        eq(donors.isActive, true),
+        isNotNull(donors.pinHash),
+        eq(tenants.status, 'active'),
+      ),
+    )
+    .limit(1);
+  return row ? { active: true, donorMobile: row.mobile } : { active: false, donorMobile: null };
+}
+
+export async function loadDonorBkashCheckoutRecords(db: Db, tenantId: string, donorId: string) {
+  const [rawMethods, rawFunds, rawHeads, rawHeadFunds, rawSubtypes, rawIntents] = await Promise.all([
+    db
+      .select({
+        id: paymentMethods.id,
+        label: paymentMethods.label,
+        accountNumber: paymentMethods.accountNumber,
+        configEncrypted: paymentMethods.configEncrypted,
+      })
+      .from(paymentMethods)
+      .where(
+        and(
+          eq(paymentMethods.tenantId, tenantId),
+          eq(paymentMethods.type, 'bkash'),
+          eq(paymentMethods.isActive, true),
+          isNotNull(paymentMethods.configEncrypted),
+        ),
+      ),
+    db
+      .select({
+        id: funds.id,
+        code: funds.code,
+        name: funds.name,
+        nameBn: funds.nameBn,
+        isDefault: funds.isDefault,
+        sortOrder: funds.sortOrder,
+      })
+      .from(funds)
+      .where(and(eq(funds.tenantId, tenantId), eq(funds.isActive, true))),
+    db
+      .select({
+        id: heads.id,
+        code: heads.code,
+        name: heads.name,
+        nameBn: heads.nameBn,
+        scope: heads.scope,
+        sortOrder: heads.sortOrder,
+      })
+      .from(heads)
+      .where(
+        and(
+          eq(heads.tenantId, tenantId),
+          eq(heads.kind, 'income'),
+          eq(heads.isActive, true),
+          eq(heads.isSystem, false),
+        ),
+      ),
+    db
+      .select({ headId: headFunds.headId, fundId: headFunds.fundId })
+      .from(headFunds)
+      .where(eq(headFunds.tenantId, tenantId)),
+    db
+      .select({
+        id: headSubtypes.id,
+        headId: headSubtypes.headId,
+        code: headSubtypes.code,
+        name: headSubtypes.name,
+        nameBn: headSubtypes.nameBn,
+        sortOrder: headSubtypes.sortOrder,
+      })
+      .from(headSubtypes)
+      .where(and(eq(headSubtypes.tenantId, tenantId), eq(headSubtypes.isActive, true))),
+    db
+      .select({
+        id: paymentIntents.id,
+        amount: paymentIntents.amount,
+        status: paymentIntents.status,
+        providerRef: paymentIntents.providerRef,
+        providerTxnId: paymentIntents.providerTxnId,
+        rawPayload: paymentIntents.rawPayload,
+        fundId: paymentIntents.fundId,
+        headId: paymentIntents.headId,
+        createdAt: paymentIntents.createdAt,
+        receiptNo: receipts.receiptNo,
+        shareToken: receipts.shareToken,
+      })
+      .from(paymentIntents)
+      .leftJoin(
+        receipts,
+        and(eq(receipts.tenantId, paymentIntents.tenantId), eq(receipts.entryId, paymentIntents.entryId)),
+      )
+      .where(
+        and(
+          eq(paymentIntents.tenantId, tenantId),
+          eq(paymentIntents.donorId, donorId),
+          eq(paymentIntents.provider, 'bkash'),
+        ),
+      )
+      .orderBy(desc(paymentIntents.createdAt))
+      .limit(10),
+  ]);
+
+  return {
+    methods: rawMethods,
+    funds: rawFunds,
+    heads: rawHeads,
+    headFunds: rawHeadFunds,
+    subtypes: rawSubtypes,
+    intents: rawIntents,
+  };
 }
 
 export interface DonorPortalTenantRow {

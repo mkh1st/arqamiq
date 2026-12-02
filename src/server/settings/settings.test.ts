@@ -420,20 +420,68 @@ describe('P5-S01 settings: payment methods, secrets, RBAC, tenancy & suspension'
       });
       if (!created.ok) throw new Error(created.code);
       expect(created.data.hasBkashMerchant).toBe(true);
+      expect(created.data.bkashCheckoutEnabled).toBe(false);
       const [stored] = await rows('SELECT config_encrypted FROM payment_methods WHERE tenant_id = ? AND id = ?', [tenantAId, created.data.id]);
-      expect(decryptSecretJson(String(stored!.config_encrypted), encryptionKey)).toEqual({ ...merchant, sandbox: true });
+      expect(decryptSecretJson(String(stored!.config_encrypted), encryptionKey)).toEqual({
+        ...merchant,
+        sandbox: true,
+        checkoutEnabled: false,
+      });
       expect(JSON.stringify(created.data)).not.toContain(merchant.appSecret);
       const edit = await updatePaymentMethod(adminA, { db, client }, { id: created.data.id, label: 'Edited bKash' });
-      expect(edit).toMatchObject({ ok: true, data: { hasBkashMerchant: true } });
+      expect(edit).toMatchObject({ ok: true, data: { hasBkashMerchant: true, bkashCheckoutEnabled: false } });
       const [after] = await rows('SELECT config_encrypted FROM payment_methods WHERE tenant_id = ? AND id = ?', [tenantAId, created.data.id]);
       expect(after!.config_encrypted).toBe(stored!.config_encrypted);
       const liveMerchant = { ...merchant, appKey: 'live-app-key', sandbox: false, webhookSecret: 'merchant-webhook-secret' };
       const replacement = await updatePaymentMethod(adminA, { db, client }, {
         id: created.data.id, label: 'Edited bKash', bkashMerchant: liveMerchant,
       });
-      expect(replacement).toMatchObject({ ok: true, data: { hasBkashMerchant: true } });
+      expect(replacement).toMatchObject({ ok: true, data: { hasBkashMerchant: true, bkashCheckoutEnabled: false } });
       const [replaced] = await rows('SELECT config_encrypted FROM payment_methods WHERE tenant_id = ? AND id = ?', [tenantAId, created.data.id]);
-      expect(decryptSecretJson(String(replaced!.config_encrypted), encryptionKey)).toEqual(liveMerchant);
+      expect(decryptSecretJson(String(replaced!.config_encrypted), encryptionKey)).toEqual({
+        ...liveMerchant,
+        checkoutEnabled: false,
+      });
+
+      // Toggle bkashCheckoutEnabled on/off without re-entering secrets, preserving credentials
+      const enabledRes = await updatePaymentMethod(adminA, { db, client }, {
+        id: created.data.id,
+        label: 'Edited bKash',
+        bkashCheckoutEnabled: true,
+      });
+      expect(enabledRes).toMatchObject({
+        ok: true,
+        data: { hasBkashMerchant: true, bkashCheckoutEnabled: true, bkashSandbox: false },
+      });
+      const [enabledRow] = await rows('SELECT config_encrypted FROM payment_methods WHERE tenant_id = ? AND id = ?', [tenantAId, created.data.id]);
+      expect(decryptSecretJson(String(enabledRow!.config_encrypted), encryptionKey)).toEqual({
+        ...liveMerchant,
+        checkoutEnabled: true,
+      });
+
+      // Cannot enable checkout on a bKash method with no credentials
+      const noCredsPm = await createPaymentMethod(adminA, { db, client }, {
+        type: 'bkash',
+        label: 'No Creds bKash',
+      });
+      expect(noCredsPm.ok).toBe(true);
+      if (noCredsPm.ok) {
+        expect(
+          await updatePaymentMethod(adminA, { db, client }, {
+            id: noCredsPm.data.id,
+            label: 'No Creds bKash',
+            bkashCheckoutEnabled: true,
+          }),
+        ).toMatchObject({ ok: false, code: 'INVALID_INPUT' });
+        await togglePaymentMethodActive(adminA, { db, client }, { id: noCredsPm.data.id, isActive: false });
+      }
+      expect(
+        await createPaymentMethod(adminA, { db, client }, {
+          type: 'bkash',
+          label: 'Direct Enable Fail',
+          bkashCheckoutEnabled: true,
+        }),
+      ).toMatchObject({ ok: false, code: 'INVALID_INPUT' });
       expect(await updatePaymentMethod(adminB, { db, client }, {
         id: created.data.id, label: 'Other tenant', bkashMerchant: merchant,
       })).toMatchObject({ ok: false, code: 'NOT_FOUND' });

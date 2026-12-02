@@ -121,6 +121,7 @@ export const createPaymentMethodSchema = z.object({
   label: requiredNameSchema,
   accountNumber: optionalNullableText(40),
   bkashMerchant: bkashMerchantSchema.optional(),
+  bkashCheckoutEnabled: z.boolean().optional(),
   donorTransferEnabled: z.boolean().optional(),
 });
 
@@ -129,6 +130,7 @@ export const updatePaymentMethodSchema = z.object({
   label: requiredNameSchema,
   accountNumber: optionalNullableText(40),
   bkashMerchant: bkashMerchantSchema.optional(),
+  bkashCheckoutEnabled: z.boolean().optional(),
   donorTransferEnabled: z.boolean().optional(),
 });
 

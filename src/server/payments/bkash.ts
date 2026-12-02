@@ -43,10 +43,45 @@ export const bkashProviderConfigSchema = z.object({
   password: z.string().min(1).optional(),
   webhookSecret: z.string().min(1).optional(),
   sandbox: z.boolean().optional().default(true),
+  checkoutEnabled: z.boolean().optional(),
   baseUrl: z.string().url().optional(),
 });
 
 export type BkashProviderConfig = z.infer<typeof bkashProviderConfigSchema>;
+
+export interface BkashMerchantMeta {
+  hasMerchant: boolean;
+  checkoutEnabled: boolean;
+  sandbox: boolean;
+}
+
+/**
+ * Safely inspects encrypted bKash merchant config without exposing secrets.
+ */
+export function readBkashMerchantMeta(
+  configEncrypted: string | null,
+  encryptionKey?: string | Buffer,
+): BkashMerchantMeta {
+  if (!configEncrypted) {
+    return { hasMerchant: false, checkoutEnabled: false, sandbox: true };
+  }
+  try {
+    const raw = decryptSecretJson(configEncrypted, encryptionKey);
+    const parsed = bkashProviderConfigSchema.safeParse(raw);
+    if (!parsed.success) {
+      return { hasMerchant: false, checkoutEnabled: false, sandbox: true };
+    }
+    const d = parsed.data;
+    const hasMerchant = Boolean(d.appKey && d.appSecret && d.username && d.password);
+    return {
+      hasMerchant,
+      checkoutEnabled: hasMerchant && Boolean(d.checkoutEnabled),
+      sandbox: d.sandbox,
+    };
+  } catch {
+    return { hasMerchant: false, checkoutEnabled: false, sandbox: true };
+  }
+}
 
 export interface BkashCreatePaymentInput {
   intentId: string;
@@ -384,7 +419,7 @@ export interface BkashCheckoutOpts {
   userAgent?: string | null;
 }
 
-function decryptProviderConfig(
+export function decryptProviderConfig(
   configEncrypted: string | null,
   encryptionKey?: string | Buffer,
 ): BkashProviderConfig | null {
@@ -617,6 +652,13 @@ export interface ConfirmBkashPaymentInput {
   paymentID?: string;
   /** Authenticated tenant context when invoked from a user callback; omitted for webhook calls. */
   ctx?: Ctx;
+  /** Authenticated donor portal scope when invoked from donor return URL. */
+  donorScope?: {
+    tenantId: string;
+    donorId: string;
+  };
+  /** Hint status from bKash redirect query param (`success | cancel | failure`); never trusted without gateway query. */
+  hintStatus?: 'success' | 'cancel' | 'failure';
   /** Raw webhook body and HMAC signature header when invoked from `/api/webhooks/bkash`. */
   webhook?: {
     rawBody: string | Buffer;
@@ -656,6 +698,39 @@ async function loadExistingPaidDetails(
   return { entry, receipt: receipt ?? null };
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+interface ProviderConfirmationRecord {
+  paymentID: string;
+  trxID: string;
+  amountPoisha: number;
+  feePoisha: number;
+  confirmedAt: string;
+}
+
+function readProviderConfirmation(rawPayload: unknown): ProviderConfirmationRecord | null {
+  if (!isPlainRecord(rawPayload) || !isPlainRecord(rawPayload.providerConfirmation)) return null;
+  const pc = rawPayload.providerConfirmation;
+  if (
+    typeof pc.paymentID !== 'string' ||
+    typeof pc.trxID !== 'string' ||
+    typeof pc.amountPoisha !== 'number' ||
+    typeof pc.feePoisha !== 'number' ||
+    typeof pc.confirmedAt !== 'string'
+  ) {
+    return null;
+  }
+  return {
+    paymentID: pc.paymentID,
+    trxID: pc.trxID,
+    amountPoisha: pc.amountPoisha,
+    feePoisha: pc.feePoisha,
+    confirmedAt: pc.confirmedAt,
+  };
+}
+
 function mapTerminalGatewayStatus(status: string): 'cancelled' | 'expired' | 'failed' | null {
   const norm = status.trim().toLowerCase();
   if (norm === 'cancelled' || norm === 'canceled') return 'cancelled';
@@ -665,10 +740,14 @@ function mapTerminalGatewayStatus(status: string): 'cancelled' | 'expired' | 'fa
 }
 
 /**
- * Confirms a bKash payment for either an authenticated callback (`ctx`) or a signed webhook (`webhook`).
+ * Confirms a bKash payment for an authenticated staff callback (`ctx`), donor return (`donorScope`),
+ * or a signed webhook (`webhook`).
  * - Webhooks ALWAYS verify HMAC-SHA256 signature via `verifyBkashWebhookSignature` first (`PAYMENT_SIGNATURE_INVALID`).
- * - Redirect/callback params are NEVER trusted alone: server-side `executePayment` + `queryPayment` are ALWAYS called
- *   to verify `trxID`, `transactionStatus === 'Completed'`, and exact `amount`.
+ * - Redirect/callback params are NEVER trusted alone: server-side `executePayment` + `queryPayment` (or `queryPayment`
+ *   when already provider-confirmed or cancelled) are ALWAYS called to verify `trxID`, `transactionStatus === 'Completed'`,
+ *   and exact `amount`.
+ * - If provider confirmation succeeds but local ledger posting fails (e.g. `PERIOD_LOCKED`), persists `providerTxnId`
+ *   and `providerConfirmation` on the still-pending intent so an operator can retry posting without double-charging.
  * - Replayed or out-of-order calls on an already-paid/reconciled intent are strict no-ops (`replay: true`).
  */
 export async function confirmBkashPayment(
@@ -684,7 +763,7 @@ export async function confirmBkashPayment(
   if (!intentId && !paymentIDArg) {
     return { ok: false, code: 'INVALID_INPUT', fieldErrors: { paymentID: ['required'] } };
   }
-  if (!input.webhook && !input.ctx) {
+  if (!input.webhook && !input.ctx && !input.donorScope) {
     return { ok: false, code: 'PAYMENT_SIGNATURE_INVALID' };
   }
 
@@ -720,6 +799,15 @@ export async function confirmBkashPayment(
         return { ok: false, code: 'NOT_FOUND' };
       }
       assertWritable(input.ctx);
+    }
+
+    if (input.donorScope) {
+      if (
+        found.intent.tenantId !== input.donorScope.tenantId ||
+        found.intent.donorId !== input.donorScope.donorId
+      ) {
+        return { ok: false, code: 'NOT_FOUND' };
+      }
     }
 
     const config = decryptProviderConfig(found.paymentMethod.configEncrypted, opts.encryptionKey);
@@ -773,12 +861,27 @@ export async function confirmBkashPayment(
       return { ok: false, code: 'INVALID_INPUT', fieldErrors: { paymentID: ['required'] } };
     }
 
-    // Server-side execute + query: redirect params or webhook body alone never post.
-    let execRes: BkashGatewayPaymentStatus;
+    const existingConfirmation = readProviderConfirmation(found.intent.rawPayload);
+
+    // Server-side gateway verification:
+    // - Case A: already has providerTxnId while still pending (recovery retry) -> queryPayment only.
+    // - Case B: cancel/failure hint without prior providerTxnId -> queryPayment only.
+    // - Case C: executePayment + queryPayment (falling back to queryPayment if execute throws BkashGatewayError).
+    let execRes: BkashGatewayPaymentStatus | null = null;
     let queryRes: BkashGatewayPaymentStatus;
     try {
-      execRes = await gateway.executePayment({ paymentID, config });
-      queryRes = await gateway.queryPayment({ paymentID, config });
+      if (found.intent.providerTxnId) {
+        queryRes = await gateway.queryPayment({ paymentID, config });
+      } else if (input.hintStatus === 'cancel' || input.hintStatus === 'failure') {
+        queryRes = await gateway.queryPayment({ paymentID, config });
+      } else {
+        try {
+          execRes = await gateway.executePayment({ paymentID, config });
+        } catch (execErr) {
+          if (!(execErr instanceof BkashGatewayError)) throw execErr;
+        }
+        queryRes = await gateway.queryPayment({ paymentID, config });
+      }
     } catch (err) {
       if (err instanceof BkashGatewayError) {
         return { ok: false, code: err.code };
@@ -786,10 +889,10 @@ export async function confirmBkashPayment(
       return { ok: false, code: 'PAYMENT_GATEWAY_ERROR' };
     }
 
-    if (execRes.transactionStatus !== 'Completed' || queryRes.transactionStatus !== 'Completed') {
+    if ((execRes && execRes.transactionStatus !== 'Completed') || queryRes.transactionStatus !== 'Completed') {
       const terminal =
         mapTerminalGatewayStatus(queryRes.transactionStatus) ??
-        mapTerminalGatewayStatus(execRes.transactionStatus);
+        (execRes ? mapTerminalGatewayStatus(execRes.transactionStatus) : null);
       if (terminal) {
         await runSystemTenantLedgerWrite(deps, found.intent.tenantId, async (w, sysCtx) => {
           const latest = await w.require(tables.paymentIntents, found.intent.id);
@@ -798,7 +901,9 @@ export async function confirmBkashPayment(
           }
           await w.update(tables.paymentIntents, latest.id, {
             status: terminal,
-            rawPayload: sanitizeGatewayPayload(queryRes.raw ?? execRes.raw ?? { transactionStatus: queryRes.transactionStatus }),
+            rawPayload: sanitizeGatewayPayload(
+              queryRes.raw ?? execRes?.raw ?? { transactionStatus: queryRes.transactionStatus },
+            ),
             updatedAt: now,
           });
           await audit(w, input.ctx ?? sysCtx, {
@@ -816,13 +921,13 @@ export async function confirmBkashPayment(
     }
 
     const trxID = queryRes.trxID?.trim() ?? '';
-    if (trxID.length === 0 || (execRes.trxID && execRes.trxID.trim() !== trxID)) {
+    if (trxID.length === 0 || (execRes?.trxID && execRes.trxID.trim() !== trxID)) {
       return { ok: false, code: 'PAYMENT_NOT_COMPLETED' };
     }
 
     if (
       queryRes.amountPoisha !== found.intent.amount ||
-      execRes.amountPoisha !== found.intent.amount
+      (execRes && execRes.amountPoisha !== found.intent.amount)
     ) {
       await runSystemTenantLedgerWrite(deps, found.intent.tenantId, async (w, sysCtx) => {
         const latest = await w.require(tables.paymentIntents, found.intent.id);
@@ -839,7 +944,11 @@ export async function confirmBkashPayment(
           entityType: 'payment_intent',
           entityId: latest.id,
           before: { status: latest.status, amount: latest.amount },
-          after: { status: 'failed', execAmount: execRes.amountPoisha, queryAmount: queryRes.amountPoisha },
+          after: {
+            status: 'failed',
+            execAmount: execRes?.amountPoisha ?? null,
+            queryAmount: queryRes.amountPoisha,
+          },
           ipAddress: opts.ipAddress ?? null,
           userAgent: opts.userAgent ?? null,
         });
@@ -847,139 +956,185 @@ export async function confirmBkashPayment(
       return { ok: false, code: 'PAYMENT_AMOUNT_MISMATCH' };
     }
 
-    const feePoisha = queryRes.feePoisha ?? execRes.feePoisha ?? 0;
+    const rawFee = queryRes.feePoisha || execRes?.feePoisha || existingConfirmation?.feePoisha || 0;
+    const feePoisha = rawFee;
     if (!Number.isSafeInteger(feePoisha) || feePoisha < 0) {
       return { ok: false, code: 'PAYMENT_GATEWAY_ERROR' };
     }
 
-    const data = await runSystemTenantLedgerWrite(
-      deps,
-      found.intent.tenantId,
-      async (w, sysCtx): Promise<ConfirmBkashPaymentResultData> => {
-        const intent = await w.require(tables.paymentIntents, found.intent.id);
+    let data: ConfirmBkashPaymentResultData;
+    try {
+      data = await runSystemTenantLedgerWrite(
+        deps,
+        found.intent.tenantId,
+        async (w, sysCtx): Promise<ConfirmBkashPaymentResultData> => {
+          const intent = await w.require(tables.paymentIntents, found.intent.id);
 
-        // Re-check inside serialized write lock in case a concurrent request settled this intent.
-        if (
-          intent.entryId !== null ||
-          intent.status === 'paid' ||
-          intent.status === 'reconciled'
-        ) {
-          const entry = intent.entryId ? await w.get(tables.journalEntries, intent.entryId) : null;
-          const [receipt] = entry ? await w.select(tables.receipts, eq(tables.receipts.entryId, entry.id)) : [];
-          return { intent, entry, receipt: receipt ?? null, feeEntry: null, replay: true };
-        }
-
-        const [sameTenantDup] = await w.select(
-          tables.paymentIntents,
-          and(eq(tables.paymentIntents.provider, 'bkash'), eq(tables.paymentIntents.providerTxnId, trxID)),
-        );
-        if (sameTenantDup) {
-          if (sameTenantDup.id === intent.id) {
+          // Re-check inside serialized write lock in case a concurrent request settled this intent.
+          if (
+            intent.entryId !== null ||
+            intent.status === 'paid' ||
+            intent.status === 'reconciled'
+          ) {
             const entry = intent.entryId ? await w.get(tables.journalEntries, intent.entryId) : null;
             const [receipt] = entry ? await w.select(tables.receipts, eq(tables.receipts.entryId, entry.id)) : [];
             return { intent, entry, receipt: receipt ?? null, feeEntry: null, replay: true };
           }
-          throw new LedgerError('PAYMENT_DUPLICATE_TXN');
-        }
 
-        const entryDate = todayDhaka(now);
-        const postingCtx = input.ctx ?? sysCtx;
-        const feePostingCtx =
-          input.ctx && (input.ctx.role === 'inst_admin' || input.ctx.role === 'cashier') ? input.ctx : sysCtx;
-
-        const incomePost = await postEntryTx(
-          w,
-          postingCtx,
-          {
-            type: 'income',
-            fundId: intent.fundId,
-            headId: intent.headId,
-            subtypeId: intent.subtypeId,
-            paymentMethodId: intent.paymentMethodId,
-            amount: intent.amount,
-            entryDate,
-            donorId: intent.donorId,
-            payerName: null,
-            memo: `bKash ${trxID}`,
-            idempotencyKey: `pi:${intent.id}`,
-            attachments: [],
-          },
-          { now, ipAddress: opts.ipAddress ?? null, userAgent: opts.userAgent ?? null },
-        );
-
-        let feeEntry: JournalEntryRow | null = null;
-        if (feePoisha > 0) {
-          const [gatewayFeeHead] = await w.select(
-            tables.heads,
-            and(eq(tables.heads.code, 'GATEWAY_FEE'), eq(tables.heads.kind, 'expense'), eq(tables.heads.isActive, true)),
+          const [sameTenantDup] = await w.select(
+            tables.paymentIntents,
+            and(eq(tables.paymentIntents.provider, 'bkash'), eq(tables.paymentIntents.providerTxnId, trxID)),
           );
-          if (!gatewayFeeHead) {
-            throw new LedgerError('NOT_FOUND');
+          if (sameTenantDup && sameTenantDup.id !== intent.id) {
+            throw new LedgerError('PAYMENT_DUPLICATE_TXN');
           }
-          const feePost = await postEntryTx(
+
+          const entryDate = todayDhaka(now);
+          const postingCtx = input.ctx ?? sysCtx;
+          const feePostingCtx =
+            input.ctx && (input.ctx.role === 'inst_admin' || input.ctx.role === 'cashier') ? input.ctx : sysCtx;
+
+          const incomePost = await postEntryTx(
             w,
-            feePostingCtx,
+            postingCtx,
             {
-              type: 'expense',
+              type: 'income',
               fundId: intent.fundId,
-              headId: gatewayFeeHead.id,
-              subtypeId: null,
+              headId: intent.headId,
+              subtypeId: intent.subtypeId,
               paymentMethodId: intent.paymentMethodId,
-              amount: feePoisha,
+              amount: intent.amount,
               entryDate,
-              memo: `bKash fee ${trxID}`,
-              idempotencyKey: `pi-fee:${intent.id}`,
+              donorId: intent.donorId,
+              payerName: null,
+              memo: `bKash ${trxID}`,
+              idempotencyKey: `pi:${intent.id}`,
               attachments: [],
             },
-            {
-              now,
-              ipAddress: opts.ipAddress ?? null,
-              userAgent: opts.userAgent ?? null,
-              allowSystemHead: true,
-            },
+            { now, ipAddress: opts.ipAddress ?? null, userAgent: opts.userAgent ?? null },
           );
-          feeEntry = feePost.entry;
-        }
 
-        const updated = await w.update(tables.paymentIntents, intent.id, {
-          status: 'paid',
-          providerRef: paymentID,
-          providerTxnId: trxID,
-          entryId: incomePost.entry.id,
-          rawPayload: sanitizeGatewayPayload(queryRes.raw ?? { paymentID, trxID, transactionStatus: 'Completed' }),
-          updatedAt: now,
-        });
-        if (!updated) throw new LedgerError('NOT_FOUND');
+          let feeEntry: JournalEntryRow | null = null;
+          if (feePoisha > 0) {
+            const [gatewayFeeHead] = await w.select(
+              tables.heads,
+              and(eq(tables.heads.code, 'GATEWAY_FEE'), eq(tables.heads.kind, 'expense'), eq(tables.heads.isActive, true)),
+            );
+            if (!gatewayFeeHead) {
+              throw new LedgerError('NOT_FOUND');
+            }
+            const feePost = await postEntryTx(
+              w,
+              feePostingCtx,
+              {
+                type: 'expense',
+                fundId: intent.fundId,
+                headId: gatewayFeeHead.id,
+                subtypeId: null,
+                paymentMethodId: intent.paymentMethodId,
+                amount: feePoisha,
+                entryDate,
+                memo: `bKash fee ${trxID}`,
+                idempotencyKey: `pi-fee:${intent.id}`,
+                attachments: [],
+              },
+              {
+                now,
+                ipAddress: opts.ipAddress ?? null,
+                userAgent: opts.userAgent ?? null,
+                allowSystemHead: true,
+              },
+            );
+            feeEntry = feePost.entry;
+          }
 
-        await audit(w, postingCtx, {
-          action: 'payment_intent.paid',
-          entityType: 'payment_intent',
-          entityId: updated.id,
-          before: { status: intent.status },
-          after: {
+          const updated = await w.update(tables.paymentIntents, intent.id, {
             status: 'paid',
-            provider: 'bkash',
             providerRef: paymentID,
             providerTxnId: trxID,
             entryId: incomePost.entry.id,
-            feeEntryId: feeEntry?.id ?? null,
-            amount: updated.amount,
-            feePoisha,
-            receiptNo: incomePost.receipt?.receiptNo ?? null,
-          },
-          ipAddress: opts.ipAddress ?? null,
-          userAgent: opts.userAgent ?? null,
-        });
+            reconciledBy: input.ctx?.user.id ?? null,
+            rawPayload: sanitizeGatewayPayload(queryRes.raw ?? { paymentID, trxID, transactionStatus: 'Completed' }),
+            updatedAt: now,
+          });
+          if (!updated) throw new LedgerError('NOT_FOUND');
 
-        return {
-          intent: updated,
-          entry: incomePost.entry,
-          receipt: incomePost.receipt,
-          feeEntry,
-          replay: false,
-        };
-      },
-    );
+          await audit(w, postingCtx, {
+            action: 'payment_intent.paid',
+            entityType: 'payment_intent',
+            entityId: updated.id,
+            before: { status: intent.status },
+            after: {
+              status: 'paid',
+              provider: 'bkash',
+              providerRef: paymentID,
+              providerTxnId: trxID,
+              entryId: incomePost.entry.id,
+              feeEntryId: feeEntry?.id ?? null,
+              amount: updated.amount,
+              feePoisha,
+              receiptNo: incomePost.receipt?.receiptNo ?? null,
+            },
+            ipAddress: opts.ipAddress ?? null,
+            userAgent: opts.userAgent ?? null,
+          });
+
+          return {
+            intent: updated,
+            entry: incomePost.entry,
+            receipt: incomePost.receipt,
+            feeEntry,
+            replay: false,
+          };
+        },
+      );
+    } catch (postErr) {
+      const mappedPost = mapLedgerError(postErr);
+      if (mappedPost.code !== 'PAYMENT_DUPLICATE_TXN') {
+        try {
+          await runSystemTenantLedgerWrite(deps, found.intent.tenantId, async (w, sysCtx) => {
+            const latest = await w.require(tables.paymentIntents, found.intent.id);
+            if (latest.entryId !== null || latest.status !== 'pending') return;
+            const [dup] = await w.select(
+              tables.paymentIntents,
+              and(eq(tables.paymentIntents.provider, 'bkash'), eq(tables.paymentIntents.providerTxnId, trxID)),
+            );
+            if (dup && dup.id !== latest.id) return;
+
+            const existingRaw = isPlainRecord(latest.rawPayload) ? latest.rawPayload : {};
+            await w.update(tables.paymentIntents, latest.id, {
+              providerRef: paymentID,
+              providerTxnId: trxID,
+              rawPayload: sanitizeGatewayPayload({
+                ...existingRaw,
+                providerConfirmation: {
+                  paymentID,
+                  trxID,
+                  amountPoisha: queryRes.amountPoisha,
+                  feePoisha,
+                  confirmedAt: now.toISOString(),
+                },
+                lastPostError: mappedPost.code,
+                lastPostFailedAt: now.toISOString(),
+              }),
+              updatedAt: now,
+            });
+            await audit(w, input.ctx ?? sysCtx, {
+              action: 'payment_intent.post_failed',
+              entityType: 'payment_intent',
+              entityId: latest.id,
+              before: { status: latest.status },
+              after: { trxID, errorCode: mappedPost.code },
+              ipAddress: opts.ipAddress ?? null,
+              userAgent: opts.userAgent ?? null,
+            });
+          });
+        } catch {
+          // Best-effort persistence of providerConfirmation; original ledger error must surface.
+        }
+      }
+      return mappedPost;
+    }
 
     return { ok: true, data };
   } catch (err) {

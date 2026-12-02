@@ -7,6 +7,7 @@ import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
 import { assertWritable, requireRole } from '@/server/auth/rbac';
 import { mapLedgerError, type ActionResult } from '@/server/ledger/errors';
+import { confirmBkashPayment, type ConfirmBkashPaymentResultData } from './bkash';
 import { reviewDonorPaymentReport } from './donor-reports';
 import {
   getPendingPaymentSlipUrl,
@@ -173,4 +174,45 @@ export async function getPaymentSlipUrlAction(
     }
     return mapped;
   }
+}
+
+export async function retryBkashPaymentAction(
+  slug: string,
+  intentId: string,
+): Promise<ActionResult<ConfirmBkashPaymentResultData>> {
+  const ctx = await getCtx(slug);
+  let result: ActionResult<ConfirmBkashPaymentResultData>;
+  try {
+    requireRole(ctx, 'cashier');
+    assertWritable(ctx);
+    const { db, client } = getAuth();
+    const hdrs = await headers();
+    result = await confirmBkashPayment(
+      { db, client },
+      { intentId, ctx },
+      {
+        ipAddress: clientIp(hdrs),
+        userAgent: hdrs.get('user-agent'),
+      },
+    );
+  } catch (err) {
+    const mapped = mapLedgerError(err);
+    if (mapped.code === 'SERVER_ERROR') {
+      console.error({
+        action: 'payment_intent.bkashRetry.action',
+        tenantId: ctx.tenant.id,
+        userId: ctx.user.id,
+        actorUserId: ctx.actor.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    return mapped;
+  }
+
+  if (result.ok) {
+    const locale = await getLocale();
+    revalidatePath(`/${locale}/t/${ctx.tenant.slug}`, 'layout');
+    revalidatePath('/[locale]/d', 'page');
+  }
+  return result;
 }

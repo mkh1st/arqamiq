@@ -33,6 +33,11 @@ import {
   type BkashGatewayAdapter,
 } from './bkash';
 import {
+  createDonorBkashCheckout,
+  getDonorBkashPortalData,
+  isSafeBkashRedirectUrl,
+} from './donor-bkash';
+import {
   decryptSecretJson,
   decryptText,
   encryptSecretJson,
@@ -934,5 +939,235 @@ describe('bKash checkout lifecycle, webhooks, idempotency & invariants', () => {
     } finally {
       await exec("UPDATE tenants SET status = 'active' WHERE id = ?", [tA.tenantId]);
     }
+  });
+});
+
+describe('donor bKash checkout and confirmed-unposted recovery', () => {
+  it('validates redirect URL safety and enforces checkoutEnabled activation', async () => {
+    expect(isSafeBkashRedirectUrl('https://tokenized.sandbox.bka.sh/pay/123')).toBe(true);
+    expect(isSafeBkashRedirectUrl('javascript:alert(1)')).toBe(false);
+    expect(isSafeBkashRedirectUrl('http://evil.example/pay')).toBe(false);
+    expect(isSafeBkashRedirectUrl('http://127.0.0.1:4000/mock')).toBe(false);
+    expect(isSafeBkashRedirectUrl('http://127.0.0.1:4000/mock', 'http://127.0.0.1:4000')).toBe(true);
+
+    const ts = NOW.getTime();
+    await exec("UPDATE donors SET pin_hash = 'scrypt$test' WHERE id = ?", [tA.donorId]);
+    const sessionId = 'ds-donor-bkash-1';
+    await exec(
+      'INSERT INTO donor_sessions (id,donor_id,token_hash,expires_at,ip_address,created_at) VALUES (?,?,?,?,?,?)',
+      [sessionId, tA.donorId, 'hash-ds-donor-bkash-1', ts + 3_600_000, '127.0.0.1', ts],
+    );
+
+    // tA.bkashId has checkoutEnabled=false by default: hidden from donor portal and rejected on checkout.
+    const disabledPortal = await getDonorBkashPortalData(db, tA.tenantId, tA.donorId, TEST_ENC_KEY);
+    expect(disabledPortal.methods).toEqual([]);
+
+    const gateway: BkashGatewayAdapter = {
+      createPayment: vi.fn(async () => ({
+        paymentID: 'PAY-DISABLED',
+        bkashURL: 'https://sandbox.bka.sh/pay/disabled',
+      })),
+      executePayment: vi.fn(),
+      queryPayment: vi.fn(),
+    };
+
+    const disabledRes = await createDonorBkashCheckout(
+      { db, client },
+      { sessionId, tenant: { id: tA.tenantId }, donor: { id: tA.donorId } },
+      {
+        paymentMethodId: tA.bkashId,
+        fundId: tA.gfId,
+        headId: tA.donHeadId,
+        amount: 50_000,
+        locale: 'bn',
+      },
+      { origin: 'https://app.arqamiq.test', gateway, encryptionKey: TEST_ENC_KEY, now: NOW },
+    );
+    expect(disabledRes).toEqual({ ok: false, code: 'PAYMENT_CONFIG_ERROR' });
+    expect(gateway.createPayment).not.toHaveBeenCalled();
+  });
+
+  it('supports donor checkout, donorScope isolation, cancel query-only path, and PERIOD_LOCKED recovery', async () => {
+    const ts = NOW.getTime();
+    const enabledPmId = 'pm-a-bkash-donor-enabled';
+    const enabledConfig = encryptSecretJson(
+      {
+        appKey: 'app-key-donor',
+        appSecret: 'app-secret-donor',
+        username: 'user-donor',
+        password: 'pass-donor',
+        sandbox: true,
+        checkoutEnabled: true,
+      },
+      TEST_ENC_KEY,
+    );
+    await exec(
+      'INSERT INTO payment_methods (id,tenant_id,type,label,account_number,config_encrypted,is_active,created_at) VALUES (?,?,?,?,?,?,1,?)',
+      [enabledPmId, tA.tenantId, 'bkash', 'bKash Donor Checkout', '01711000999', enabledConfig, ts],
+    );
+
+    const sessionId = 'ds-donor-bkash-2';
+    await exec("UPDATE donors SET pin_hash = 'scrypt$test' WHERE id = ?", [tA.donorId]);
+    await exec(
+      'INSERT INTO donor_sessions (id,donor_id,token_hash,expires_at,ip_address,created_at) VALUES (?,?,?,?,?,?)',
+      [sessionId, tA.donorId, 'hash-ds-donor-bkash-2', ts + 3_600_000, '127.0.0.1', ts],
+    );
+
+    const portalBefore = await getDonorBkashPortalData(db, tA.tenantId, tA.donorId, TEST_ENC_KEY);
+    expect(portalBefore.methods.some((m) => m.id === enabledPmId)).toBe(true);
+    expect(JSON.stringify(portalBefore)).not.toContain('app-secret-donor');
+
+    let seq = 0;
+    const createPayment = vi.fn(async (inp: Parameters<BkashGatewayAdapter['createPayment']>[0]) => {
+      seq += 1;
+      return {
+        paymentID: `PAY-DONOR-${seq}`,
+        bkashURL: `https://sandbox.bka.sh/pay/PAY-DONOR-${seq}`,
+        raw: { callbackURL: inp.callbackURL },
+      };
+    });
+    const executePayment = vi.fn(async ({ paymentID }: { paymentID: string }) => ({
+      paymentID,
+      trxID: `TRX-${paymentID}`,
+      transactionStatus: 'Completed',
+      amountPoisha: 40_000,
+      feePoisha: 700,
+      raw: { paymentID, trxID: `TRX-${paymentID}`, transactionStatus: 'Completed' },
+    }));
+    const queryPayment = vi.fn(async ({ paymentID }: { paymentID: string }) => {
+      if (paymentID === 'PAY-DONOR-1') {
+        return {
+          paymentID,
+          trxID: null,
+          transactionStatus: 'Cancelled',
+          amountPoisha: 40_000,
+          feePoisha: 0,
+          raw: { paymentID, transactionStatus: 'Cancelled' },
+        };
+      }
+      return {
+        paymentID,
+        trxID: `TRX-${paymentID}`,
+        transactionStatus: 'Completed',
+        amountPoisha: 40_000,
+        feePoisha: 700,
+        raw: { paymentID, trxID: `TRX-${paymentID}`, transactionStatus: 'Completed' },
+      };
+    });
+    const gateway: BkashGatewayAdapter = { createPayment, executePayment, queryPayment };
+
+    // 1. Cancel hint calls queryPayment only and marks intent cancelled.
+    const cancelCheckout = await createDonorBkashCheckout(
+      { db, client },
+      { sessionId, tenant: { id: tA.tenantId }, donor: { id: tA.donorId } },
+      { paymentMethodId: enabledPmId, fundId: tA.gfId, headId: tA.donHeadId, amount: 40_000, locale: 'en' },
+      { origin: 'https://app.arqamiq.test', gateway, encryptionKey: TEST_ENC_KEY, now: NOW },
+    );
+    expect(cancelCheckout.ok).toBe(true);
+    if (!cancelCheckout.ok) return;
+
+    // Cross-donor/cross-tenant donorScope must return NOT_FOUND.
+    const wrongDonor = await confirmBkashPayment(
+      { db, client },
+      {
+        intentId: cancelCheckout.data.intentId,
+        paymentID: cancelCheckout.data.paymentID,
+        donorScope: { tenantId: tA.tenantId, donorId: 'other-donor' },
+        hintStatus: 'cancel',
+      },
+      { gateway, encryptionKey: TEST_ENC_KEY, now: NOW },
+    );
+    expect(wrongDonor).toEqual({ ok: false, code: 'NOT_FOUND' });
+
+    const cancelConfirm = await confirmBkashPayment(
+      { db, client },
+      {
+        intentId: cancelCheckout.data.intentId,
+        paymentID: cancelCheckout.data.paymentID,
+        donorScope: { tenantId: tA.tenantId, donorId: tA.donorId },
+        hintStatus: 'cancel',
+      },
+      { gateway, encryptionKey: TEST_ENC_KEY, now: NOW },
+    );
+    expect(cancelConfirm).toEqual({ ok: false, code: 'PAYMENT_NOT_COMPLETED' });
+    expect(executePayment).not.toHaveBeenCalled();
+
+    // 2. Confirmed-but-unposted recovery when period is locked, then operator retry after unlock.
+    const recCheckout = await createDonorBkashCheckout(
+      { db, client },
+      { sessionId, tenant: { id: tA.tenantId }, donor: { id: tA.donorId } },
+      { paymentMethodId: enabledPmId, fundId: tA.gfId, headId: tA.donHeadId, amount: 40_000, locale: 'bn' },
+      { origin: 'https://app.arqamiq.test', gateway, encryptionKey: TEST_ENC_KEY, now: NOW },
+    );
+    expect(recCheckout.ok).toBe(true);
+    if (!recCheckout.ok) return;
+
+    await exec(
+      'INSERT INTO period_locks (tenant_id,period,locked_by,locked_at) VALUES (?,?,?,?)',
+      [tA.tenantId, '2026-11', tA.adminCtx.user.id, ts],
+    );
+
+    const lockedConfirm = await confirmBkashPayment(
+      { db, client },
+      {
+        intentId: recCheckout.data.intentId,
+        paymentID: recCheckout.data.paymentID,
+        donorScope: { tenantId: tA.tenantId, donorId: tA.donorId },
+        hintStatus: 'success',
+      },
+      { gateway, encryptionKey: TEST_ENC_KEY, now: NOW },
+    );
+    expect(lockedConfirm).toEqual({ ok: false, code: 'PERIOD_LOCKED' });
+    expect(executePayment).toHaveBeenCalledTimes(1);
+
+    const [unpostedIntent] = await rows(
+      'SELECT status, provider_txn_id, entry_id, raw_payload FROM payment_intents WHERE id = ?',
+      [recCheckout.data.intentId],
+    );
+    expect(unpostedIntent?.status).toBe('pending');
+    expect(unpostedIntent?.provider_txn_id).toBe(`TRX-${recCheckout.data.paymentID}`);
+    expect(unpostedIntent?.entry_id).toBeNull();
+    const rawObj = JSON.parse(String(unpostedIntent?.raw_payload)) as Record<string, unknown>;
+    expect(rawObj.lastPostError).toBe('PERIOD_LOCKED');
+    expect((rawObj.providerConfirmation as Record<string, unknown>)?.trxID).toBe(`TRX-${recCheckout.data.paymentID}`);
+
+    const portalPending = await getDonorBkashPortalData(db, tA.tenantId, tA.donorId, TEST_ENC_KEY);
+    const pendingDto = portalPending.intents.find((i) => i.id === recCheckout.data.intentId);
+    expect(pendingDto?.recoveryPending).toBe(true);
+    expect(pendingDto?.lastPostError).toBe('PERIOD_LOCKED');
+
+    // Unlock period and retry as cashier: must NOT call executePayment again, must post exactly once.
+    await exec('DELETE FROM period_locks WHERE tenant_id = ? AND period = ?', [
+      tA.tenantId,
+      '2026-11',
+    ]);
+
+    const recovered = await confirmBkashPayment(
+      { db, client },
+      { intentId: recCheckout.data.intentId, ctx: tA.cashierCtx },
+      { gateway, encryptionKey: TEST_ENC_KEY, now: NOW },
+    );
+    expect(recovered.ok).toBe(true);
+    if (!recovered.ok) return;
+    expect(recovered.data.replay).toBe(false);
+    expect(recovered.data.entry?.amount).toBe(40_000);
+    expect(recovered.data.feeEntry?.amount).toBe(700);
+    expect(recovered.data.receipt?.receiptNo).toMatch(/^AQA-2026-/);
+    expect(executePayment).toHaveBeenCalledTimes(1);
+
+    // Duplicate retry is a strict no-op.
+    const dupRetry = await confirmBkashPayment(
+      { db, client },
+      { intentId: recCheckout.data.intentId, ctx: tA.cashierCtx },
+      { gateway, encryptionKey: TEST_ENC_KEY, now: NOW },
+    );
+    expect(dupRetry.ok).toBe(true);
+    if (dupRetry.ok) expect(dupRetry.data.replay).toBe(true);
+
+    const postedEntries = await rows(
+      'SELECT id FROM journal_entries WHERE tenant_id = ? AND idempotency_key IN (?, ?)',
+      [tA.tenantId, `pi:${recCheckout.data.intentId}`, `pi-fee:${recCheckout.data.intentId}`],
+    );
+    expect(postedEntries).toHaveLength(2);
   });
 });

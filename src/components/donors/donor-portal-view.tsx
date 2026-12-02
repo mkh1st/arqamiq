@@ -111,10 +111,12 @@ function formatQty(milli: number, locale: 'bn' | 'en'): string {
 export function DonorPortalView({
   data,
   locale,
+  bkashCheckout,
   transferForm,
 }: {
   data: DonorPortalDataDto;
   locale: 'bn' | 'en';
+  bkashCheckout?: React.ReactNode;
   transferForm?: React.ReactNode;
 }) {
   const t = useTranslations('donorPortal.portal');
@@ -312,6 +314,7 @@ export function DonorPortalView({
           </div>
         </section>
       )}
+      {bkashCheckout}
       {transferForm}
     </main>
   );

@@ -33,6 +33,8 @@ export {
   deleteDonorSessionByTokenHash,
   loadDonorPortalRecords,
   loadDonorTransferData,
+  loadDonorBkashCheckoutRecords,
+  isDonorSessionActive,
   submitDonorPaymentReport,
 } from './donor-portal';
 export type {
