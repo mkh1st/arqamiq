@@ -322,6 +322,7 @@
     },
     "submit": "Create institution",
     "pending": "Creating...",
+    "setupProgress": "Setting up your workspace and default funds…",
     "errors": {
       "RATE_LIMITED": "Too many attempts. Try again in {minutes} min.",
       "SERVER_ERROR": "Something went wrong. Please try again.",

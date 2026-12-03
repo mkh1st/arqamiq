@@ -60,7 +60,19 @@ test('English journey: sign up -> create institution -> workspace with 3 default
   await page.locator('input[name=name]').fill(`Nur Masjid ${tag}`);
   await page.locator('input[name=address]').fill('Mirpur, Dhaka');
   expect(await page.locator('input[name=mobile]').inputValue(), 'mobile prefilled from the account').toMatch(/^01\d{9}$/);
-  await page.getByRole('button', { name: 'Create institution', exact: true }).click();
+  let releaseSubmit!: () => void;
+  const submitGate = new Promise<void>((resolve) => { releaseSubmit = resolve; });
+  await page.route('**/en/institution/new', async (route) => {
+    if (route.request().method() === 'POST') await submitGate;
+    await route.continue();
+  });
+  try {
+    await page.getByRole('button', { name: 'Create institution', exact: true }).click();
+    await expect(page.getByTestId('institution-creating')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Creating...' })).toBeDisabled();
+  } finally {
+    releaseSubmit();
+  }
 
   await expect(page).toHaveURL(/\/en\/t\/nur-masjid-\d{6}/);
   await expect(page.getByTestId('tenant-name')).toHaveText(`Nur Masjid ${tag}`);

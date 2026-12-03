@@ -4,6 +4,7 @@ import { useTranslations } from 'next-intl';
 import { useActionState, useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SkeletonLine } from '@/components/ui/states';
 import { Link } from '@/i18n/navigation';
 import { createInstitutionAction, updateInstitutionAction } from '@/server/tenants/actions';
 import { INSTITUTION_TYPES, type InstitutionType } from '@/server/tenants/presets';
@@ -119,6 +120,16 @@ export function InstitutionForm({ defaultMobile, profile }: { defaultMobile: str
         <Button type="submit" className="h-12 w-full text-base" disabled={pending || (profile && !profile.writable)} aria-busy={pending}>
           {profile ? t(pending ? 'profile.pending' : 'profile.submit') : t(pending ? 'pending' : 'submit')}
         </Button>
+        {!profile && pending && (
+          <div role="status" data-testid="institution-creating" className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+            <p className="font-medium">{t('setupProgress')}</p>
+            <div aria-hidden="true" className="mt-3 grid grid-cols-3 gap-2 motion-reduce:[&>*]:animate-none">
+              <SkeletonLine className="h-8" />
+              <SkeletonLine className="h-8" />
+              <SkeletonLine className="h-8" />
+            </div>
+          </div>
+        )}
       </fieldset>
     </form>
   );
