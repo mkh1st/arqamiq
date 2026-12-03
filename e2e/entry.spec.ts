@@ -57,6 +57,30 @@ async function watchViolations(page: Page) {
   return () => page.evaluate(() => (window as unknown as { __csp: string[] }).__csp);
 }
 
+test('entry fund and mode controls fit in Bangla and English', async ({ page }) => {
+  const { slug } = await signUpAndCreateInstitution(page);
+  for (const locale of ['bn', 'en']) {
+    await page.goto(`/${locale}/t/${slug}/entry`);
+    const funds = page.getByTestId('fund-pills');
+    await expect(funds.getByRole('radio')).toHaveCount(3);
+    expect(await funds.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(await funds.evaluate((el) => el.clientWidth));
+    const restricted = funds.getByTestId('fund-pill-MF');
+    await expect(restricted.locator('svg.lucide-lock')).toBeVisible();
+    await expect(restricted).toHaveAccessibleName(locale === 'en' ? /Restricted/ : /সংরক্ষিত/);
+    await expect(restricted).not.toContainText(locale === 'en' ? 'Restricted' : 'সংরক্ষিত');
+    for (const mode of ['money', 'goods']) {
+      const button = page.getByTestId(`mode-toggle-${mode}`);
+      const label = button.locator('span');
+      expect(await label.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getClientRects().length;
+      })).toBe(1);
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+  }
+});
+
 test('<= 5 taps income donation, Another entry preserves fund/head, Bangla decimal keypad & double-tap idempotency', async ({ page }) => {
   const violations = await watchViolations(page);
   const { slug, tenantId } = await signUpAndCreateInstitution(page);

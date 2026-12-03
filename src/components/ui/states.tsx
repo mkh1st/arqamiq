@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 export function SkeletonLine({ className }: { className?: string }) {
-  return <div aria-hidden="true" className={cn('h-4 animate-pulse rounded-md bg-slate-200', className)} />;
+  return <div aria-hidden="true" className={cn('h-4 skeleton-placeholder rounded-md bg-slate-200', className)} />;
 }
 
 export function SkeletonList({ count = 3, label }: { count?: number; label: string }) {
@@ -12,7 +12,7 @@ export function SkeletonList({ count = 3, label }: { count?: number; label: stri
     <div role="status" aria-busy="true" aria-label={label} data-testid="skeleton-list" className="flex flex-col gap-3">
       {Array.from({ length: count }, (_, i) => (
         <div key={i} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4">
-          <div aria-hidden="true" className="size-10 shrink-0 animate-pulse rounded-full bg-slate-200" />
+          <div aria-hidden="true" className="size-10 shrink-0 skeleton-placeholder rounded-full bg-slate-200" />
           <div className="flex flex-1 flex-col gap-2">
             <SkeletonLine className="w-2/3" />
             <SkeletonLine className="h-3 w-1/3" />

@@ -398,6 +398,7 @@ export function EntryForm({
       <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4">
         <h2 className="text-sm font-semibold text-slate-600">{t('step1Title')}</h2>
         <LocalizedFundPills
+          compact
           fundLabel={labels.fundLabel}
           restrictedLabel={labels.restrictedLabel}
           funds={options.funds}
@@ -408,6 +409,7 @@ export function EntryForm({
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <LocalizedModeToggle
+            compact
             value={mode}
             onChange={handleSelectMode}
             modeLabel={labels.modeLabel}

@@ -22,6 +22,16 @@ body {
   font-family: var(--font-hind-latin), var(--font-hind-bn), 'Noto Sans Bengali', system-ui, sans-serif;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton-placeholder {
+    animation: skeleton-breathe 3s ease-in-out infinite;
+  }
+}
+
+@keyframes skeleton-breathe {
+  50% { opacity: 0.88; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

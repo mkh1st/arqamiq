@@ -19,13 +19,14 @@ export interface FundPillsProps {
   locale: 'bn' | 'en';
   label?: string;
   className?: string;
+  compact?: boolean;
 }
 
 /**
  * Horizontal pill selector for institution funds (AGENT_SKILLS §4).
  * Colour is paired with a check icon + bold active state and explicit lock indicator for restricted funds.
  */
-export function LocalizedFundPills({ funds, value, onChange, locale, label, className, fundLabel, restrictedLabel }: FundPillsProps & {
+export function LocalizedFundPills({ funds, value, onChange, locale, label, className, compact, fundLabel, restrictedLabel }: FundPillsProps & {
   fundLabel: string;
   restrictedLabel: string;
 }) {
@@ -49,7 +50,7 @@ export function LocalizedFundPills({ funds, value, onChange, locale, label, clas
       role="radiogroup"
       aria-label={label ?? fundLabel}
       data-testid="fund-pills"
-      className={['flex gap-2 overflow-x-auto pb-1', className].join(' ').trimEnd()}
+      className={[compact ? 'flex flex-wrap gap-1.5' : 'flex gap-2 overflow-x-auto pb-1', className].join(' ').trimEnd()}
     >
       {funds.map((fund, i) => {
         const selected = fund.id === value;
@@ -60,28 +61,30 @@ export function LocalizedFundPills({ funds, value, onChange, locale, label, clas
             type="button"
             role="radio"
             aria-checked={selected}
+            aria-label={compact && fund.isRestricted ? `${name}, ${restrictedLabel}` : undefined}
             tabIndex={selected ? 0 : -1}
             data-testid={`fund-pill-${fund.code}`}
             onClick={() => onChange(fund.id)}
             onKeyDown={(e) => onKeyDown(e, i)}
             className={[
-              'inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition-colors active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+              'inline-flex min-h-11 items-center rounded-full border font-medium transition-colors active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+              compact ? 'max-w-full gap-1 px-2.5 py-1 text-[13px]' : 'shrink-0 gap-2 px-4 py-2 text-sm',
               selected
                 ? 'border-brand bg-brand text-white shadow-xs'
                 : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50',
             ].join(' ')}
           >
-            {selected && <Check aria-hidden="true" className="size-4 shrink-0" />}
-            <span>{name}</span>
+            {selected && !compact && <Check aria-hidden="true" className="size-4 shrink-0" />}
+            <span className={compact ? 'min-w-0 wrap-anywhere' : undefined}>{name}</span>
             {fund.isRestricted && (
               <span
                 className={[
-                  'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium',
+                  compact ? 'inline-flex shrink-0 items-center rounded-full p-1' : 'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium',
                   selected ? 'bg-white/20 text-white' : 'bg-accent-soft text-amber-900',
                 ].join(' ')}
               >
                 <Lock aria-hidden="true" className="size-3" />
-                <span>{restrictedLabel}</span>
+                {!compact && <span>{restrictedLabel}</span>}
               </span>
             )}
           </button>
@@ -98,10 +101,11 @@ export interface ModeToggleProps {
   onChange: (mode: EntryMode) => void;
   label?: string;
   className?: string;
+  compact?: boolean;
 }
 
 /** Segmented Cash (৳) vs Goods (পণ্য) switcher for entry and reporting screens. */
-export function LocalizedModeToggle({ value, onChange, label, className, modeLabel, moneyLabel, goodsLabel }: ModeToggleProps & {
+export function LocalizedModeToggle({ value, onChange, label, className, compact, modeLabel, moneyLabel, goodsLabel }: ModeToggleProps & {
   modeLabel: string;
   moneyLabel: string;
   goodsLabel: string;
@@ -130,7 +134,8 @@ export function LocalizedModeToggle({ value, onChange, label, className, modeLab
             data-testid={`mode-toggle-${id}`}
             onClick={() => onChange(id)}
             className={[
-              'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold transition-colors active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+              'inline-flex min-h-11 items-center justify-center rounded-lg font-semibold transition-colors active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+              compact ? 'gap-1 whitespace-nowrap px-1.5 text-[13px]' : 'gap-2 px-3 text-sm',
               selected
                 ? id === 'goods'
                   ? 'bg-goods text-white shadow-xs'
@@ -138,7 +143,7 @@ export function LocalizedModeToggle({ value, onChange, label, className, modeLab
                 : 'text-slate-700 hover:text-slate-900',
             ].join(' ')}
           >
-            <Icon aria-hidden="true" className="size-4 shrink-0" />
+            <Icon aria-hidden="true" className={compact ? 'size-3.5 shrink-0' : 'size-4 shrink-0'} />
             <span>{optLabel}</span>
           </button>
         );

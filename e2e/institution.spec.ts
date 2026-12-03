@@ -69,6 +69,8 @@ test('English journey: sign up -> create institution -> workspace with 3 default
   try {
     await page.getByRole('button', { name: 'Create institution', exact: true }).click();
     await expect(page.getByTestId('institution-creating')).toBeVisible();
+    const placeholder = page.getByTestId('institution-creating').locator('[aria-hidden="true"] [aria-hidden="true"]').first();
+    await expect(placeholder).toHaveCSS('animation-name', 'skeleton-breathe');
     await expect(page.getByRole('button', { name: 'Creating...' })).toBeDisabled();
   } finally {
     releaseSubmit();
