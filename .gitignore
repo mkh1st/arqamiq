@@ -7,5 +7,6 @@ node_modules/
 *.tsbuildinfo
 test-results/
 playwright-report/
+.android-build/
 *.db-wal
 *.db-shm

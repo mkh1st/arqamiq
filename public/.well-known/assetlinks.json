@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.arqamiq.android",
+      "sha256_cert_fingerprints": [
+        "ED:C3:3E:86:D4:24:62:CE:C7:D0:6B:AB:D1:4E:6E:66:0F:AD:A1:4D:41:5E:0C:2B:09:7C:B7:B1:83:6E:8A:F3"
+      ]
+    }
+  }
+]
