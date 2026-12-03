@@ -1,5 +1,6 @@
 import {
   changePlatformTenantStatus,
+  readLatestIntegrityRuns,
   readPlatformHealth,
   readPlatformTenantAdmins,
   readPlatformTenants,
@@ -9,6 +10,7 @@ import { getAuth } from '@/server/auth/auth';
 import { AuthzError } from '@/server/auth/rbac';
 import { resetInstAdminPasswordBySuperAdmin } from '@/server/auth/staff';
 import { requireSuperAdmin } from './auth';
+import { evaluateCronHealth } from './integrity';
 
 type TenantStatus = 'active' | 'suspended';
 
@@ -25,6 +27,13 @@ export async function listAdminTenantAdmins(): Promise<PlatformTenantAdminSummar
 export async function loadAdminHealth() {
   const admin = await requireSuperAdmin();
   return readPlatformHealth(getAuth(), admin.id);
+}
+
+export async function loadAdminCronHealth() {
+  await requireSuperAdmin();
+  const { db } = getAuth();
+  const runs = await readLatestIntegrityRuns(db);
+  return evaluateCronHealth(runs);
 }
 
 export async function setAdminTenantStatus(id: string, expected: TenantStatus, status: TenantStatus) {

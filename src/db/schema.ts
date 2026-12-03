@@ -83,6 +83,7 @@ export const INTEGRITY_CHECK_TYPES = [
   'interfund_nonzero',
   'receipt_gap',
 ] as const;
+export const INTEGRITY_RUN_STATUSES = ['running', 'completed', 'partial', 'failed'] as const;
 
 // ═════════════════════════ AUTH (Better Auth compatible) ═════════════════════════
 export const users = sqliteTable(
@@ -1059,6 +1060,24 @@ export const integrityAlerts = sqliteTable(
     index('ia_unresolved_idx').on(t.resolvedAt, t.createdAt),
     index('ia_tenant_idx').on(t.tenantId),
   ],
+);
+
+/** Platform-level nightly integrity cron execution heartbeat; never stores tenant IDs, PII, or secrets. */
+export const integrityRuns = sqliteTable(
+  'integrity_runs',
+  {
+    id: id(),
+    method: text('method').notNull(),
+    status: text('status', { enum: INTEGRITY_RUN_STATUSES }).notNull(),
+    scannedTenants: integer('scanned_tenants').notNull().default(0),
+    alertsCreated: integer('alerts_created').notNull().default(0),
+    lastCursor: text('last_cursor'),
+    durationMs: integer('duration_ms'),
+    stage: text('stage'),
+    startedAt: integer('started_at', { mode: 'timestamp_ms' }).notNull(),
+    finishedAt: integer('finished_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => [index('ir_started_idx').on(t.startedAt)],
 );
 
 // ═════════════════════════ VIEWS ═════════════════════════

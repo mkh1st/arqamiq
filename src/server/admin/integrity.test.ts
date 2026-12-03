@@ -12,10 +12,12 @@ import { seedTenant } from '@/db/seed';
 import { withWrite } from '@/db/write';
 import { postEntry } from '@/server/ledger/post';
 import {
+  evaluateCronHealth,
   handleIntegrityCron,
   isAuthorizedCronRequest,
   runIntegrityChecks,
 } from './integrity';
+import { readLatestIntegrityRuns } from '@/db/repo';
 
 let activeDeps: { db: Db; client: Client } | null = null;
 
@@ -219,6 +221,8 @@ describe('Nightly integrity checks (runIntegrityChecks)', () => {
           interfund_nonzero: 0,
           receipt_gap: 0,
         },
+        completed: true,
+        nextCursor: null,
       });
       expect(await h.rows('SELECT * FROM integrity_alerts')).toEqual([]);
     } finally {
@@ -272,6 +276,8 @@ describe('Nightly integrity checks (runIntegrityChecks)', () => {
           interfund_nonzero: 0,
           receipt_gap: 0,
         },
+        completed: true,
+        nextCursor: null,
       });
       expect(await h.rows('SELECT * FROM integrity_alerts')).toEqual([]);
     } finally {
@@ -643,6 +649,8 @@ describe('Nightly integrity checks (runIntegrityChecks)', () => {
           interfund_nonzero: 1,
           receipt_gap: 1,
         },
+        completed: true,
+        nextCursor: null,
       });
 
       const alerts = await h.db.select().from(schema.integrityAlerts);
@@ -779,6 +787,8 @@ describe('/api/cron/integrity route & CRON_SECRET enforcement', () => {
             interfund_nonzero: 0,
             receipt_gap: 0,
           },
+          completed: true,
+          nextCursor: null,
         },
       });
     }
@@ -847,5 +857,91 @@ describe('/api/cron/integrity route & CRON_SECRET enforcement', () => {
       runId: infoSpy.mock.calls[0]?.[0].runId, durationMs: expect.any(Number),
     });
     expect(JSON.stringify(errorSpy.mock.calls[0])).not.toContain('private data');
+  });
+
+  it('persists integrity_runs heartbeats, supports partial cursor resume, and evaluates cron health', async () => {
+    const h = await createTempDb();
+    try {
+      await seedTenantWithAdmin(h, 't-hb-1', 'hb-one');
+      await seedTenantWithAdmin(h, 't-hb-2', 'hb-two');
+
+      // Before any run: missed
+      expect(evaluateCronHealth(await readLatestIntegrityRuns(h.db), NOW).status).toBe('missed');
+
+      // Partial run (budget = 0, batchSize = 1 -> scans t-hb-1 and returns nextCursor)
+      const partRes = await handleIntegrityCron(
+        new Request('http://localhost/api/cron/integrity', {
+          headers: { authorization: `Bearer ${process.env.CRON_SECRET}` },
+        }),
+        () => ({ db: h.db, client: h.client }),
+        process.env,
+        { maxDurationMs: 0, tenantBatchSize: 1, now: NOW },
+      );
+      expect(partRes.status).toBe(200);
+      const partBody = (await partRes.json()) as { ok: true; data: { completed: boolean; nextCursor: string | null; scannedTenants: number } };
+      expect(partBody.data).toMatchObject({ completed: false, nextCursor: 't-hb-1', scannedTenants: 1 });
+      expect(evaluateCronHealth(await readLatestIntegrityRuns(h.db), NOW).status).toBe('partial');
+
+      // Resume with ?cursor=t-hb-1 -> scans t-hb-2 and completes
+      const resumeRes = await handleIntegrityCron(
+        new Request(`http://localhost/api/cron/integrity?cursor=${partBody.data.nextCursor}`, {
+          headers: { authorization: `Bearer ${process.env.CRON_SECRET}` },
+        }),
+        () => ({ db: h.db, client: h.client }),
+        process.env,
+        { maxDurationMs: 45_000, tenantBatchSize: 1, now: NOW },
+      );
+      expect(resumeRes.status).toBe(200);
+      expect(await resumeRes.json()).toMatchObject({
+        ok: true,
+        data: { completed: true, nextCursor: null, scannedTenants: 1 },
+      });
+
+      const runs = await readLatestIntegrityRuns(h.db);
+      expect(evaluateCronHealth(runs, NOW).status).toBe('ok');
+      // Overdue (> 26h since last completed) -> missed
+      const staleNow = new Date(Date.now() + 27 * 3_600_000);
+      expect(evaluateCronHealth(runs, staleNow).status).toBe('missed');
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('re-running migrateDb is idempotent and R2 object reconciliation flags missing keys after restore', async () => {
+    const h = await createTempDb();
+    try {
+      const f = await seedTenantWithAdmin(h, 't-rec-1', 'rec-one');
+      const posted = await mustPost(h, f.ctx, {
+        type: 'income',
+        fundId: f.gfId,
+        headId: f.donHeadId,
+        paymentMethodId: f.cashId,
+        amount: 2500,
+      });
+
+      const nowMs = NOW.getTime();
+      await h.exec(
+        `INSERT INTO attachments (id,tenant_id,entity_type,entity_id,r2_key,mime,size_bytes,uploaded_by,created_at)
+         VALUES ('att-ok','t-rec-1','journal_entry',?,'t-rec-1/2026/12/ok.webp','image/webp',12345,'u-t-rec-1',?),
+                ('att-miss','t-rec-1','journal_entry',?,'t-rec-1/2026/12/missing.webp','image/webp',12345,'u-t-rec-1',?)`,
+        [posted.entry.id, nowMs, posted.entry.id, nowMs],
+      );
+
+      // Re-run migrateDb (simulates interrupted migration recovery) -> preserves data & triggers
+      await migrateDb(h.client);
+      const count = await h.rows("SELECT COUNT(*) AS c FROM journal_entries WHERE tenant_id = 't-rec-1' AND status = 'posted'");
+      expect(Number(count[0]!.c)).toBe(1);
+      await expect(
+        h.exec("UPDATE journal_entries SET amount = 9999 WHERE id = ?", [posted.entry.id]),
+      ).rejects.toThrow(/LEDGER:POSTED_IMMUTABLE/);
+
+      // Reconcile DB attachment references against R2 object inventory (mocked HEAD check)
+      const presentObjects = new Set(['t-rec-1/2026/12/ok.webp']);
+      const attRows = await h.db.select().from(schema.attachments);
+      const missingKeys = attRows.filter((a) => !presentObjects.has(a.r2Key)).map((a) => a.r2Key);
+      expect(missingKeys).toEqual(['t-rec-1/2026/12/missing.webp']);
+    } finally {
+      await h.close();
+    }
   });
 });

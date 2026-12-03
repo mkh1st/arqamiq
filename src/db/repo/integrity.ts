@@ -1,9 +1,23 @@
 import type { Client } from '@libsql/client';
-import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import * as s from '../schema';
 import { withWrite, type Db } from '../write';
 
 export type IntegrityCheckType = (typeof s.INTEGRITY_CHECK_TYPES)[number];
+export type IntegrityRunStatus = (typeof s.INTEGRITY_RUN_STATUSES)[number];
+
+export interface IntegrityRunRow {
+  id: string;
+  method: string;
+  status: IntegrityRunStatus;
+  scannedTenants: number;
+  alertsCreated: number;
+  lastCursor: string | null;
+  durationMs: number | null;
+  stage: string | null;
+  startedAt: Date;
+  finishedAt: Date | null;
+}
 
 export interface BalanceDriftRow {
   tenantId: string;
@@ -236,4 +250,75 @@ export async function insertIntegrityAlerts(
     }
     return alerts.length;
   });
+}
+
+/** Records the start of an integrity cron invocation in `integrity_runs`. */
+export async function recordIntegrityRunStart(
+  client: Client,
+  run: { id: string; method: string; startedAt: Date },
+): Promise<void> {
+  await withWrite(client, async (tx) => {
+    await tx.insert(s.integrityRuns).values({
+      id: run.id,
+      method: run.method,
+      status: 'running',
+      scannedTenants: 0,
+      alertsCreated: 0,
+      startedAt: run.startedAt,
+    });
+  });
+}
+
+/** Updates an `integrity_runs` heartbeat row when a run finishes (completed, partial, or failed). */
+export async function recordIntegrityRunFinish(
+  client: Client,
+  id: string,
+  patch: {
+    status: Exclude<IntegrityRunStatus, 'running'>;
+    scannedTenants: number;
+    alertsCreated: number;
+    lastCursor: string | null;
+    durationMs: number;
+    stage?: string | null;
+    finishedAt: Date;
+  },
+): Promise<void> {
+  await withWrite(client, async (tx) => {
+    await tx
+      .update(s.integrityRuns)
+      .set({
+        status: patch.status,
+        scannedTenants: patch.scannedTenants,
+        alertsCreated: patch.alertsCreated,
+        lastCursor: patch.lastCursor,
+        durationMs: patch.durationMs,
+        stage: patch.stage ?? null,
+        finishedAt: patch.finishedAt,
+      })
+      .where(eq(s.integrityRuns.id, id));
+  });
+}
+
+/** Reads the latest cron invocation and latest completed run for `/admin/health`. */
+export async function readLatestIntegrityRuns(db: Db): Promise<{
+  latest: IntegrityRunRow | null;
+  latestCompleted: IntegrityRunRow | null;
+}> {
+  const [latestRows, completedRows] = await Promise.all([
+    db
+      .select()
+      .from(s.integrityRuns)
+      .orderBy(desc(s.integrityRuns.startedAt), desc(s.integrityRuns.id))
+      .limit(1),
+    db
+      .select()
+      .from(s.integrityRuns)
+      .where(eq(s.integrityRuns.status, 'completed'))
+      .orderBy(desc(s.integrityRuns.finishedAt), desc(s.integrityRuns.id))
+      .limit(1),
+  ]);
+  return {
+    latest: latestRows[0] ?? null,
+    latestCompleted: completedRows[0] ?? null,
+  };
 }

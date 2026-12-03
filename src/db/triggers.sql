@@ -76,9 +76,10 @@ DROP TRIGGER IF EXISTS je_after_post;
 CREATE TRIGGER je_after_post AFTER UPDATE OF status ON journal_entries
 WHEN OLD.status = 'draft' AND NEW.status = 'posted'
 BEGIN
+  -- unary `+l.account_id` prevents scanning `jl_account_idx` across the account's full history and forces `jl_entry_line_uq (entry_id=?)`
   UPDATE ledger_accounts
   SET balance = balance + (SELECT SUM(l.debit) - SUM(l.credit) FROM journal_lines l
-                           WHERE l.entry_id = NEW.id AND l.account_id = ledger_accounts.id)
+                           WHERE l.entry_id = NEW.id AND +l.account_id = ledger_accounts.id)
   WHERE id IN (SELECT account_id FROM journal_lines WHERE entry_id = NEW.id);
 END;
 

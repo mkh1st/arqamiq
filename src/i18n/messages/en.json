@@ -61,6 +61,17 @@
     "unsuspend": "Restore institution",
     "openAlerts": "Latest open integrity alerts",
     "emptyAlerts": "No open integrity alerts.",
+    "cronHealth": {
+      "status": {
+        "ok": "Nightly integrity scan: Healthy",
+        "missed": "Nightly integrity scan: Missed or overdue",
+        "partial": "Nightly integrity scan: Partial run (resume needed)",
+        "failed": "Nightly integrity scan: Last run failed"
+      },
+      "lastCompleted": "Last completed: {time} ({scanned} institutions scanned)",
+      "neverCompleted": "No completed nightly integrity scan recorded yet.",
+      "scheduleHint": "Scheduled nightly at 20:00 UTC (02:00 Dhaka). Owner: Platform Ops."
+    },
     "platform": "Platform",
     "details": "Technical details",
     "checks": {

@@ -38,6 +38,7 @@ const LIQUID_TYPES = new Set(['asset_cash', 'asset_bank', 'asset_mobile']);
 const CHUNK_SIZE = 500;
 const MIN_YEAR = 2000;
 const MAX_YEAR = 2100;
+export const MAX_REPORT_RANGE_DAYS = 366;
 
 const optionalIdSchema = z
   .string()
@@ -446,6 +447,12 @@ export function resolveDateRange(
   if (customFrom! > customTo!) {
     return { ok: false, fieldErrors: { dateTo: ['dateOrder'] } };
   }
+  const fromMs = Date.parse(`${customFrom!}T00:00:00Z`);
+  const toMs = Date.parse(`${customTo!}T00:00:00Z`);
+  const spanDays = Math.floor((toMs - fromMs) / 86_400_000) + 1;
+  if (spanDays > MAX_REPORT_RANGE_DAYS) {
+    return { ok: false, fieldErrors: { dateTo: ['rangeTooLong'] } };
+  }
   return { ok: true, dateFrom: customFrom!, dateTo: customTo!, today };
 }
 
@@ -470,18 +477,27 @@ function findReversedPairsInSet(
   return { hiddenPairIds, reversedTargetIds, hiddenPairsCount };
 }
 
+async function selectInChunks<T extends Parameters<ReturnType<typeof createTenantDb>['select']>[0]>(
+  tdb: ReturnType<typeof createTenantDb>,
+  table: T,
+  col: Parameters<typeof inArray>[0],
+  ids: readonly string[],
+): Promise<T['$inferSelect'][]> {
+  if (ids.length === 0) return [];
+  const all: T['$inferSelect'][] = [];
+  for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
+    const chunk = ids.slice(i, i + CHUNK_SIZE);
+    const rows = await tdb.select(table, inArray(col, chunk));
+    all.push(...rows);
+  }
+  return all;
+}
+
 async function loadLinesForEntries(
   tdb: ReturnType<typeof createTenantDb>,
   entryIds: readonly string[],
 ): Promise<(typeof tables.journalLines.$inferSelect)[]> {
-  if (entryIds.length === 0) return [];
-  const all: (typeof tables.journalLines.$inferSelect)[] = [];
-  for (let i = 0; i < entryIds.length; i += CHUNK_SIZE) {
-    const chunk = entryIds.slice(i, i + CHUNK_SIZE);
-    const lines = await tdb.select(tables.journalLines, inArray(tables.journalLines.entryId, chunk));
-    all.push(...lines);
-  }
-  return all;
+  return selectInChunks(tdb, tables.journalLines, tables.journalLines.entryId, entryIds);
 }
 
 function mapMatrixStatus(status: MatrixCellStatus): ReportPledgeCellStatus {
@@ -934,23 +950,40 @@ async function buildCashBookReport(
     entryConditions.push(eq(tables.journalEntries.createdBy, ctx.user.id));
   }
 
-  const [rawEntries, rawHeads, rawSubtypes, rawPms, rawAccounts, rawDonors, rawReceipts, rawItems, rawMovements, rawTransfers, members, units] =
-    await Promise.all([
-      tdb.select(tables.journalEntries, and(...entryConditions)),
-      tdb.select(tables.heads),
-      tdb.select(tables.headSubtypes),
-      tdb.select(tables.paymentMethods),
-      tdb.select(tables.ledgerAccounts),
-      tdb.select(tables.donors),
-      tdb.select(tables.receipts),
-      tdb.select(tables.inventoryItems),
-      tdb.select(tables.inventoryMovements),
-      tdb.select(tables.interfundTransfers),
-      tdb.listTenantMembers(),
-      listGoodsUnits(ctx, deps),
-    ]);
+  const [rawEntries, rawHeads, rawSubtypes, rawPms, rawAccounts, members, units] = await Promise.all([
+    tdb.select(tables.journalEntries, and(...entryConditions)),
+    tdb.select(tables.heads),
+    tdb.select(tables.headSubtypes),
+    tdb.select(tables.paymentMethods),
+    tdb.select(tables.ledgerAccounts),
+    tdb.listTenantMembers(),
+    listGoodsUnits(ctx, deps),
+  ]);
 
-  const allLines = await loadLinesForEntries(tdb, rawEntries.map((e) => e.id));
+  const entryIds = [...new Set(rawEntries.map((e) => e.id))];
+  const donorIds = [...new Set(rawEntries.map((e) => e.donorId).filter((id): id is string => Boolean(id)))];
+  const transferEntryIds = [...new Set(rawEntries.filter((e) => e.type === 'transfer').map((e) => e.id))];
+  const goodsReceiptEntryIds = [...new Set(rawEntries.filter((e) => e.type === 'goods_receipt').map((e) => e.id))];
+  const goodsMoveEntryIds = [
+    ...new Set(
+      rawEntries
+        .filter((e) => e.type === 'goods_sale' || e.type === 'goods_distribution' || e.type === 'goods_writeoff')
+        .map((e) => e.id),
+    ),
+  ];
+
+  const [allLines, rawDonors, rawReceipts, rawTransfers, receiptItems, rawMovements] = await Promise.all([
+    loadLinesForEntries(tdb, entryIds),
+    selectInChunks(tdb, tables.donors, tables.donors.id, donorIds),
+    selectInChunks(tdb, tables.receipts, tables.receipts.entryId, entryIds),
+    selectInChunks(tdb, tables.interfundTransfers, tables.interfundTransfers.entryId, transferEntryIds),
+    selectInChunks(tdb, tables.inventoryItems, tables.inventoryItems.receiptEntryId, goodsReceiptEntryIds),
+    selectInChunks(tdb, tables.inventoryMovements, tables.inventoryMovements.entryId, goodsMoveEntryIds),
+  ]);
+
+  const movementItemIds = [...new Set(rawMovements.map((m) => m.itemId))];
+  const movementItems = await selectInChunks(tdb, tables.inventoryItems, tables.inventoryItems.id, movementItemIds);
+  const rawItems = [...receiptItems, ...movementItems];
   const linesByEntry = new Map<string, (typeof allLines)[number][]>();
   for (const l of allLines) {
     const arr = linesByEntry.get(l.entryId) ?? [];

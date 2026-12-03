@@ -81,6 +81,9 @@ test('platform admin can read audited alerts and suspend posting while tenant re
     await expect(staff.getByTestId('entry-review-btn')).toBeDisabled();
 
     await platform.getByRole('link', { name: 'Ledger health' }).click();
+    await expect(platform.getByTestId('cron-health-card')).toBeVisible();
+    await expect(platform.getByTestId('cron-health-card')).toHaveAttribute('data-status', 'missed');
+    expect(await platform.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(staff.viewportSize()!.width);
     const alert = platform.getByRole('listitem').filter({ hasText: `Console Org ${tag}` });
     await expect(alert.getByRole('heading')).toHaveText('Balance discrepancy');
     await alert.getByText('Technical details').click();

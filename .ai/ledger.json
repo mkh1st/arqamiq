@@ -14,7 +14,9 @@
       "src/server/reports/reports.ts",
       "src/app/api/reports/export/route.ts",
       "vercel.json",
-      "playwright.config.ts"
+      "playwright.config.ts",
+      "src/db/triggers.sql",
+      "docs/runbooks/recovery-and-monitoring.md"
     ],
     "notes": [
       "2026-12-01: cash book hydrates several whole-tenant tables and Excel export buffers the workbook. The cron scans every tenant per invocation and keeps progress in memory.",
@@ -23,7 +25,8 @@
       "2026-12-01: Local commit 608c324 emits correlated integrity cron start, completion and failure events with run ID, method, timing and aggregate completion counts, without exception text. Thirteen focused integrity tests passed. A staging monitor still needs a named owner, absent nightly GET completion detection after 20:00 UTC, and proof that missed and partial runs alert.",
       "2026-12-01: Final production Chrome admin-console checks passed 3/3 at 360/375/1280 px for existing operator alert visibility. Cron event delivery and absence/partial-run detection still require an isolated staging log monitor. Backup/restore and launch-envelope criteria remain open.",
       "2026-12-02: Resumed after deferred bKash verification. Fresh isolated SQLite integrity, reports, P&L and export tests passed 27/27. Staged load, Turso restore, R2 reference recovery, cron alert delivery, and Android network proof remain open.",
-      "2026-12-02: The pre-push local verification caught a stale fake voucher in the P5-S03 overdraft fixture. The test tenant now uses a voucher threshold above the test expenses, so the overdraft test reaches the ledger guard without R2. Overdraft and voucher posting suites passed 17/17. Production code and voucher validation were unchanged. Full Vitest rerun passed 710/710 across 52 files."
+      "2026-12-02: The pre-push local verification caught a stale fake voucher in the P5-S03 overdraft fixture. The test tenant now uses a voucher threshold above the test expenses, so the overdraft test reaches the ledger guard without R2. Overdraft and voucher posting suites passed 17/17. Production code and voucher validation were unchanged. Full Vitest rerun passed 710/710 across 52 files.",
+      "2026-12-03 local capacity, bounding & recovery drills: (1) Owner approved D20 (<= 100 tenants, <= 10,000 entries/tenant/year, p95 report < 2s, RPO <= 24h, RTO <= 4h) and D21 (DB-backed `integrity_runs` heartbeat + `/admin/health` `cron-health-card`, 45s cursor-resumable cron, chunked cash-book hydration, 366-day custom report span). (2) Capacity drill caught an O(N) SQLite planner scan in `src/db/triggers.sql` (`je_after_post` scanning `jl_account_idx`); fixed with `+l.account_id` forcing `jl_entry_line_uq` (`O(1)` per post, 10k entries posted in ~1.4s vs >110s). (3) On a 10,000-entry / 20,000-line / 500-receipt / 200-donor SQLite fixture (`capacity.test.ts` 3/3): `cashbook` 113ms, `fund` 72ms, `head` 74ms, `pnl` 70ms, `position` 3ms, ExcelJS `.xlsx` 118ms (8.8 MB heap delta), 100-tenant cron scan + 4-slice cursor resume passed. (4) `integrity.test.ts` (15/15) proved `integrity_runs` heartbeats (`completed`/`partial`/`missed`), idempotent `migrateDb` re-run, and R2 attachment key reconciliation. (5) Added `docs/runbooks/recovery-and-monitoring.md` and `e2e/admin-console.spec.ts` `cron-health-card` check (3/3 Chrome 360/375/1280px). Remaining live-only items (P13-S07 stays `in_progress`, `.env` untouched): isolated staging Turso PITR restore & load proof, real R2 object recovery drill, and real-device Android 4G network LCP."
     ]
   },
   "meta": {
@@ -93,7 +96,8 @@
       "2026-12-01: Advanced P13-S04, S06 and S07 in parallel. Typecheck, lint, 61 targeted Vitest tests, 125 ledger smoke checks and 39 production Chrome checks passed. Chrome used a fresh Webpack build in a separate cache directory because the existing .next directory was locked. P13 and all three items remain open for external acceptance evidence or owner decisions.",
       "2026-12-01: Recorded P13-S04 independent review and approved interruption fix d9c7a84. Local checks are green. Real R2 acceptance remains blocked on isolated configuration.",
       "2026-12-01: Closed P13-S06 at 2aba90f after independent review and fresh targeted gates, advanced P13-S07 at 608c324 with cron telemetry, and recorded a preliminary P13-S08 trace. P13 remains open; the next ledger item stays P13-S04 pending isolated R2 credentials.",
-      "2026-12-03: P13-S08 closed — resolved CR02 (`imp_reason_ck`/`imp_write_ck` `WS_SQL` + 0011 migration), CR04 (D17 `bn-words.ts`), CR05 (D18 Super Admin audited `inst_admin` recovery + `signIn()` stale-cookie fix), CR08 (D19 `inst_admin` receipt share-link rotation), reconciled `.ai/` docs/scripts, and closed all 20 pending `review_state` items. Gates green: typecheck 0, eslint src/e2e/scripts 0, i18n ok, 128 ledger smoke, 52 Vitest/718 tests, 9/9 Chrome Playwright (360/375/1280px)."
+      "2026-12-03: P13-S08 closed — resolved CR02 (`imp_reason_ck`/`imp_write_ck` `WS_SQL` + 0011 migration), CR04 (D17 `bn-words.ts`), CR05 (D18 Super Admin audited `inst_admin` recovery + `signIn()` stale-cookie fix), CR08 (D19 `inst_admin` receipt share-link rotation), reconciled `.ai/` docs/scripts, and closed all 20 pending `review_state` items. Gates green: typecheck 0, eslint src/e2e/scripts 0, i18n ok, 128 ledger smoke, 52 Vitest/718 tests, 9/9 Chrome Playwright (360/375/1280px).",
+      "2026-12-03: P13-S07 local drills & hardening (D20/D21) — `integrity_runs` heartbeat (0012), `/admin/health` cron card, cursor-bounded cron, chunked cashbook + 366d limit, `je_after_post` `+l.account_id` O(1) fix, 10k-entry/100-tenant drills (3/3), `integrity.test.ts` (15/15), `test:ledger` (128/128), Chrome `admin-console` (3/3). Live staging Turso/R2 restore & Android 4G LCP remain open."
     ]
   },
   "agent_protocol": [
@@ -299,6 +303,18 @@
       "date": "2026-12-03",
       "title": "Public receipt fields retained and share-link rotation added (CR08)",
       "why": "Owner approved keeping the existing verification display fields (`receiptNo`, date, institution, fund/head, amount, payer/donor/party/collector names, void state) on `/receipt/[token]` while adding `inst_admin`-only `receipt.rotate_link` to revoke/rotate `share_token` (audited `receipt.share_token_rotated`; previous URL returns 404 while receipt identity and void status stay immutable)."
+    },
+    {
+      "id": "D20",
+      "date": "2026-12-03",
+      "title": "Standard v1 launch envelope and recovery targets (P13-S07)",
+      "why": "Owner approved standard v1 capacity & recovery targets: <= 100 tenants, <= 10,000 posted entries/tenant/year, p95 report < 2s, RPO <= 24h, and RTO <= 4h."
+    },
+    {
+      "id": "D21",
+      "date": "2026-12-03",
+      "title": "DB-backed integrity cron heartbeat and bounded report/cron work (P13-S07)",
+      "why": "Owner approved adding `integrity_runs` DB heartbeat + `/admin/health` operator status card (`ok`/`missed`/`partial`/`failed`), a 45s cursor-resumable cron budget (`?cursor=`), chunked cash-book hydration (`500` IDs), and a 366-day custom report span limit (`MAX_REPORT_RANGE_DAYS`)."
     }
   ],
   "change_requests": [
@@ -3336,7 +3352,9 @@
         "src/server/reports/reports.ts",
         "src/app/api/reports/export/route.ts",
         "vercel.json",
-        "playwright.config.ts"
+        "playwright.config.ts",
+        "src/db/triggers.sql",
+        "docs/runbooks/recovery-and-monitoring.md"
       ],
       "acceptance": [
         "Evidence identifies staging region, expected and peak tenant/entry volume, final candidate, landings for report/export failure limits, and an alert owner.",
@@ -3364,7 +3382,8 @@
         "2026-12-01: Local commit 608c324 emits correlated integrity cron start, completion and failure events with run ID, method, timing and aggregate completion counts, without exception text. Thirteen focused integrity tests passed. A staging monitor still needs a named owner, absent nightly GET completion detection after 20:00 UTC, and proof that missed and partial runs alert.",
         "2026-12-01: Final production Chrome admin-console checks passed 3/3 at 360/375/1280 px for existing operator alert visibility. Cron event delivery and absence/partial-run detection still require an isolated staging log monitor. Backup/restore and launch-envelope criteria remain open.",
         "2026-12-02: Resumed after deferred bKash verification. Fresh isolated SQLite integrity, reports, P&L and export tests passed 27/27. Staged load, Turso restore, R2 reference recovery, cron alert delivery, and Android network proof remain open.",
-        "2026-12-02: The pre-push local verification caught a stale fake voucher in the P5-S03 overdraft fixture. The test tenant now uses a voucher threshold above the test expenses, so the overdraft test reaches the ledger guard without R2. Overdraft and voucher posting suites passed 17/17. Production code and voucher validation were unchanged. Full Vitest rerun passed 710/710 across 52 files."
+        "2026-12-02: The pre-push local verification caught a stale fake voucher in the P5-S03 overdraft fixture. The test tenant now uses a voucher threshold above the test expenses, so the overdraft test reaches the ledger guard without R2. Overdraft and voucher posting suites passed 17/17. Production code and voucher validation were unchanged. Full Vitest rerun passed 710/710 across 52 files.",
+        "2026-12-03 local capacity, bounding & recovery drills: (1) Owner approved D20 (<= 100 tenants, <= 10,000 entries/tenant/year, p95 report < 2s, RPO <= 24h, RTO <= 4h) and D21 (DB-backed `integrity_runs` heartbeat + `/admin/health` `cron-health-card`, 45s cursor-resumable cron, chunked cash-book hydration, 366-day custom report span). (2) Capacity drill caught an O(N) SQLite planner scan in `src/db/triggers.sql` (`je_after_post` scanning `jl_account_idx`); fixed with `+l.account_id` forcing `jl_entry_line_uq` (`O(1)` per post, 10k entries posted in ~1.4s vs >110s). (3) On a 10,000-entry / 20,000-line / 500-receipt / 200-donor SQLite fixture (`capacity.test.ts` 3/3): `cashbook` 113ms, `fund` 72ms, `head` 74ms, `pnl` 70ms, `position` 3ms, ExcelJS `.xlsx` 118ms (8.8 MB heap delta), 100-tenant cron scan + 4-slice cursor resume passed. (4) `integrity.test.ts` (15/15) proved `integrity_runs` heartbeats (`completed`/`partial`/`missed`), idempotent `migrateDb` re-run, and R2 attachment key reconciliation. (5) Added `docs/runbooks/recovery-and-monitoring.md` and `e2e/admin-console.spec.ts` `cron-health-card` check (3/3 Chrome 360/375/1280px). Remaining live-only items (P13-S07 stays `in_progress`, `.env` untouched): isolated staging Turso PITR restore & load proof, real R2 object recovery drill, and real-device Android 4G network LCP."
       ],
       "review": "recommended",
       "completed_at": null

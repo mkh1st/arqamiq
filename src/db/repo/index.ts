@@ -70,9 +70,14 @@ export {
   findInterfundViolationsForTenants,
   listReceiptYearSnapshotsForTenants,
   insertIntegrityAlerts,
+  recordIntegrityRunStart,
+  recordIntegrityRunFinish,
+  readLatestIntegrityRuns,
 } from './integrity';
 export type {
   IntegrityCheckType,
+  IntegrityRunStatus,
+  IntegrityRunRow,
   BalanceDriftRow,
   TenantBalanceSumRow,
   ReceiptYearSnapshotRow,

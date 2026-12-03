@@ -7,8 +7,11 @@ import {
   insertIntegrityAlerts,
   listReceiptYearSnapshotsForTenants,
   listTenantIdsBatch,
+  recordIntegrityRunFinish,
+  recordIntegrityRunStart,
   type BalanceDriftRow,
   type IntegrityCheckType,
+  type IntegrityRunRow,
   type NewIntegrityAlert,
   type ReceiptYearSnapshotRow,
   type TenantDbDeps,
@@ -16,16 +19,29 @@ import {
 
 const DEFAULT_TENANT_BATCH_SIZE = 50;
 const MAX_DRIFT_DETAILS_ACCOUNTS = 50;
+const DEFAULT_CRON_MAX_DURATION_MS = 45_000;
+const DEFAULT_CRON_MAX_AGE_HOURS = 26;
 
 export interface RunIntegrityChecksOptions {
   now?: Date;
   tenantBatchSize?: number;
+  startAfterCursor?: string | null;
+  maxDurationMs?: number;
 }
 
 export interface IntegrityCheckSummary {
   scannedTenants: number;
   alertsCreated: number;
   checksFailedByType: Record<IntegrityCheckType, number>;
+  completed: boolean;
+  nextCursor: string | null;
+}
+
+export interface CronHealthStatus {
+  status: 'ok' | 'missed' | 'partial' | 'failed';
+  latest: IntegrityRunRow | null;
+  latestCompleted: IntegrityRunRow | null;
+  hoursSinceCompleted: number | null;
 }
 
 interface ReceiptGapDetail {
@@ -94,11 +110,15 @@ export async function runIntegrityChecks(
 ): Promise<IntegrityCheckSummary> {
   const now = opts?.now ?? new Date();
   const batchSize = Math.max(1, Math.floor(opts?.tenantBatchSize ?? DEFAULT_TENANT_BATCH_SIZE));
+  const maxDurationMs = opts?.maxDurationMs;
+  const started = performance.now();
 
   let scannedTenants = 0;
   let alertsCreated = 0;
   const checksFailedByType = emptyChecksFailedByType();
-  let cursor: string | null = null;
+  let cursor: string | null = opts?.startAfterCursor ?? null;
+  let completed = true;
+  let nextCursor: string | null = null;
 
   while (true) {
     const tenantIds = await listTenantIdsBatch(deps.db, cursor, batchSize);
@@ -184,13 +204,51 @@ export async function runIntegrityChecks(
     if (batchAlerts.length > 0) {
       alertsCreated += await insertIntegrityAlerts(deps.client, batchAlerts);
     }
+
+    if (maxDurationMs !== undefined && performance.now() - started >= maxDurationMs) {
+      const remaining = await listTenantIdsBatch(deps.db, cursor, 1);
+      if (remaining.length > 0) {
+        completed = false;
+        nextCursor = cursor;
+        break;
+      }
+    }
   }
 
   return {
     scannedTenants,
     alertsCreated,
     checksFailedByType,
+    completed,
+    nextCursor,
   };
+}
+
+/**
+ * Evaluates platform cron heartbeat health for `/admin/health`.
+ */
+export function evaluateCronHealth(
+  runs: { latest: IntegrityRunRow | null; latestCompleted: IntegrityRunRow | null },
+  now: Date = new Date(),
+  maxAgeHours: number = DEFAULT_CRON_MAX_AGE_HOURS,
+): CronHealthStatus {
+  const hoursSinceCompleted = runs.latestCompleted?.finishedAt
+    ? Math.max(0, Math.round(((now.getTime() - runs.latestCompleted.finishedAt.getTime()) / 3_600_000) * 10) / 10)
+    : null;
+
+  if (!runs.latest) {
+    return { status: 'missed', latest: null, latestCompleted: null, hoursSinceCompleted: null };
+  }
+  if (runs.latest.status === 'failed') {
+    return { status: 'failed', ...runs, hoursSinceCompleted };
+  }
+  if (runs.latest.status === 'partial') {
+    return { status: 'partial', ...runs, hoursSinceCompleted };
+  }
+  if (hoursSinceCompleted === null || hoursSinceCompleted > maxAgeHours) {
+    return { status: 'missed', ...runs, hoursSinceCompleted };
+  }
+  return { status: 'ok', ...runs, hoursSinceCompleted };
 }
 
 /**
@@ -213,6 +271,15 @@ export function isAuthorizedCronRequest(
   return timingSafeEqual(provided, expected);
 }
 
+function readCursorParam(req: Request): string | null {
+  try {
+    const raw = new URL(req.url).searchParams.get('cursor')?.trim() ?? '';
+    return raw.length > 0 && raw.length <= 64 ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Handles `GET` / `POST` requests for `/api/cron/integrity`.
  * Never logs tenant identifiers, amounts, or secrets.
@@ -221,12 +288,14 @@ export async function handleIntegrityCron(
   req: Request,
   getDeps: () => TenantDbDeps,
   env: Record<string, string | undefined> = process.env,
+  opts?: { maxDurationMs?: number; tenantBatchSize?: number; now?: Date },
 ): Promise<Response> {
   if (!isAuthorizedCronRequest(req, env.CRON_SECRET)) {
     return Response.json({ ok: false, code: 'UNAUTHORIZED' }, { status: 401 });
   }
 
-  const run = { runId: ulid(), method: req.method, startedAt: new Date().toISOString() };
+  const startedAtDate = opts?.now ?? new Date();
+  const run = { runId: ulid(), method: req.method, startedAt: startedAtDate.toISOString() };
   const started = performance.now();
   const durationMs = () => Math.round(performance.now() - started);
   console.info({ action: 'cron.integrity.started', ...run });
@@ -241,13 +310,41 @@ export async function handleIntegrityCron(
     return Response.json({ ok: false, code: 'SERVER_ERROR' }, { status: 503 });
   }
 
+  const startAfterCursor = readCursorParam(req);
+  await recordIntegrityRunStart(deps.client, { id: run.runId, method: req.method, startedAt: startedAtDate }).catch(() => {});
+
   try {
-    const summary = await runIntegrityChecks(deps);
-    console.info({ action: 'cron.integrity.completed', ...run, ...summary, durationMs: durationMs() });
+    const summary = await runIntegrityChecks(deps, {
+      now: startedAtDate,
+      startAfterCursor,
+      maxDurationMs: opts?.maxDurationMs ?? DEFAULT_CRON_MAX_DURATION_MS,
+      tenantBatchSize: opts?.tenantBatchSize,
+    });
+    const elapsed = durationMs();
+    const status = summary.completed ? 'completed' : 'partial';
+    await recordIntegrityRunFinish(deps.client, run.runId, {
+      status,
+      scannedTenants: summary.scannedTenants,
+      alertsCreated: summary.alertsCreated,
+      lastCursor: summary.nextCursor,
+      durationMs: elapsed,
+      finishedAt: new Date(),
+    }).catch(() => {});
+    console.info({ action: 'cron.integrity.completed', ...run, ...summary, durationMs: elapsed });
     return Response.json({ ok: true, data: summary }, { status: 200 });
   } catch {
+    const elapsed = durationMs();
+    await recordIntegrityRunFinish(deps.client, run.runId, {
+      status: 'failed',
+      scannedTenants: 0,
+      alertsCreated: 0,
+      lastCursor: startAfterCursor,
+      durationMs: elapsed,
+      stage: 'scan',
+      finishedAt: new Date(),
+    }).catch(() => {});
     console.error({
-      action: 'cron.integrity.failed', ...run, stage: 'scan', durationMs: durationMs(),
+      action: 'cron.integrity.failed', ...run, stage: 'scan', durationMs: elapsed,
     });
     return Response.json({ ok: false, code: 'SERVER_ERROR' }, { status: 500 });
   }
