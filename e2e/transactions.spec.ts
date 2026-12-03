@@ -1,5 +1,6 @@
 import { createClient } from '@libsql/client';
 import { expect, test, type Page } from '@playwright/test';
+import { ulid } from '../src/lib/ulid';
 
 const PW = 'correct horse battery';
 const rnd = (n: number) => Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join('');
@@ -71,7 +72,7 @@ async function seedPostedEntries(
     const ensureAcc = async (fundId: string, type: string, headId: string | null, key: string, name: string) => {
       await c.execute({
         sql: 'INSERT OR IGNORE INTO ledger_accounts (id,tenant_id,fund_id,type,head_id,payment_method_id,key,name,balance,created_at) VALUES (?,?,?,?,?,?,?,?,0,?)',
-        args: [`la-${rnd(10)}`, info.tenantId, fundId, type, headId, null, key, name, entries[0]!.createdAtMs] as never,
+        args: [ulid(), info.tenantId, fundId, type, headId, null, key, name, entries[0]!.createdAtMs] as never,
       });
       const [row] = (await c.execute({
         sql: 'SELECT id FROM ledger_accounts WHERE tenant_id = ? AND key = ?',
@@ -146,7 +147,7 @@ test('paginates >20 rows with load-more, filters cleanly, reverses entry into VO
   // Seed 21 additional entries on 2026-11-26 (total = 22) + 1 in Miskin Fund for filter test
   const baseTs = Date.now() - 100_000;
   const batch = Array.from({ length: 21 }, (_, idx) => ({
-    id: `seed-tx-${idx + 1}-${rnd(4)}`,
+    id: `seed-tx-${info.tenantId}-${idx + 1}`,
     type: idx === 0 ? ('expense' as const) : ('income' as const),
     fundId: idx === 1 ? info.mfId : info.gfId,
     headId: idx === 0 ? info.salaryHeadId : info.donHeadId,
@@ -214,7 +215,7 @@ test('paginates >20 rows with load-more, filters cleanly, reverses entry into VO
 
   const [collU] = await rows('SELECT id FROM users WHERE mobile = ?', [e164(collM)]);
   const collId = String(collU!.id);
-  const memId = `mtx-c-${rnd(6)}`;
+  const memId = ulid();
   await run(async (c) => {
     await c.execute({
       sql: 'INSERT INTO memberships (id,tenant_id,user_id,role,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
@@ -228,7 +229,7 @@ test('paginates >20 rows with load-more, filters cleanly, reverses entry into VO
 
   await seedPostedEntries(info, [
     {
-      id: `col-own-${rnd(6)}`,
+      id: `col-own-${info.tenantId}`,
       type: 'income',
       fundId: info.gfId,
       headId: info.donHeadId,
