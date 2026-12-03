@@ -266,11 +266,11 @@ export const impersonationSessions = sqliteTable(
   (t) => [
     index('imp_actor_idx').on(t.actorUserId),
     index('imp_tenant_idx').on(t.tenantId),
-    check('imp_reason_ck', sql`length(trim(${t.reason})) >= 10`),
+    check('imp_reason_ck', sql`length(trim(${t.reason}, ${sql.raw(WS_SQL)})) >= 10`),
     check('imp_self_ck', sql`${t.actorUserId} <> ${t.targetUserId}`),
     check(
       'imp_write_ck',
-      sql`${t.mode} = 'read' OR (${t.elevatedAt} IS NOT NULL AND length(trim(coalesce(${t.elevationReason},''))) >= 10)`,
+      sql`${t.mode} = 'read' OR (${t.elevatedAt} IS NOT NULL AND length(trim(coalesce(${t.elevationReason},''), ${sql.raw(WS_SQL)})) >= 10)`,
     ),
   ],
 );

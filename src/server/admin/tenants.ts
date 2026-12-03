@@ -1,6 +1,13 @@
-import { changePlatformTenantStatus, readPlatformHealth, readPlatformTenants } from '@/db/repo';
+import {
+  changePlatformTenantStatus,
+  readPlatformHealth,
+  readPlatformTenantAdmins,
+  readPlatformTenants,
+  type PlatformTenantAdminSummary,
+} from '@/db/repo';
 import { getAuth } from '@/server/auth/auth';
 import { AuthzError } from '@/server/auth/rbac';
+import { resetInstAdminPasswordBySuperAdmin } from '@/server/auth/staff';
 import { requireSuperAdmin } from './auth';
 
 type TenantStatus = 'active' | 'suspended';
@@ -8,6 +15,11 @@ type TenantStatus = 'active' | 'suspended';
 export async function listAdminTenants() {
   const admin = await requireSuperAdmin();
   return readPlatformTenants(getAuth(), admin.id);
+}
+
+export async function listAdminTenantAdmins(): Promise<PlatformTenantAdminSummary[]> {
+  await requireSuperAdmin();
+  return readPlatformTenantAdmins(getAuth());
 }
 
 export async function loadAdminHealth() {
@@ -20,4 +32,25 @@ export async function setAdminTenantStatus(id: string, expected: TenantStatus, s
   const changed = await changePlatformTenantStatus(getAuth(), admin.id, admin.sessionId, id, expected, status);
   if (changed === null) throw new AuthzError('FORBIDDEN');
   return changed;
+}
+
+export async function resetAdminTenantAdminPassword(
+  input: {
+    tenantId: string;
+    targetUserId: string;
+    reason: string;
+    password: string;
+    meta?: { ipAddress?: string | null; userAgent?: string | null };
+  },
+) {
+  const admin = await requireSuperAdmin();
+  return resetInstAdminPasswordBySuperAdmin(getAuth(), {
+    actorUserId: admin.id,
+    actorSessionId: admin.sessionId,
+    tenantId: input.tenantId,
+    targetUserId: input.targetUserId,
+    reason: input.reason,
+    actorPassword: input.password,
+    meta: input.meta,
+  });
 }

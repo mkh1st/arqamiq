@@ -3,13 +3,14 @@ import { z } from 'zod';
 import { authAccounts, auditLogs, impersonationSessions, memberships, sessions, tenants, users } from '@/db/schema';
 import { withWrite, type Db } from '@/db/write';
 import { ulid } from '@/lib/ulid';
+import { trimText } from '@/lib/text';
 import { getAuth } from './auth';
 import { hitLimit, limitKey, resetLimit } from './limiter';
 import { toPublic, getUser } from './service';
 
 export const accessCookie = 'aq.admin_access';
 const maxAgeMs = 30 * 60 * 1000;
-export const accessReason = z.string().trim().min(10).max(500);
+export const accessReason = z.string().transform(trimText).pipe(z.string().min(10).max(500));
 
 type Access = typeof impersonationSessions.$inferSelect;
 type RequestDeps = ReturnType<typeof getAuth>;

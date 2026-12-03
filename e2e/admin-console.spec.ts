@@ -97,6 +97,27 @@ test('platform admin can read audited alerts and suspend posting while tenant re
       "SELECT action FROM audit_logs WHERE actor_user_id = ? AND tenant_id = ? AND action IN ('admin.tenant.suspend', 'admin.tenant.unsuspend')",
       [String(admin!.id), String(tenant!.id)],
     )).map((r) => r.action).sort()).toEqual(['admin.tenant.suspend', 'admin.tenant.unsuspend']);
+
+    // CR05: Super Admin audited sole inst_admin password recovery
+    await platform.getByTestId(`platform-recovery-toggle-${String(tenant!.id)}`).click();
+    await platform.locator(`#recovery-reason-${String(tenant!.id)}`).fill(`Verified owner call ${tag}`);
+    await platform.locator(`#recovery-password-${String(tenant!.id)}`).fill('correct horse battery');
+    await platform.getByTestId(`platform-recovery-submit-${String(tenant!.id)}`).click();
+    const tempPwEl = platform.getByTestId(`platform-recovery-temp-${String(tenant!.id)}`);
+    await expect(tempPwEl).toBeVisible();
+    const tempPassword = (await tempPwEl.textContent())!.trim();
+    expect(tempPassword).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+
+    // Existing staff session was revoked; logging in with tempPassword lands on /change-password
+    await staff.goto(`/bn/t/${slug}`);
+    await expect(staff).toHaveURL(/\/bn\/login/);
+    await staff.waitForLoadState('networkidle');
+    await staff.locator('input[name=identifier]').fill(`tenant-${tag}@example.com`);
+    await staff.locator('input[name=password]').fill(tempPassword);
+    await expect(staff.locator('input[name=identifier]')).toHaveValue(`tenant-${tag}@example.com`);
+    await expect(staff.locator('input[name=password]')).toHaveValue(tempPassword);
+    await staff.getByRole('button', { name: 'লগইন', exact: true }).click();
+    await expect(staff).toHaveURL(/\/bn\/change-password$/);
   } finally {
     await platformContext.close();
   }

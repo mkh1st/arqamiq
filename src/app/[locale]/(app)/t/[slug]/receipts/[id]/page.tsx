@@ -7,7 +7,7 @@ import { ErrorState } from '@/components/ui/states';
 import { Link } from '@/i18n/navigation';
 import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
-import { AuthzError } from '@/server/auth/rbac';
+import { AuthzError, can } from '@/server/auth/rbac';
 import { LedgerError } from '@/server/ledger/errors';
 import { getTenantReceiptById } from '@/server/ledger/receipts';
 
@@ -59,6 +59,7 @@ export default async function StaffReceiptPage({
 
   const origin = await resolveOrigin();
   const shareUrl = `${origin}/${lang}/receipt/${receipt.shareToken}`;
+  const canRotateLink = can(ctx, 'receipt.rotate_link') && ctx.writable;
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-col gap-4 p-4 sm:p-6">
@@ -76,6 +77,7 @@ export default async function StaffReceiptPage({
         tenantSlug={ctx.tenant.slug}
         receiptId={receipt.receiptId}
         donorMobile={receipt.donorMobile}
+        canRotateLink={canRotateLink}
       />
     </main>
   );

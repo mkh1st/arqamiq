@@ -136,6 +136,27 @@ test('staff receipt, WhatsApp share, lazy <60 KB Bangla PDF, public share PII is
   // Unknown token -> 404
   const badRes = await anonPage.goto('/bn/receipt/not_a_valid_share_token_00000000');
   expect(badRes!.status()).toBe(404);
+
+  // CR08: inst_admin rotates public share link -> old token returns 404, new token renders receipt
+  await page.getByTestId('receipt-rotate-link-btn').click();
+  await page.getByTestId('receipt-rotate-link-confirm-btn').click();
+  await expect(page.getByTestId('receipt-rotate-status')).toBeVisible();
+  let activeShareToken = shareToken;
+  await expect.poll(async () => {
+    const href = await page.getByTestId('receipt-wa-link').getAttribute('href');
+    const m = href ? decodeURIComponent(href).match(/\/bn\/receipt\/([A-Za-z0-9_-]+)/) : null;
+    if (m?.[1] && m[1] !== shareToken) {
+      activeShareToken = m[1];
+      return true;
+    }
+    return false;
+  }).toBe(true);
+
+  const oldRes = await anonPage.goto(`/bn/receipt/${shareToken}`);
+  expect(oldRes!.status()).toBe(404);
+  await anonPage.goto(`/bn/receipt/${activeShareToken}`);
+  await expect(anonPage.getByTestId('receipt-no')).toHaveText(receiptNo);
+
   expect(await anonViolations()).toEqual([]);
   await anonCtx.close();
 
@@ -163,7 +184,7 @@ test('staff receipt, WhatsApp share, lazy <60 KB Bangla PDF, public share PII is
   await expect(page.getByTestId('receipt-void-watermark')).toContainText('বাতিল / VOID');
   await expect(page.getByTestId('receipt-void-notice')).toBeVisible();
 
-  await page.goto(`/en/receipt/${shareToken}`);
+  await page.goto(`/en/receipt/${activeShareToken}`);
   await expect(page.getByTestId('receipt-void-watermark')).toContainText('বাতিল / VOID');
   expect(await violations()).toEqual([]);
 

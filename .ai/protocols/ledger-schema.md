@@ -10,9 +10,9 @@ The ledger is the single source of truth for **what is next**. It is plain JSON 
 | `current_phase` | string | phase of the current step, e.g. `"P0"` |
 | `current_task` | object | `{id, title, details, next_action, files[], notes[]}` — mirror of the item with `next: true` (maintained by the script) |
 | `meta` | object | version, dates, paths, change summary |
-| `agent_protocol` | string[] | the loop, in short (full text: `context.md §0`) |
+| `agent_protocol` | string[] | the loop, in short (full text: `AGENTS.md` / `AGENT_SKILLS.md §0`) |
 | `status_values` | string[] | `todo`, `in_progress`, `blocked`, `done` |
-| `platform_facts` | object | verified facts about the host Laravel platform (see `spec/08-platform-integration.md §25.2`) |
+| `platform_facts` | object | verified facts about the Next.js / Turso / Drizzle / Vercel platform |
 | `global_definition_of_done` | string[] | applies to every step |
 | `phases` | object | `P0 … P13` → name |
 | `decisions` | object[] | ADR log `{id, date, title, why}` — append only |
@@ -42,7 +42,7 @@ The ledger is the single source of truth for **what is next**. It is plain JSON 
 | `review` | string | `none` / `recommended` / `required` — critical ⇒ `required`, sensitive ⇒ `recommended` or `required` (for steps not yet done) |
 | `pitfalls` | string[] | mistakes already made or likely in this step; mandatory for sensitive/critical steps |
 | `review_focus` | string[] | what the reviewer will check; mandatory when `review` ≠ `none` |
-| `verify` | string[] | extra commands/checks beyond pint, Larastan and the full suite |
+| `verify` | string[] | extra commands/checks beyond `npm run typecheck`, `npm run lint`, `npm run test:ledger`, and `npm run verify` |
 | `review_state` | string | set by the script: `pending` (after `--complete` of a reviewed step or `--flag`), `passed` / `fixed` (by `--review-pass` / `--review-fixed`) |
 | `completed_at` | ISO string \| null | set by `--complete` |
 | `notes` | string[] | timestamped notes: think-first plan, deviations, gate result, follow-ups |

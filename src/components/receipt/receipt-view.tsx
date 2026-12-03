@@ -20,6 +20,7 @@ export interface ReceiptViewProps {
   tenantSlug?: string;
   receiptId?: string;
   donorMobile?: string | null;
+  canRotateLink?: boolean;
 }
 
 /**
@@ -34,6 +35,7 @@ export async function ReceiptView({
   tenantSlug,
   receiptId,
   donorMobile,
+  canRotateLink,
 }: ReceiptViewProps) {
   const t = await getTranslations('receipt');
   const tUi = await getTranslations('ui');
@@ -275,6 +277,7 @@ export async function ReceiptView({
         tenantSlug={tenantSlug}
         receiptId={receiptId}
         donorMobile={donorMobile}
+        canRotateLink={canRotateLink}
       />
     </div>
   );

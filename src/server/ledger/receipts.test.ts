@@ -19,7 +19,7 @@ import { seedTenant } from '@/db/seed';
 import { buildReceiptDocDefinition } from '@/lib/pdf/receipt-pdf';
 import { buildQrSvgPath } from '@/lib/qr';
 import { postEntry } from './post';
-import { getPublicReceiptByToken, getTenantReceiptById } from './receipts';
+import { getPublicReceiptByToken, getTenantReceiptById, rotateReceiptShareToken } from './receipts';
 import { reverseEntry } from './reverse';
 
 let dir: string;
@@ -194,6 +194,37 @@ describe('Public & Tenant receipt queries', () => {
     const staffVoided = await getTenantReceiptById(adminA, { db, client }, receiptIdA, NOW);
     expect(staffVoided?.isVoided).toBe(true);
     expect(staffVoided?.canReverse).toBe(false);
+  });
+
+  it('rotates public share_token for inst_admin only, preserves receipt & void status, and audits without tokens (CR08)', async () => {
+    const readOnlyCtx: Ctx = Object.freeze({ ...adminA, writable: false });
+    await expect(rotateReceiptShareToken(collectorA, { db, client }, { receiptId: receiptIdColA })).rejects.toThrow(/FORBIDDEN/);
+    await expect(rotateReceiptShareToken(readOnlyCtx, { db, client }, { receiptId: receiptIdA })).rejects.toThrow(/READ_ONLY/);
+    await expect(rotateReceiptShareToken(adminB, { db, client }, { receiptId: receiptIdA })).rejects.toThrow(/NOT_FOUND/);
+
+    const rotated = await rotateReceiptShareToken(adminA, { db, client }, { receiptId: receiptIdA });
+    expect(rotated.receiptId).toBe(receiptIdA);
+    expect(rotated.shareToken).toMatch(/^[A-Za-z0-9_-]{24,}$/);
+    expect(rotated.shareToken).not.toBe(shareTokenA);
+
+    // Old link returns null (404), new link preserves immutable receipt identity & void state
+    expect(await getPublicReceiptByToken(db, shareTokenA)).toBeNull();
+    const pubNew = await getPublicReceiptByToken(db, rotated.shareToken);
+    expect(pubNew).toMatchObject({
+      shareToken: rotated.shareToken,
+      receiptNo: rotated.receiptNo,
+      isVoided: true,
+    });
+
+    const audits = await rows("SELECT action, after FROM audit_logs WHERE tenant_id = ? AND entity_id = ? AND action = 'receipt.share_token_rotated'", [
+      adminA.tenant.id,
+      receiptIdA,
+    ]);
+    expect(audits).toHaveLength(1);
+    expect(String(audits[0]!.after)).not.toContain(shareTokenA);
+    expect(String(audits[0]!.after)).not.toContain(rotated.shareToken);
+
+    shareTokenA = rotated.shareToken;
   });
 });
 

@@ -2,12 +2,12 @@ import { randomInt } from 'node:crypto';
 import { and, eq, or } from 'drizzle-orm';
 import type { Client } from '@libsql/client';
 import type { LibSQLDatabase } from 'drizzle-orm/libsql';
-import { assertTenantWriteAccess, insertAuditRow, type Ctx, type Role } from '@/db/repo';
+import { assertTenantWriteAccess, insertAuditRow, isPlatformAdminSession, type Ctx, type Role } from '@/db/repo';
 import * as schema from '@/db/schema';
 import { withWrite } from '@/db/write';
 import { ulid } from '@/lib/ulid';
 import type { Auth } from './auth';
-import { hitLimit, limitKey, type Rule } from './limiter';
+import { hitLimit, limitKey, resetLimit, type Rule } from './limiter';
 
 type Db = LibSQLDatabase<typeof schema>;
 
@@ -285,4 +285,120 @@ export async function respondToInvitation(
 
     return { ok: true as const, slug: row.slug, decision };
   });
+}
+
+export async function resetInstAdminPasswordBySuperAdmin(
+  deps: { auth: Auth; db: Db; client: Client },
+  input: {
+    actorUserId: string;
+    actorSessionId: string;
+    tenantId: string;
+    targetUserId: string;
+    reason: string;
+    actorPassword: string;
+    meta?: { ipAddress?: string | null; userAgent?: string | null };
+  },
+): Promise<
+  | { ok: true; tempPassword: string }
+  | { ok: false; code: 'FORBIDDEN' | 'NOT_FOUND' | 'INVALID_PASSWORD' | 'RATE_LIMITED' }
+> {
+  if (!(await isPlatformAdminSession(deps.db, input.actorSessionId, input.actorUserId))) {
+    return { ok: false, code: 'FORBIDDEN' };
+  }
+
+  const authCtx = await deps.auth.$context;
+  const key = limitKey(authCtx.secret, 'admin-recovery:reset', input.actorUserId);
+  if (!(await hitLimit(deps.db, key, { max: 5, windowSec: 900 })).allowed) {
+    return { ok: false, code: 'RATE_LIMITED' };
+  }
+
+  const [actorAccount] = await deps.db
+    .select({ password: schema.authAccounts.password })
+    .from(schema.authAccounts)
+    .where(and(eq(schema.authAccounts.providerId, 'credential'), eq(schema.authAccounts.userId, input.actorUserId)))
+    .limit(1);
+  if (!actorAccount?.password || !(await authCtx.password.verify({ hash: actorAccount.password, password: input.actorPassword }))) {
+    return { ok: false, code: 'INVALID_PASSWORD' };
+  }
+
+  const tempPassword = generateTempPassword();
+  const passwordHash = await authCtx.password.hash(tempPassword);
+
+  const result = await withWrite(deps.client, async (tx) => {
+    if (!(await isPlatformAdminSession(tx, input.actorSessionId, input.actorUserId))) {
+      return { ok: false as const, code: 'FORBIDDEN' as const };
+    }
+
+    const [target] = await tx
+      .select({
+        membershipId: schema.memberships.id,
+        role: schema.memberships.role,
+        status: schema.memberships.status,
+        isSuperAdmin: schema.users.isSuperAdmin,
+        isActive: schema.users.isActive,
+      })
+      .from(schema.memberships)
+      .innerJoin(schema.users, eq(schema.users.id, schema.memberships.userId))
+      .where(
+        and(
+          eq(schema.memberships.tenantId, input.tenantId),
+          eq(schema.memberships.userId, input.targetUserId),
+          eq(schema.memberships.role, 'inst_admin'),
+          eq(schema.memberships.status, 'active'),
+        ),
+      )
+      .limit(1);
+
+    if (!target || !target.isActive) return { ok: false as const, code: 'NOT_FOUND' as const };
+    if (target.isSuperAdmin) return { ok: false as const, code: 'FORBIDDEN' as const };
+
+    const updatedAcc = await tx
+      .update(schema.authAccounts)
+      .set({ password: passwordHash, updatedAt: new Date() })
+      .where(and(eq(schema.authAccounts.userId, input.targetUserId), eq(schema.authAccounts.providerId, 'credential')))
+      .returning({ id: schema.authAccounts.id });
+
+    if (updatedAcc.length === 0) {
+      await tx.insert(schema.authAccounts).values({
+        id: ulid(),
+        accountId: input.targetUserId,
+        providerId: 'credential',
+        userId: input.targetUserId,
+        password: passwordHash,
+      });
+    }
+
+    await tx
+      .update(schema.users)
+      .set({ mustChangePassword: true, updatedAt: new Date() })
+      .where(eq(schema.users.id, input.targetUserId));
+
+    // Revoke all existing sessions for the recovered admin.
+    await tx.delete(schema.sessions).where(eq(schema.sessions.userId, input.targetUserId));
+
+    // Never log actorPassword or tempPassword in audit payloads.
+    await insertAuditRow(tx, {
+      tenantId: input.tenantId,
+      actorUserId: input.actorUserId,
+      effectiveUserId: input.targetUserId,
+      impersonationSessionId: null,
+      action: 'admin.inst_admin_password_reset',
+      entityType: 'membership',
+      entityId: target.membershipId,
+      before: null,
+      after: {
+        targetUserId: input.targetUserId,
+        reason: input.reason,
+        tempPasswordIssued: true,
+        sessionsRevoked: true,
+      },
+      ipAddress: input.meta?.ipAddress ?? null,
+      userAgent: input.meta?.userAgent ?? null,
+    });
+
+    return { ok: true as const, tempPassword };
+  });
+
+  if (result.ok) await resetLimit(deps.db, key);
+  return result;
 }

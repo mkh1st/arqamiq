@@ -75,6 +75,7 @@ export const MATRIX = {
   'report.all': { inst_admin: true, cashier: true },
   'report.own': { inst_admin: true, cashier: true, collector: true },
   'receipt.share': { inst_admin: true, cashier: true, collector: 'own' },
+  'receipt.rotate_link': { inst_admin: true },
   'feedback.submit': { inst_admin: true, cashier: true },
 } as const satisfies Matrix;
 

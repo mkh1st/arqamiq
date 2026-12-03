@@ -1,5 +1,5 @@
 import { and, desc, eq, gt, isNull } from 'drizzle-orm';
-import { integrityAlerts, sessions, tenants, users } from '../schema';
+import { integrityAlerts, memberships, sessions, tenants, users } from '../schema';
 import { withWrite, type Db } from '../write';
 import { insertAuditRow } from './audit';
 import type { TenantDbDeps } from './tenant-db';
@@ -32,6 +32,35 @@ export async function readPlatformTenants(deps: TenantDbDeps, actorId: string) {
     });
     return rows;
   });
+}
+
+export interface PlatformTenantAdminSummary {
+  tenantId: string;
+  userId: string;
+  name: string;
+  mobile: string | null;
+}
+
+/** Active non-super-admin `inst_admin` targets per tenant for Super Admin audited recovery (CR05). */
+export async function readPlatformTenantAdmins(deps: TenantDbDeps): Promise<PlatformTenantAdminSummary[]> {
+  return deps.db
+    .select({
+      tenantId: memberships.tenantId,
+      userId: users.id,
+      name: users.name,
+      mobile: users.mobile,
+    })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(
+      and(
+        eq(memberships.role, 'inst_admin'),
+        eq(memberships.status, 'active'),
+        eq(users.isActive, true),
+        eq(users.isSuperAdmin, false),
+      ),
+    )
+    .orderBy(users.name);
 }
 
 export async function readPlatformHealth(deps: TenantDbDeps, actorId: string) {

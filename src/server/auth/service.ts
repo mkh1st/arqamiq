@@ -177,11 +177,13 @@ export async function signIn(d: AuthDeps, input: unknown): Promise<SignInResult>
   }
 
   try {
+    // Read any presented session BEFORE signInEmail: when the browser holds a stale/revoked session cookie,
+    // getSession() clears aq.session_token via nextCookies(), so calling it after signInEmail would wipe the new cookie.
+    const old = await d.auth.api.getSession({ headers: d.headers }).catch(() => null);
     const res = await d.auth.api.signInEmail({ body: { email: ident.email, password: parsed.data.password }, headers: d.headers, returnHeaders: true });
 
-    // Session fixation: the session the browser arrived with (if any) is revoked now that a new one exists.
+    // Session fixation: if the browser arrived with a live session, revoke it now that a new one exists.
     // Deleted directly (not via signOut) so no cookie-clearing header can undo the new cookie.
-    const old = await d.auth.api.getSession({ headers: d.headers }).catch(() => null);
     if (old && old.session.token !== res.response.token) await ctx.internalAdapter.deleteSession(old.session.token);
 
     await resetLimit(d.db, idKey);

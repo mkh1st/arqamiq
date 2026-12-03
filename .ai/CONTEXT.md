@@ -6,7 +6,7 @@
 > Companion docs: [`AGENT_SKILLS.md`](./AGENT_SKILLS.md) (how to code here) · [`LEDGER_RULES.md`](./LEDGER_RULES.md) (accounting law) · [`src/db/schema.ts`](../src/db/schema.ts).
 
 ## 1. Product in one paragraph
-An institution signs up (name, mobile, address, email). It gets three default funds: **General (GF)**, **Miskin (MF)** and **Fatiha (FF)**. It can add unlimited custom funds, plus **income heads (আয় খাত)** and **expense heads (ব্যয় খাত)**, each with sub-types. Cashiers and collectors record cash or **in-kind goods (পণ্য)** in three taps and send a **digital receipt** over WhatsApp. Donors can make **monthly or yearly pledges** and check their paid/unpaid matrix with a Donor ID + PIN. Admins move money between funds with a recorded reason, then pull fund-wise and head-wise reports as Excel or PDF in Bangla. A **Super Admin** runs the platform, reads feedback and can impersonate institution users under strict audit.
+Users sign up and then create a workspace. The selected institution type seeds its funds, income and expense heads, and enabled modules. The madrasa preset starts with General (GF), Miskin (MF) and Fatiha (FF). Cashiers and collectors record cash or **in-kind goods (পণ্য)** and share digital receipts over WhatsApp. Staff manage monthly and yearly donor pledges, and donors check their payment history and pledge matrix with a Donor ID + PIN. Workspaces can track principal-only loans and moves between cash, bank and mobile accounts within a fund. Admins can transfer between funds with a recorded reason and export Bangla reports. A Super Admin manages the platform and uses audited tenant access.
 
 ## 2. Confirmed decisions
 
@@ -15,21 +15,21 @@ An institution signs up (name, mobile, address, email). It gets three default fu
 | Hosting | **Vercel** (Hobby → Pro when commercial) |
 | Database | **Turso (libSQL/SQLite)** + **Drizzle ORM**. One shared DB with `tenant_id` isolation |
 | Files | **Cloudflare R2** (S3 API, presigned PUT from browser). Free 10 GB, no egress fees |
-| Framework | **Next.js 15 App Router**, TypeScript strict, React Server Components + Server Actions |
+| Framework | **Next.js 16 App Router** (`next` ^16.4.6), TypeScript strict, React Server Components, Server Actions and route handlers |
 | UI | Tailwind CSS v4 + shadcn/ui (Radix) + lucide icons, mobile-first |
 | Auth (staff) | **Better Auth** (Drizzle adapter): email/mobile + password, sessions in DB |
 | Auth (donor) | **Donor ID + 6-digit PIN** (no SMS cost). Separate `donor_sessions` |
 | i18n | `next-intl`, locales `bn` (default) & `en` |
 | Fiscal year | **Calendar Jan–Dec** |
-| Offline | **Online-only in v1.** Schema is ready for offline later (ULIDs, idempotency keys) |
+| Offline | **Online-only posting in v1.** The PWA has an offline fallback. ULIDs and idempotency keys support a future outbox, which would also need replay and conflict handling. |
 | Android | **TWA (Trusted Web Activity) built with Bubblewrap** from the PWA |
 | Overdraft | Blocked. Per-fund opt-in, audited |
 | Goods | Valued at estimated value on receipt (inventory). Gain/loss when sold. Unvalued = memo only |
-| Transfers | Single admin. Maker-checker only when the source fund is restricted |
+| Transfers | Unrestricted source → direct. Restricted source → Tamleek/Hilla plus maker-checker (≥2 active admins) or audited solo-admin confirmation (exactly one active admin). See I13. |
 | Impersonation | Read-only by default. Write mode needs explicit elevation + reason. Max 30 min |
 
 ### Why this stack
-- **Turso/SQLite**: relational integrity and **triggers** for ledger invariants, plus interactive transactions (the posting procedure needs them). Generous free tier, edge read replicas close to BD users, and the same SQL dialect as a future on-device SQLite for offline mode.
+- **Turso/libSQL** provides relational constraints, triggers and interactive posting transactions. Local SQLite tests cover ledger behaviour. Remote transaction semantics, write contention and latency from the chosen deployment region still require evidence under P13-S02/P13-S07.
 - **Vercel**: zero-config Next.js, preview deploys per PR, image optimisation. Server Actions run in the Node runtime (needed by `@libsql/client` and the PDF/Excel libs).
 - **R2**: receipts and voucher photos are tiny (< 100 KB after compression), and R2 has no egress fees, so images stay cheap even when served to many viewers.
 - **TWA over Capacitor**: one codebase, updates ship with the web app, and the APK is tiny (~1 MB). Revisit Capacitor only if native APIs (Bluetooth thermal printer) become essential.
@@ -47,7 +47,7 @@ flowchart LR
   V -->|"libSQL"| T[("Turso DB")]
   PWA -->|"presigned PUT"| R2[("Cloudflare R2")]
   V -->|"sign URLs"| R2
-  BK["bKash / Bangla QR / Bank"] -->|"webhook"| V
+  BK["bKash"] -->|"Provider confirmation (merchant contract pending)"| V
   CRON["Vercel Cron (nightly)"] --> V
 ```
 
@@ -90,7 +90,7 @@ scripts/     ledger-smoke.ts
 2. **Request context.** `getCtx()` resolves `{ user, actor, tenant, membership, role, impersonation }`:
    - `tenant` comes from the URL slug `/t/[slug]`, then `memberships` is checked for `(tenant, user, status='active')`. No membership → 404, never 403 (so the tenant's existence isn't revealed).
    - `sessions.active_tenant_id` only remembers the last-used tenant. It is **never** trusted for authorisation.
-3. **Tenant-scoped repo.** All reads and writes go through `tenantDb(ctx)`, which adds `eq(table.tenantId, ctx.tenant.id)` to every query and sets `tenant_id` on every insert. Importing `db` directly outside `src/db/repo` and `src/server/ledger` is blocked by ESLint (`no-restricted-imports`).
+3. **Tenant-scoped repo.** Workspace reads and writes use `tenantDb(ctx)`, which adds `eq(table.tenantId, ctx.tenant.id)` to queries and sets `tenant_id` on inserts. `eslint.config.mjs` limits direct database imports to the database, ledger, auth and tenant provisioning directories. Public receipt and platform operations have dedicated access paths whose scoping must be reviewed explicitly.
 4. **Foreign keys don't prove tenancy.** When a request references an ID (fundId, headId, donorId…), load it **through** `tenantDb` before using it. Triggers back this up for ledger lines (I2).
 5. **Files.** R2 keys are prefixed with `${tenantId}/`. Presigned URLs are issued only after a tenant check, and expire in 5 min (PUT) or 1 h (GET). Public receipt pages use the random `share_token`, never IDs.
 6. **Super Admin** reads across tenants only through `src/server/admin/*`. Every cross-tenant read of financial detail is audited.
@@ -120,7 +120,7 @@ Implemented as `requireRole(ctx, 'cashier')` plus capability helpers (`can(ctx, 
 
 ## 6. Super Admin impersonation (security spec)
 1. Start: Super Admin picks a tenant and a user (not another super admin, must be an active member), then types a reason (≥ 10 chars). An `impersonation_sessions` row is created (mode `read`, `expires_at` ≤ 30 min), and audit `impersonation.start` is written.
-2. A new session cookie is issued with `user_id = target`, `impersonation_session_id = X`. The super admin's own session stays intact and is restored on exit.
+2. The `aq.admin_access` cookie identifies the access record. The server resolves it against the original Super Admin session, tenant, target membership and expiry. The original sign-in stays available on exit.
 3. **Read mode**: every mutating Server Action calls `assertWritable(ctx)` and is rejected. Exports are allowed but audited.
 4. **Elevate to write**: a second reason (≥ 10 chars) plus password re-entry → `mode='write'`, `elevated_at`. Every posted entry stores `actor_user_id = superAdmin`, `created_by = target`, `impersonation_session_id`.
 5. A **red banner is always visible** ("আপনি X হিসেবে দেখছেন — Super Admin mode", with an exit button). It cannot be dismissed.
@@ -129,9 +129,9 @@ Implemented as `requireRole(ctx, 'cashier')` plus capability helpers (`can(ctx, 
 
 ## 7. Payments architecture
 - `payment_methods` per tenant: cash, bank, bkash, nagad, bangla_qr. Each gets its own `asset_bank`/`asset_mobile` ledger account per fund.
-- **bKash Tokenized Checkout (merchant API)**: create payment → redirect → callback → **execute** → **query** for confirmation → post entry (idempotency `pi:<intentId>`). Credentials are stored AES-GCM encrypted in `payment_methods.config_encrypted`, with the key in `ENCRYPTION_KEY` env.
-- **Bangla QR**: v1 uses a static merchant QR on the donation page and receipts → `payment_intent` stays `pending` → cashier reconciles manually against the bank/MFS statement. Dynamic QR plus bank callback in v2 (needs a bank partner).
-- **Bank transfer**: donor submits a reference and slip photo → pending intent → cashier verifies → posted.
+- **bKash Tokenized Checkout (merchant API)**: the implemented server service covers intent creation and confirmed posting (`pi:<intentId>`), and a signed POST handler exists. The donor-facing checkout and return flow and the actual merchant callback/signature contract remain release work in P13-S05. Credentials are stored AES-GCM encrypted in `payment_methods.config_encrypted`, with the key in `ENCRYPTION_KEY` env.
+- **Bangla QR**: static QR is displayed in the donor portal and on eligible receipts. Staff create pending intents and reconcile them against bank/MFS statements. Dynamic QR plus bank callback is planned for v2 and requires a bank partner.
+- **Bank transfer**: staff can register references and attach slips, then reconcile. Donor self-submission was in the plan and remains open in P13-S05.
 - Full state machine and ledger rules: LEDGER_RULES §5.8.
 
 ## 8. UI/UX guidelines (mobile-first)
@@ -152,17 +152,18 @@ Implemented as `requireRole(ctx, 'cashier')` plus capability helpers (`can(ctx, 
 
 ## 9. Receipts
 - Number format: `${prefix}-${year}-${000123}` (gapless per tenant per year).
-- Contents: institution logo/name/address, receipt no, date (Bangla + English), donor name + Donor ID, fund, head → sub-type, amount in digits **and in Bangla words** ("এক হাজার দুইশত টাকা মাত্র") or goods quantity, collector name, QR code linking to `/receipt/[shareToken]` for verification.
+- Contents: institution logo/name/address, receipt no, date (Bangla + English), donor name + Donor ID, fund, head → sub-type, amount in digits **and in Bangla words** ("এক হাজার দুইশত টাকা মাত্র", standard Bangla Academy spellings signed off in CR04) or goods quantity, collector name, QR code linking to `/receipt/[shareToken]` for verification.
+- Public link policy (CR08 / D19): `/receipt/[token]` exposes only verification/display fields (`receiptNo`, `entryDate`, `institution`, `fund`/`head`/`subtype`, `amount`, `payerName`, `donorName`, `donorCode`, `partyName`, `collectorName`, `isVoided`, goods summary) and never internal ULIDs, donor mobile, or staff memo. An `inst_admin` can rotate/revoke the `share_token` (audited `receipt.share_token_rotated`; previous URL returns 404 while receipt identity and void state stay immutable).
 - Share: WhatsApp deep link `https://wa.me/?text=` with the public link. PDF is generated client-side (`pdfmake` + Noto Sans Bengali). Print uses an 80 mm thermal CSS layout via `window.print()`.
 - Voided receipts render with a diagonal "বাতিল / VOID" watermark.
 
 ## 10. Reports & exports
-- Dashboard: balance per fund (liquid + goods), this month's income vs expense, pending transfers, pledge arrears count.
-- Reports: **Fund-wise summary**, **Head-wise summary (with sub-types)**, **Daily cash book**, **Collector report**, **Pledge matrix**, **Goods register**, **Transfer register**. Ranges: today, month, year, custom.
-- Excel: `exceljs` (server action streams the file). PDF: `pdfmake` in the browser with an embedded Bangla font (Workers/Vercel functions have no headless Chrome, and this avoids large bundles server-side).
+- Dashboard: balance per fund (liquid + goods), this month's income vs expense, pending transfers, pledge arrears count and a loan due-date widget.
+- Reports: **Fund-wise summary**, **Head-wise summary (with sub-types)**, **Daily cash book**, **Collector report**, **Pledge matrix**, **Goods register**, **Transfer register**, **Profit and loss** and **Balance position**. Reporting periods use Asia/Dhaka business dates. The cash book shows income, expense and liquid movements for the selected range. P&L uses posted income and expense accounts, with loan principal and in-fund account movements excluded. Balance position includes outstanding receivables and payables.
+- Excel: the Node export route builds a workbook buffer with `exceljs`. PDF: the browser uses `pdfmake` with an embedded Bangla font. Validate report ranges, workbook memory and mobile PDF generation with production-sized datasets under P13-S07.
 
 ## 11. Onboarding & feedback
-- Signup → create user → create tenant → membership `inst_admin` → **seed** (one transaction): funds GF/MF/FF (MF restricted by default; admin can change it), cash payment method, default heads and sub-types, system heads `GOODS_GAIN/GOODS_LOSS/GOODS_DIST/GATEWAY_FEE`.
+- Signup creates the user. A separate workspace creation transaction creates the tenant and `inst_admin` membership, seeds the chosen preset and cash payment method and writes the audit row. The madrasa preset seeds GF/MF/FF. Its Miskin fund starts restricted and follows the I13 transfer rules and the restriction freeze in LEDGER_RULES §10.
 - Default income heads: চাঁদা/দান (sub-types: সাদাকাহ, মান্নত, যাকাত, ফিতরা, এককালীন), অফিস আয় (ভর্তি ফি, রেজিস্ট্রেশন ফি, পরীক্ষা ফি, বই/পণ্য বিক্রয়, হোস্টেল ফি). Default expense heads: বেতন, খাবার, বিদ্যুৎ/গ্যাস/পানি, নির্মাণ ও মেরামত, অফিস খরচ, মিসকিন সহায়তা.
 - Feedback portal (`feedback` + `feedback_votes`): review (1–5 stars), feature request, bug. Super Admin triages the status and replies, and the institution sees the reply.
 
@@ -173,12 +174,24 @@ BETTER_AUTH_SECRET, BETTER_AUTH_URL
 R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_PUBLIC_BASE_URL
 ENCRYPTION_KEY            # 32-byte base64, for payment_methods.config_encrypted
 CRON_SECRET               # protects /api/cron/*
+CSP_REPORT_ONLY, CSP_IMG_ORIGINS
 ```
 
 ## 13. Auth notes
 - Better Auth needs `email`. Users signing up with mobile only get a synthetic `+8801XXXXXXXXX@phone.arqamiq.app` (never emailed, hidden in the UI), and log in with mobile + password.
+- Password recovery (CR05 / D18): `inst_admin` resets teammate passwords in Settings (`member.password.reset`). For a sole/last `inst_admin` who forgets their password, a Super Admin verifies identity out-of-band, re-enters their own password, records an audit reason (≥ 10 chars), and triggers `admin.inst_admin_password_reset` from `/admin` — issuing a one-time temporary password with `must_change_password = 1` and revoking all active sessions.
 - Donor PIN: hashed with scrypt. 5 failed attempts → `pin_locked_until = now + 15 min`. Rate-limit by IP as well. Reset only by cashier/admin (audited), who reads the new PIN to the donor.
 - Session cookies: `HttpOnly; Secure; SameSite=Lax`. Server Actions get Next.js origin checks. Mutations re-check the role on every call.
 
 ## 14. Roadmap (out of v1 scope, but the schema is ready for it)
 Offline entry (IndexedDB outbox + idempotency keys) · SMS notifications · dynamic Bangla QR · multi-currency · budget vs actual · Hijri calendar display for Zakat/Fitra periods · Capacitor build with Bluetooth thermal printing.
+
+## 15. Production readiness evidence
+
+The release tracker is `.ai/ledger.json`. Implementation status and the associated independent review state answer different questions. For launch, trace I1–I16 and §5.1–§5.10 of the accounting constitution to code, database guards and named tests or evidence on the candidate commit. Close or explicitly resolve evidence gaps, including required reviews still marked `pending`.
+
+- **Core posting:** P13-S04 tracks mandatory voucher verification. Tenant-scoped attachment metadata currently records an R2 key without confirming the uploaded object exists when the expense is posted.
+- **Payments:** P13-S05 tracks donor checkout and bank-slip intake through confirmed, single posting, plus recovery when provider confirmation succeeds before a local post can commit. Live enablement depends on actual merchant sandbox evidence or an explicit launch-scope decision recorded in the ledger.
+- **Financial calculations:** P13-S06 reconciles pledge arrears across dashboard, donor portal and staff reports. The dashboard currently counts stored periods only, while the other views also account for elapsed periods that are generated lazily. The step also verifies loan dues, daily cash book, P&L and balance position against a shared fixture, including reversals and Dhaka date boundaries. Opening and closing balances per cash or bank account are an open product question for the daily cash book.
+- **Launch and operations:** P13-S02/S07/S08 cover final-candidate gates, isolated Turso migration and restore rehearsal, R2 attachment recovery, high-volume reports and cron evidence, and approved decisions on last-admin recovery and what public receipt links expose. Local SQLite and localhost browser timings are useful regression baselines. Release proof also needs the deployed stack and an actual Android phone on a representative network.
+- **Android:** P13-S03 verifies the signed Bubblewrap build and Digital Asset Links for the final HTTPS origin, package ID and distribution signing certificate. On a real device, verify sign-in and resume, tenant switching, upload and revocation, receipt PDF/WhatsApp, and online-only posting across a lost response and reconnect. The PWA and TWA use the same web backend and accounting controls.

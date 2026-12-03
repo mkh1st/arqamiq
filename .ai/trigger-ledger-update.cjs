@@ -20,7 +20,7 @@ const projectDir = process.env.AI_PROJECT_DIR
 const aiDir       = path.join(projectDir, '.ai');
 const ledgerPath  = path.join(aiDir, 'ledger.json');
 const progressPath = path.join(aiDir, 'progress.md');
-const contextPath = path.join(aiDir, 'context.md');
+const contextPath = path.join(aiDir, 'CONTEXT.md');
 
 // ── Parse CLI args ────────────────────────────────────────────────
 const args = {};
@@ -233,12 +233,12 @@ if (flags.has('init')) {
 
 (Keep this file under 50 lines. It's read at every session start.)
 `);
-    console.log('✅ Created .ai/context.md template.');
+    console.log('✅ Created .ai/CONTEXT.md template.');
   }
 
   ensureProgressStarter(readLedger() || { project: 'Untitled Project' });
   console.log('✅ Created .ai/progress.md starter.');
-  console.log('\nNext: open .ai/context.md and .ai/ledger.json to fill in real values.');
+  console.log('\nNext: open .ai/CONTEXT.md and .ai/ledger.json to fill in real values.');
   process.exit(0);
 }
 

@@ -355,6 +355,18 @@ await expectErr('non-super-admin impersonates', 'SECURITY:NOT_SUPER_ADMIN', [imp
 await expectErr('impersonation > 30 min', 'SECURITY:IMPERSONATION_TOO_LONG', [imp('u_admin', 'u_sa', 31)]);
 await expectErr('write mode without elevation reason', 'CHECK constraint failed', [
   `INSERT INTO impersonation_sessions (id,actor_user_id,target_user_id,tenant_id,reason,mode,started_at,expires_at) VALUES ('w','u_sa','u_admin','t1','Support ticket #123','write',${now},${now + 60000})`]);
+await expectErr('imp_reason_ck rejects 10+ whitespace/ZWSP characters', 'CHECK constraint failed', [{
+  sql: `INSERT INTO impersonation_sessions (id,actor_user_id,target_user_id,tenant_id,reason,mode,started_at,expires_at) VALUES ('w_ws','u_sa','u_admin','t1',?,'read',?,?)`,
+  args: [`\n\t\u200B\u00A0${' '.repeat(8)}`, now, now + 60000],
+}]);
+await expectOk('insert read impersonation session for elevation whitespace test', [{
+  sql: `INSERT INTO impersonation_sessions (id,actor_user_id,target_user_id,tenant_id,reason,mode,started_at,expires_at) VALUES ('imp_elev_ws','u_sa','u_admin','t1','Support ticket #456 check','read',?,?)`,
+  args: [now, now + 60000],
+}]);
+await expectErr('imp_write_ck rejects 10+ whitespace/ZWSP elevation reason', 'CHECK constraint failed', [{
+  sql: `UPDATE impersonation_sessions SET mode = 'write', elevated_at = ?, elevation_reason = ? WHERE id = 'imp_elev_ws'`,
+  args: [now, `\r\n\t\u200B\u00A0${' '.repeat(8)}`],
+}]);
 await run([`INSERT INTO audit_logs (id,tenant_id,actor_user_id,action,created_at) VALUES ('al1','t1','u_sa','impersonation.start',${now})`]);
 await expectErr('audit log delete', 'LEDGER:AUDIT_IMMUTABLE', [`DELETE FROM audit_logs WHERE id='al1'`]);
 await expectErr('ledger account delete', 'LEDGER:ACCOUNT_IMMUTABLE', [`DELETE FROM ledger_accounts WHERE id='a_gf_food'`]);

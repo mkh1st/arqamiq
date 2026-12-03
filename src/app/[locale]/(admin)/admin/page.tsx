@@ -1,12 +1,24 @@
 import { getLocale, getTranslations } from 'next-intl/server';
+import { AdminRecoveryForm } from '@/components/admin/admin-recovery-form';
 import { TenantStatusForm } from '@/components/admin/tenant-status-form';
 import { displayName } from '@/lib/display-name';
 import { requireSuperAdminPage } from '@/server/admin/auth';
-import { listAdminTenants } from '@/server/admin/tenants';
+import { listAdminTenantAdmins, listAdminTenants } from '@/server/admin/tenants';
 
 export default async function AdminTenantsPage() {
   await requireSuperAdminPage();
-  const [rows, t, locale] = await Promise.all([listAdminTenants(), getTranslations('adminConsole'), getLocale()]);
+  const [rows, admins, t, locale] = await Promise.all([
+    listAdminTenants(),
+    listAdminTenantAdmins(),
+    getTranslations('adminConsole'),
+    getLocale(),
+  ]);
+  const adminsByTenant = new Map<string, typeof admins>();
+  for (const admin of admins) {
+    const list = adminsByTenant.get(admin.tenantId) ?? [];
+    list.push(admin);
+    adminsByTenant.set(admin.tenantId, list);
+  }
   return (
     <>
       <h1 className="text-2xl font-semibold">{t('tenants')}</h1>
@@ -23,6 +35,7 @@ export default async function AdminTenantsPage() {
               {t(`status.${tenant.status}`)}
             </p>
             <TenantStatusForm id={tenant.id} status={tenant.status} />
+            <AdminRecoveryForm tenantId={tenant.id} admins={adminsByTenant.get(tenant.id) ?? []} />
           </li>
         ))}
       </ul>

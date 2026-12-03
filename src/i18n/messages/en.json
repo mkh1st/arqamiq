@@ -74,6 +74,27 @@
       "forbidden": "You do not have permission to change this institution.",
       "stale": "The institution status has changed. Reload the page and try again.",
       "failed": "The status change could not be saved. Try again."
+    },
+    "recovery": {
+      "toggle": "Reset admin password",
+      "hint": "Issues a one-time temporary password, ends active sessions, and requires a password change at next login.",
+      "targetSingle": "Admin: {name} ({mobile})",
+      "targetLabel": "Institution admin",
+      "reasonLabel": "Verification & audit reason (min 10 chars)",
+      "reasonPlaceholder": "e.g. Verified owner phone call and ticket #402",
+      "passwordLabel": "Confirm your Super Admin password",
+      "submit": "Reset admin password",
+      "submitting": "Resetting...",
+      "successNotice": "One-time temporary password (shown once; share out-of-band):",
+      "copyLabel": "Copy temporary password",
+      "errors": {
+        "invalid": "Enter a reason (10-500 characters) and your password.",
+        "forbidden": "You do not have permission to reset this admin password.",
+        "notFound": "Active institution admin not found.",
+        "invalidPassword": "Your Super Admin password did not match.",
+        "rateLimited": "Too many attempts. Wait 15 minutes and try again.",
+        "failed": "Password reset failed. Try again."
+      }
     }
   },
   "meta": {
@@ -606,7 +627,16 @@
       "backToWorkspace": "Back to institution"
     },
     "pdfError": "Could not create PDF. Please try again.",
-    "whatsappGreeting": "{institution} — Receipt {receiptNo} ({amount}). Verify: {url}"
+    "whatsappGreeting": "{institution} — Receipt {receiptNo} ({amount}). Verify: {url}",
+    "rotateLink": {
+      "button": "Rotate public link",
+      "confirmHint": "The previous public verification link will stop working immediately (404), and a new link will be generated.",
+      "confirm": "Rotate link",
+      "rotating": "Rotating...",
+      "cancel": "Cancel",
+      "success": "Public link rotated. Previous shared links are now disabled.",
+      "error": "Could not rotate the public link. Try again."
+    }
   },
   "transactions": {
     "title": "Transactions",

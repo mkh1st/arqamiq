@@ -13,7 +13,14 @@ export type { Db } from '../write';
 export { findSlugOwner } from './institution';
 export type { InstitutionProfile } from './institution';
 export type { AuditFilters } from './audit';
-export { changePlatformTenantStatus, isPlatformAdminSession, readPlatformHealth, readPlatformTenants } from './admin-console';
+export {
+  changePlatformTenantStatus,
+  isPlatformAdminSession,
+  readPlatformHealth,
+  readPlatformTenantAdmins,
+  readPlatformTenants,
+} from './admin-console';
+export type { PlatformTenantAdminSummary } from './admin-console';
 export { listPlatformFeedback, updatePlatformFeedback } from './feedback';
 export { AUDIT_PAGE_SIZE } from './audit';
 export {

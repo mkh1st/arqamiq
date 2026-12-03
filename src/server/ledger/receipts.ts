@@ -1,8 +1,11 @@
+import { randomBytes } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
+import { z } from 'zod';
 import { createTenantDb, tables, type Ctx, type Db, type TenantDbDeps } from '@/db/repo';
 import * as schema from '@/db/schema';
 import { displayName } from '@/lib/display-name';
-import { can } from '@/server/auth/rbac';
+import { audit } from '@/server/audit';
+import { assertWritable, can, requireCan } from '@/server/auth/rbac';
 import { buildBanglaQrDisplays, type BanglaQrDisplayDto } from '@/server/payments/banglaqr';
 import { LedgerError } from './errors';
 
@@ -290,4 +293,55 @@ export async function getTenantReceiptById(
     donorMobile: res.donorMobile,
     canReverse: !res.dto.isVoided && can(ctx, 'entry.reverse', { createdBy: res.createdBy, postedAt: res.postedAt ?? undefined }, now),
   };
+}
+
+const rotateShareTokenInputSchema = z.object({
+  receiptId: z.string().trim().min(1).max(64),
+});
+
+export interface RotateReceiptShareTokenData {
+  receiptId: string;
+  receiptNo: string;
+  shareToken: string;
+}
+
+/**
+ * Rotates a receipt's public `share_token` so any previously shared `/receipt/[token]` URL returns 404 (CR08).
+ * Immutable receipt identity (`receipt_no`, `entry_id`, `year`, `seq`) and void state are preserved.
+ */
+export async function rotateReceiptShareToken(
+  ctx: Ctx,
+  deps: TenantDbDeps,
+  rawInput: unknown,
+  meta?: { ipAddress?: string | null; userAgent?: string | null },
+): Promise<RotateReceiptShareTokenData> {
+  requireCan(ctx, 'receipt.rotate_link');
+  assertWritable(ctx);
+
+  const parsed = rotateShareTokenInputSchema.safeParse(rawInput);
+  if (!parsed.success) throw new LedgerError('INVALID_INPUT');
+
+  const tdb = createTenantDb(ctx, deps, { ledgerWriter: true });
+  return tdb.write(async (w) => {
+    const existing = await w.require(tables.receipts, parsed.data.receiptId);
+    const nextToken = randomBytes(24).toString('base64url');
+    await w.update(tables.receipts, existing.id, { shareToken: nextToken, pdfKey: null });
+
+    // Never log old or new shareToken in audit rows.
+    await audit(w, ctx, {
+      action: 'receipt.share_token_rotated',
+      entityType: 'receipt',
+      entityId: existing.id,
+      before: null,
+      after: { receiptNo: existing.receiptNo, rotated: true },
+      ipAddress: meta?.ipAddress ?? null,
+      userAgent: meta?.userAgent ?? null,
+    });
+
+    return {
+      receiptId: existing.id,
+      receiptNo: existing.receiptNo,
+      shareToken: nextToken,
+    };
+  });
 }

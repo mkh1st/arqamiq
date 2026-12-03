@@ -5,9 +5,10 @@ import { headers } from 'next/headers';
 import { getLocale } from 'next-intl/server';
 import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
-import { assertWritable, requireRole } from '@/server/auth/rbac';
+import { assertWritable, requireCan, requireRole } from '@/server/auth/rbac';
 import { mapLedgerError, type ActionResult } from './errors';
 import { postEntry, type PostEntryResultData } from './post';
+import { rotateReceiptShareToken, type RotateReceiptShareTokenData } from './receipts';
 import { reverseEntry, type ReverseEntryResultData } from './reverse';
 import { listTransactions, type TransactionsPageDto } from './transactions';
 
@@ -114,4 +115,41 @@ export async function loadMoreTransactionsAction(slug: string, rawFilter: unknow
     }
     return mapped;
   }
+}
+
+/**
+ * Rotates the public share link (`share_token`) for a receipt so old shared links stop working (CR08).
+ */
+export async function rotateReceiptShareTokenAction(
+  slug: string,
+  rawInput: unknown,
+): Promise<ActionResult<RotateReceiptShareTokenData>> {
+  const ctx = await getCtx(slug);
+  let data: RotateReceiptShareTokenData;
+  try {
+    requireCan(ctx, 'receipt.rotate_link');
+    assertWritable(ctx);
+    const { db, client } = getAuth();
+    const hdrs = await headers();
+    data = await rotateReceiptShareToken(ctx, { db, client }, rawInput, {
+      ipAddress: clientIp(hdrs),
+      userAgent: hdrs.get('user-agent'),
+    });
+  } catch (err) {
+    const mapped = mapLedgerError(err);
+    if (mapped.code === 'SERVER_ERROR') {
+      console.error({
+        action: 'receipt.share_token_rotated.action',
+        tenantId: ctx.tenant.id,
+        userId: ctx.user.id,
+        actorUserId: ctx.actor.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    return mapped;
+  }
+
+  const locale = await getLocale();
+  revalidatePath(`/${locale}/t/${ctx.tenant.slug}/receipts/${data.receiptId}`, 'page');
+  return { ok: true, data };
 }
