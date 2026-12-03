@@ -252,13 +252,18 @@ test('sell valued goods at loss (P < B) and sell unvalued goods (GOODS_GAIN) in 
   const { slug, tenantId } = await signUpAndCreateInstitution(page);
 
   // Receive 1 valued item (2 pieces, ৳2,000) and 1 unvalued item (3 pieces)
-  await page.goto(`/bn/t/${slug}/entry?mode=goods`);
+  const entryPath = `/bn/t/${slug}/entry?mode=goods`;
+  const beforeHydration = await page.request.get(entryPath);
+  const goodsPanel = (await beforeHydration.text()).match(/<(?:div|fieldset)\b[^>]*data-testid="goods-receive-panel"[^>]*>/)?.[0];
+  expect(goodsPanel ?? '', 'goods inputs are disabled in the server response').toMatch(/^<fieldset\b[^>]*\bdisabled=""/);
+  await page.goto(entryPath);
   await page.getByTestId('head-chip-DONATION').click();
   await page.getByTestId('goods-description-input').fill('সেলাই মেশিন');
   await page.getByTestId('goods-quantity-input').fill('২');
   await page.getByTestId('goods-unit-select').selectOption('sys-unit-piece');
   await page.getByTestId('goods-estimated-value-input').fill('2000');
   await page.getByTestId('entry-review-btn').click();
+  await expect(page.getByTestId('entry-confirm-btn')).toBeVisible();
   await page.getByTestId('entry-confirm-btn').click();
   await expect(page.getByTestId('entry-receipt-card')).toBeVisible();
 

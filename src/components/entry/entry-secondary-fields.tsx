@@ -1,10 +1,14 @@
 'use client';
 
 import { Calendar, Lock } from 'lucide-react';
-import { useId, type ReactNode } from 'react';
+import { useId, useSyncExternalStore, type ReactNode } from 'react';
 import { displayName } from '@/lib/display-name';
 import type { EntryFormOptions, EntryPaymentMethodOption, GoodsUnitOption } from '@/server/reports/entry-options';
 import type { EntryLabelKey } from './entry-form-labels';
+
+const subscribeToHydration = () => () => {};
+const clientReady = () => true;
+const serverReady = () => false;
 
 export function GoodsFields({
   units, locale, goodsDescription, goodsQuantityRaw, unitId, goodsEstimatedRaw, goodsLocation,
@@ -29,9 +33,10 @@ export function GoodsFields({
   const goodsUnitSelectId = useId();
   const goodsEstInputId = useId();
   const goodsLocationInputId = useId();
+  const hydrated = useSyncExternalStore(subscribeToHydration, clientReady, serverReady);
 
   return (
-    <div data-testid="goods-receive-panel" className="flex flex-col gap-4">
+    <fieldset disabled={!hydrated} data-testid="goods-receive-panel" className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <label htmlFor={goodsDescInputId} className="text-sm font-medium text-slate-800">
           {t('goodsDescriptionLabel')}
@@ -119,7 +124,7 @@ export function GoodsFields({
           className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         />
       </div>
-    </div>
+    </fieldset>
   );
 }
 
