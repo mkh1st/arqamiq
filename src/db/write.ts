@@ -14,8 +14,8 @@ const writing = new AsyncLocalStorage<Client>();
 
 /**
  * The ONLY way application code opens a write transaction (decision D14).
- * It uses beginWrite(), so foreign_keys and recursive_triggers are ON inside it (otherwise
- * INSERT OR REPLACE bypasses every append-only guard), commits when the callback succeeds, and rolls
+ * It uses beginWrite() to configure the transaction for the database backend,
+ * commits when the callback succeeds, and rolls
  * everything back when it throws. Lint forbids .transaction() / .batch() anywhere else in src/.
  * Do not use drizzle's own db.transaction(): it opens a connection where recursive_triggers is OFF.
  *

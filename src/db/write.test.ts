@@ -9,6 +9,7 @@ import { createClient, type Client } from '@libsql/client';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrateDb } from './migrate';
+import { beginWrite } from './pragmas';
 import { withWrite } from './write';
 
 // Drizzle wraps database errors ("Failed query: ..."): the trigger name is in the cause chain.
@@ -43,6 +44,17 @@ afterAll(async () => {
 });
 
 describe('withWrite', () => {
+  it('opens a remote write transaction without sending the unsupported recursive trigger pragma', async () => {
+    const tx = {
+      execute: async (statement: string) => {
+        if (statement !== 'PRAGMA foreign_keys = ON') throw new Error('SQL not allowed');
+      },
+      rollback: async () => {},
+    };
+    const remote = { protocol: 'wss', transaction: async () => tx } as unknown as Client;
+    expect(await beginWrite(remote)).toBe(tx);
+  });
+
   it('runs the callback inside a transaction with foreign_keys and recursive_triggers ON, and returns its value', async () => {
     const seen = await withWrite(client, async (db) => {
       const rt = await db.all(sql`PRAGMA recursive_triggers`);
