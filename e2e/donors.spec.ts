@@ -90,7 +90,11 @@ test('donor directory CRUD, PIN reset (no plain PIN in DB/audit), quick-add in /
   const donorMobile1 = mobile();
   await page.getByTestId('add-donor-btn').click();
   await expect(page.getByTestId('bottom-sheet')).toBeVisible();
-  await page.getByTestId('donor-form-name').fill('Haji Abdul Karim');
+  const donorName = page.getByTestId('donor-form-name');
+  await donorName.click();
+  await donorName.pressSequentially('Haji Abdul Karim');
+  await expect(donorName).toHaveValue('Haji Abdul Karim');
+  await expect(donorName).toBeFocused();
   await page.getByTestId('donor-form-nameBn').fill('হাজী আব্দুল করিম');
   await page.getByTestId('donor-form-mobile').fill(donorMobile1);
   await page.getByTestId('donor-form-address').fill('Mirpur, Dhaka');
@@ -167,6 +171,7 @@ test('donor directory CRUD, PIN reset (no plain PIN in DB/audit), quick-add in /
   await expect(page.getByTestId('selected-donor-chip')).toBeVisible();
   await expect(page.getByTestId('selected-donor-chip')).toContainText('D-0002');
 
+  await page.locator('input[name=slipNumber]').fill('SLIP-321');
   await page.getByTestId('entry-review-btn').click();
   await expect(page.getByTestId('bottom-sheet')).toContainText('মাওলানা জালাল (D-0002)');
   await page.getByTestId('entry-confirm-btn').click();
@@ -183,6 +188,10 @@ test('donor directory CRUD, PIN reset (no plain PIN in DB/audit), quick-add in /
   await page.getByTestId('entry-view-receipt-link').click();
   await expect(page.getByTestId('receipt-no')).toBeVisible();
   await expect(page.locator('main')).toContainText('D-0002');
+
+  await page.goto(`/bn/t/${slug}/donors`);
+  await page.getByRole('link', { name: 'মাওলানা জালাল' }).click();
+  await expect(page.getByRole('table')).toContainText('SLIP-321');
 
   expect(consoleErrors, 'zero console errors').toEqual([]);
   expect(await violations(), 'zero CSP violations').toEqual([]);

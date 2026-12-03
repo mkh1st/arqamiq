@@ -1,4 +1,4 @@
-import { AlertTriangle, Clock, Paperclip, Plus } from 'lucide-react';
+import { AlertTriangle, Clock, Plus } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import { WorkspaceLink } from '@/components/layout/workspace-link';
 import { buttonVariants } from '@/components/ui/button';
@@ -253,16 +253,10 @@ export default async function TenantHome({ params }: { params: Promise<{ locale:
       )}
 
       <div className="flex flex-col gap-3">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <WorkspaceLink href={`/${lang}/t/${ctx.tenant.slug}/uploads`} data-testid="tenant-uploads-link" className={buttonVariants({ size: 'lg', className: 'w-full' })}>
-            <Paperclip aria-hidden="true" className="size-4" />
-            <span>{t('shell.uploads')}</span>
-          </WorkspaceLink>
-          <WorkspaceLink href={`/${lang}/t/${ctx.tenant.slug}/entry`} data-testid="dash-new-entry-link" className={buttonVariants({ size: 'lg', variant: 'secondary', className: 'w-full' })}>
-            <Plus aria-hidden="true" className="size-4" />
-            <span>{t('dashboard.newEntry')}</span>
-          </WorkspaceLink>
-        </div>
+        <WorkspaceLink href={`/${lang}/t/${ctx.tenant.slug}/entry`} data-testid="dash-new-entry-link" className={buttonVariants({ size: 'lg', className: 'w-full sm:w-fit' })}>
+          <Plus aria-hidden="true" className="size-4" />
+          <span>{t('dashboard.newEntry')}</span>
+        </WorkspaceLink>
         <WorkspaceLink
           href={`/${lang}/me`}
           data-testid="to-profile"

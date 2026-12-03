@@ -1,5 +1,6 @@
 'use client';
 
+import { AttachmentPicker, type UploadedAttachment } from '@/components/upload/attachment-picker';
 import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useId, useState, type FormEvent } from 'react';
@@ -85,6 +86,8 @@ export function OpenLoanSheet({
   const [entryDate, setEntryDate] = useState(today);
   const [dueOn, setDueOn] = useState('');
   const [note, setNote] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
   const [idemKey, setIdemKey] = useState(() => newIdempotencyKey());
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -96,14 +99,14 @@ export function OpenLoanSheet({
   const availBalance = availableBalanceFor(accountBalances, effectiveFundId, selectedPm);
 
   const handleClose = () => {
-    if (pending) return;
+    if (pending || uploading) return;
     setError(null);
     onClose();
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (pending) return;
+    if (pending || uploading) return;
     setError(null);
 
     if (!effectiveFundId) {
@@ -146,6 +149,7 @@ export function OpenLoanSheet({
         dueOn: dueOn || null,
         note: trimText(note) || null,
         idempotencyKey: idemKey,
+        attachments,
       };
       const res =
         direction === 'borrow'
@@ -162,6 +166,7 @@ export function OpenLoanSheet({
       setDueOn('');
       setNote('');
       setIdemKey(newIdempotencyKey());
+      setAttachments([]);
       onSuccess(direction === 'borrow' ? t('form.borrowSuccess') : t('form.lendSuccess'));
     } catch {
       setError(tLedgerErr('SERVER_ERROR'));
@@ -305,11 +310,20 @@ export function OpenLoanSheet({
           />
         </div>
 
+        <AttachmentPicker
+          key={idemKey}
+          slug={slug}
+          entryKey={idemKey}
+          disabled={pending}
+          onUploadingChange={setUploading}
+          onUploaded={(files) => setAttachments((current) => [...current, ...files])}
+          onRemoved={(key) => setAttachments((current) => current.filter((file) => file.r2Key !== key))}
+        />
         <div className="flex gap-2 pt-2">
           <Button type="button" variant="outline" size="lg" onClick={handleClose} disabled={pending} className="flex-1">
             {t('actions.close')}
           </Button>
-          <Button type="submit" size="lg" data-testid="loan-open-submit" disabled={pending} className="flex-1">
+          <Button type="submit" size="lg" data-testid="loan-open-submit" disabled={pending || uploading} className="flex-1">
             {pending && <Loader2 aria-hidden="true" className="size-4 animate-spin" />}
             <span>
               {pending
@@ -360,6 +374,8 @@ export function SettleLoanSheet({
   const [amountRaw, setAmountRaw] = useState('');
   const [entryDate, setEntryDate] = useState(today);
   const [memo, setMemo] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
   const [idemKey, setIdemKey] = useState(() => newIdempotencyKey());
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -369,7 +385,7 @@ export function SettleLoanSheet({
   const availBalance = loan ? availableBalanceFor(accountBalances, loan.fundId, selectedPm) : 0;
 
   const handleClose = () => {
-    if (pending) return;
+    if (pending || uploading) return;
     setError(null);
     setAmountRaw('');
     setMemo('');
@@ -385,7 +401,7 @@ export function SettleLoanSheet({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!loan || pending) return;
+    if (!loan || pending || uploading) return;
     setError(null);
 
     if (!effectivePmId) {
@@ -423,6 +439,7 @@ export function SettleLoanSheet({
         entryDate: entryDate || today,
         memo: trimText(memo) || null,
         idempotencyKey: idemKey,
+        attachments,
       };
       const res =
         loan.direction === 'borrow'
@@ -438,6 +455,7 @@ export function SettleLoanSheet({
       setAmountRaw('');
       setMemo('');
       setIdemKey(newIdempotencyKey());
+      setAttachments([]);
       onSuccess(loan.direction === 'borrow' ? t('settleForm.repaySuccess') : t('settleForm.collectSuccess'));
     } catch {
       setError(tLedgerErr('SERVER_ERROR'));
@@ -553,11 +571,20 @@ export function SettleLoanSheet({
             />
           </div>
 
+          <AttachmentPicker
+            key={idemKey}
+            slug={slug}
+            entryKey={idemKey}
+            disabled={pending}
+            onUploadingChange={setUploading}
+            onUploaded={(files) => setAttachments((current) => [...current, ...files])}
+            onRemoved={(key) => setAttachments((current) => current.filter((file) => file.r2Key !== key))}
+          />
           <div className="flex gap-2 pt-2">
             <Button type="button" variant="outline" size="lg" onClick={handleClose} disabled={pending} className="flex-1">
               {t('actions.close')}
             </Button>
-            <Button type="submit" size="lg" data-testid="loan-settle-submit" disabled={pending} className="flex-1">
+            <Button type="submit" size="lg" data-testid="loan-settle-submit" disabled={pending || uploading} className="flex-1">
               {pending && <Loader2 aria-hidden="true" className="size-4 animate-spin" />}
               <span>
                 {pending

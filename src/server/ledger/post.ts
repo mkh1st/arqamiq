@@ -87,7 +87,7 @@ function readIntSetting(settings: Readonly<Record<string, unknown>>, key: string
   return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : fallback;
 }
 
-function attachmentFingerprint(atts: readonly { r2Key: string; mime: string; sizeBytes: number }[]): string[] {
+export function attachmentFingerprint(atts: readonly { r2Key: string; mime: string; sizeBytes: number }[]): string[] {
   return atts.map((a) => `${a.r2Key}|${a.mime}|${a.sizeBytes}`).sort();
 }
 
@@ -102,6 +102,7 @@ function sameEntryPayload(
   if (existing.subtypeId !== (input.subtypeId ?? null)) return false;
   if (existing.paymentMethodId !== input.paymentMethodId) return false;
   if (existing.amount !== input.amount || existing.isInKind !== false) return false;
+  if (existing.slipNumber !== (input.type === 'income' ? input.slipNumber ?? null : null)) return false;
   if (existing.memo !== (input.memo ?? null)) return false;
 
   const expectedDonor = input.type === 'income' ? (input.donorId ?? null) : null;
@@ -124,6 +125,45 @@ function buildLineSpec(
     { lineNo: 1, accountId: drAcc.id, fundId: drAcc.fundId, headId: drAcc.headId, debit: input.amount, credit: 0, memo: null },
     { lineNo: 2, accountId: crAcc.id, fundId: crAcc.fundId, headId: crAcc.headId, debit: 0, credit: input.amount, memo: null },
   ];
+}
+
+export async function verifyEntryUploads(
+  db: ReturnType<typeof createTenantDb>,
+  ctx: Ctx,
+  input: { idempotencyKey: string; attachments: readonly AttachmentInput[] },
+): Promise<boolean> {
+  if (input.attachments.length === 0) return false;
+  validateAttachments(ctx.tenant.id, input.attachments);
+  const [existing] = await db.select(tables.journalEntries, eq(tables.journalEntries.idempotencyKey, input.idempotencyKey));
+  if (existing) return false;
+  if (new Set(input.attachments.map((attachment) => attachment.r2Key)).size !== input.attachments.length) {
+    throw new LedgerError('INVALID_ATTACHMENT');
+  }
+  const cfg = readR2Env(process.env);
+  const checks = await Promise.all(input.attachments.map((attachment) =>
+    verifyVoucherUpload(cfg, attachment, ctx.user.id, ctx.actor.id, input.idempotencyKey),
+  ));
+  if (!checks.every(Boolean)) throw new LedgerError('INVALID_ATTACHMENT');
+  return true;
+}
+
+export async function insertEntryAttachments(
+  w: TenantWriter, ctx: Ctx, entryId: string, attachments: readonly AttachmentInput[], now: Date,
+): Promise<void> {
+  for (const att of attachments) {
+    await w.insert(tables.attachments, {
+      id: ulid(),
+      entityType: 'journal_entry',
+      entityId: entryId,
+      r2Key: att.r2Key,
+      mime: att.mime,
+      sizeBytes: att.sizeBytes,
+      width: att.width ?? null,
+      height: att.height ?? null,
+      uploadedBy: ctx.actor.id,
+      createdAt: now,
+    });
+  }
 }
 
 export function validateAttachments(tenantId: string, attachments: readonly AttachmentInput[]): void {
@@ -265,6 +305,7 @@ export async function postEntryTx(
     amount: input.amount,
     isInKind: false,
     memo: input.memo,
+    slipNumber: input.type === 'income' ? input.slipNumber ?? null : null,
     payerName: input.type === 'income' ? input.payerName : null,
     reversesEntryId: null,
     reversalReason: null,
@@ -289,21 +330,7 @@ export async function postEntryTx(
   const posted = await w.update(tables.journalEntries, entryId, { status: 'posted', postedAt: now });
   if (!posted) throw new Error('posted entry missing after update');
 
-  // Step 7: Side tables (attachments)
-  for (const att of input.attachments) {
-    await w.insert(tables.attachments, {
-      id: ulid(),
-      entityType: 'journal_entry',
-      entityId: posted.id,
-      r2Key: att.r2Key,
-      mime: att.mime,
-      sizeBytes: att.sizeBytes,
-      width: att.width ?? null,
-      height: att.height ?? null,
-      uploadedBy: ctx.actor.id,
-      createdAt: now,
-    });
-  }
+  await insertEntryAttachments(w, ctx, posted.id, input.attachments, now);
 
   // Step 8: Gapless receipt number (income only)
   let receipt: ReceiptRow | null = null;
@@ -380,21 +407,7 @@ export async function postEntry(
     validateAttachments(ctx.tenant.id, input.attachments);
 
     const tdb = createTenantDb(ctx, deps, { ledgerWriter: true });
-    let vouchersVerified = false;
-    if (input.type === 'expense' && input.attachments.length > 0) {
-      const [existing] = await tdb.select(tables.journalEntries, eq(tables.journalEntries.idempotencyKey, input.idempotencyKey));
-      if (!existing) {
-        if (new Set(input.attachments.map((attachment) => attachment.r2Key)).size !== input.attachments.length) {
-          throw new LedgerError('INVALID_ATTACHMENT');
-        }
-        const cfg = readR2Env(process.env);
-        const checks = await Promise.all(input.attachments.map((attachment) =>
-          verifyVoucherUpload(cfg, attachment, ctx.user.id, ctx.actor.id, input.idempotencyKey),
-        ));
-        if (!checks.every(Boolean)) throw new LedgerError('INVALID_ATTACHMENT');
-        vouchersVerified = true;
-      }
-    }
+    const vouchersVerified = await verifyEntryUploads(tdb, ctx, input);
     const result = await tdb.write((w) =>
       postEntryTx(w, ctx, input, {
         now,

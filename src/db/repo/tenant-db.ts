@@ -1,5 +1,5 @@
 import type { Client } from '@libsql/client';
-import { and, eq, gt, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { isSyntheticEmail } from '@/lib/mobile';
 import { impersonationSessions, memberships, sessions, tenants, users, type ACCOUNT_TYPES, type MEMBER_ROLES } from '../schema';
@@ -36,6 +36,10 @@ export interface TenantMemberRow {
   createdAt: Date;
 }
 
+type DonorEntryRow = Pick<Row<typeof tables.journalEntries>, 'id' | 'entryDate' | 'type' | 'amount' | 'memo' | 'slipNumber'> & {
+  paymentMethod: string | null;
+};
+
 export interface TenantReader {
   /** Rows of THIS tenant. An extra `where` can only narrow the result: it is AND-ed with the tenant filter. */
   select<T extends TenantTable>(table: T, where?: SQL): Promise<Row<T>[]>;
@@ -49,6 +53,7 @@ export interface TenantReader {
   /** Fresh tenant metadata (status, receiptPrefix, settings) scoped to this tenant. */
   tenantMeta(): Promise<TenantMeta>;
   institutionProfile(): Promise<InstitutionProfile>;
+  listDonorEntries(donorId: string, offset: number, limit: number): Promise<DonorEntryRow[]>;
   listAuditActions(): Promise<string[]>;
   listAudit(filters: AuditFilters): Promise<TenantAuditEvent[]>;
   listFeedback(): ReturnType<typeof listTenantFeedback>;
@@ -174,6 +179,22 @@ export function createTenantDb(ctx: Ctx, { db, client }: TenantDbDeps, opts: { l
       return (row ?? null) as never;
     };
     return {
+      listDonorEntries(donorId, offset, limit) {
+        const entries = tables.journalEntries;
+        const methods = tables.paymentMethods;
+        return d.select({
+          id: entries.id, entryDate: entries.entryDate, type: entries.type,
+          amount: entries.amount, memo: entries.memo, slipNumber: entries.slipNumber,
+          paymentMethod: methods.label,
+        }).from(entries).leftJoin(methods, and(
+          eq(methods.tenantId, tenantId),
+          eq(methods.id, entries.paymentMethodId),
+        )).where(and(
+          eq(entries.tenantId, tenantId),
+          eq(entries.donorId, donorId),
+          eq(entries.status, 'posted'),
+        )).orderBy(desc(entries.entryDate), desc(entries.id)).limit(limit).offset(offset);
+      },
       async select(table, where) {
         // the caller's condition is parenthesised: `a OR b` must not escape the tenant filter by precedence
         const cond = where ? and(eq(col(table), tenantId), sql`(${where})`) : eq(col(table), tenantId);

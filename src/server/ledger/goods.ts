@@ -28,6 +28,7 @@ import {
   type LedgerDeps,
   type PostEntryOpts,
   type ReceiptRow,
+  verifyEntryUploads,
 } from './post';
 import {
   distributeGoodsSchema,
@@ -185,6 +186,7 @@ function sameGoodsPayload(
   if (existingEntry.donorId !== (input.donorId ?? null)) return false;
   const expectedPayer = input.donorId ? null : (input.payerName ?? null);
   if (existingEntry.payerName !== expectedPayer) return false;
+  if (existingEntry.slipNumber !== (input.slipNumber ?? null)) return false;
   if (existingEntry.memo !== (input.memo ?? null)) return false;
   if (existingEntry.isInKind !== true) return false;
 
@@ -229,6 +231,7 @@ export async function receiveGoods(
     const unit = await requireGoodsUnit(ctx, deps, input.unitId);
 
     const tdb = createTenantDb(ctx, deps, { ledgerWriter: true });
+    const uploadsVerified = await verifyEntryUploads(tdb, ctx, input);
 
     const result = await tdb.write(async (w): Promise<ReceiveGoodsResultData> => {
       const tenantMeta = await w.tenantMeta();
@@ -331,6 +334,7 @@ export async function receiveGoods(
         amount,
         isInKind: true,
         memo: input.memo,
+        slipNumber: input.slipNumber ?? null,
         payerName,
         reversesEntryId: null,
         reversalReason: null,
@@ -388,6 +392,7 @@ export async function receiveGoods(
       const posted = await w.update(tables.journalEntries, entryId, { status: 'posted', postedAt: now });
       if (!posted) throw new Error('posted goods receipt entry missing after update');
 
+      if (input.attachments.length > 0 && !uploadsVerified) throw new LedgerError('INVALID_ATTACHMENT');
       for (const att of input.attachments) {
         await w.insert(tables.attachments, {
           id: ulid(),

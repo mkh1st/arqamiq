@@ -123,7 +123,20 @@ test('admin manages funds (D13 restricted lock), heads/sub-types (entry hiding +
   await page.getByTestId('settings-tab-paymentMethods').click();
   await page.getByTestId('add-pm-btn').click();
   await page.locator('select[name=type]').selectOption('bkash');
-  await page.locator('input[name=label]').fill('bKash Merchant');
+  const paymentLabel = page.locator('#pm-label');
+  await paymentLabel.click();
+  await paymentLabel.pressSequentially('bKash Personal');
+  await expect(paymentLabel).toHaveValue('bKash Personal');
+  await expect(paymentLabel).toBeFocused();
+  await page.locator('#pm-account').fill('01811000999');
+  await page.locator('input[name=donorTransferEnabled]').check();
+  await page.getByTestId('pm-save-btn').click();
+  await expect(page.getByTestId('pm-list')).toContainText('bKash Personal');
+
+  await page.getByTestId('add-pm-btn').click();
+  await page.locator('select[name=type]').selectOption('bkash');
+  await paymentLabel.fill('bKash Merchant');
+  await page.getByRole('dialog').locator('summary').click();
   await page.locator('input[name=accountNumber]').fill('01711000999');
   await page.locator('input[name=appKey]').fill('e2e-sandbox-key');
   await page.locator('input[name=appSecret]').fill('e2e-sandbox-secret');

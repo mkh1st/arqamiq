@@ -78,7 +78,9 @@ export function EntryForm({
   const [entryDate, setEntryDate] = useState(options.today);
   const [selectedDonor, setSelectedDonor] = useState<DonorDto | null>(null);
   const [payerName, setPayerName] = useState('');
+  const [slipNumber, setSlipNumber] = useState('');
   const [memo, setMemo] = useState('');
+  const [uploading, setUploading] = useState(false);
   const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
@@ -121,7 +123,10 @@ export function EntryForm({
   }
 
   function handleSelectMode(nextMode: EntryMode) {
-    if (nextMode !== mode) setAttachments([]);
+    if (nextMode !== mode) {
+      setAttachments([]);
+      setUploading(false);
+    }
     setMode(nextMode);
     setFormErr(null);
     setServerErr(null);
@@ -130,7 +135,10 @@ export function EntryForm({
   function handleSelectKind(next: 'income' | 'expense') {
     if (next === 'expense' && !options.canExpense) return;
     setKind(next);
-    if (next !== kind) setAttachments([]);
+    if (next !== kind) {
+      setAttachments([]);
+      setUploading(false);
+    }
     setSubtypeId(null);
     setFormErr(null);
     setServerErr(null);
@@ -149,6 +157,7 @@ export function EntryForm({
   }
 
   function handleReviewClick() {
+    if (uploading) return;
     setFormErr(null);
     setServerErr(null);
     if (!options.writable) return;
@@ -220,7 +229,8 @@ export function EntryForm({
         payerName: selectedDonor ? null : trimText(payerName) || null,
         entryDate: options.isCollector ? options.today : entryDate,
         memo: trimText(memo) || null,
-        attachments: [],
+        slipNumber: trimText(slipNumber) || null,
+        attachments,
         idempotencyKey,
       };
 
@@ -291,6 +301,7 @@ export function EntryForm({
             donorId: selectedDonor?.id ?? null,
             payerName: selectedDonor ? null : payerName.trim() || null,
             memo: memo.trim() || null,
+            slipNumber: trimText(slipNumber) || null,
             attachments,
             idempotencyKey,
           }
@@ -357,6 +368,7 @@ export function EntryForm({
     setSelectedDonor(null);
     setPayerName('');
     setMemo('');
+    setSlipNumber('');
     setAttachments([]);
     setFormErr(null);
     setServerErr(null);
@@ -566,28 +578,45 @@ export function EntryForm({
               </Suspense>
             )}
 
-            {/* Expense voucher upload section shown prominently on expense */}
-            {kind === 'expense' && (
-              <Suspense fallback={loading}>
-                <EntryVoucher title={t('voucherSection')} threshold={labels.voucherThreshold} required={needsVoucher && attachments.length === 0}>
-                  {localized(
-                    <AttachmentPicker
-                      expenseEntryKey={idempotencyKey}
-                      slug={options.slug}
-                      disabled={!options.writable}
-                      onRemoved={(r2Key) => setAttachments((current) => current.filter((attachment) => attachment.r2Key !== r2Key))}
-                      onUploaded={async (uploaded) => {
-                        setAttachments((prev) => [...prev, ...uploaded]);
-                        setFormErr(null);
-                      }}
-                    />
-                  )}
-                </EntryVoucher>
-              </Suspense>
-            )}
           </>
         )}
       </section>
+
+      {kind === 'income' && (
+        <label className="grid gap-1.5 text-sm font-medium text-slate-800">
+          {t('slipNumber')}
+          <input
+            name="slipNumber"
+            className="min-h-12 rounded-xl border border-slate-300 bg-white px-3 text-base"
+            maxLength={80}
+            value={slipNumber}
+            onChange={(event) => setSlipNumber(event.target.value)}
+          />
+        </label>
+      )}
+
+      <Suspense fallback={loading}>
+        <EntryVoucher
+          title={kind === 'expense' && mode === 'money' ? t('voucherSection') : t('attachmentSection')}
+          threshold={kind === 'expense' && mode === 'money' ? labels.voucherThreshold : undefined}
+          required={needsVoucher && attachments.length === 0}
+        >
+          {localized(
+            <AttachmentPicker
+              key={`${kind}:${mode}:${idempotencyKey}`}
+              entryKey={idempotencyKey}
+              slug={options.slug}
+              disabled={!options.writable}
+              onUploadingChange={setUploading}
+              onRemoved={(r2Key) => setAttachments((current) => current.filter((attachment) => attachment.r2Key !== r2Key))}
+              onUploaded={async (uploaded) => {
+                setAttachments((prev) => [...prev, ...uploaded]);
+                setFormErr(null);
+              }}
+            />
+          )}
+        </EntryVoucher>
+      </Suspense>
 
       {/* Expandable extra details: date, payer name, memo */}
       <section className="rounded-2xl border border-slate-200 bg-white">
@@ -632,7 +661,7 @@ export function EntryForm({
         <button
           type="button"
           data-testid="entry-review-btn"
-          disabled={!options.writable || availableHeads.length === 0}
+          disabled={!options.writable || uploading || availableHeads.length === 0}
           onClick={handleReviewClick}
           className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-brand px-5 text-base font-medium text-white transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50"
         >

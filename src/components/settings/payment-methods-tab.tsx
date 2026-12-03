@@ -56,6 +56,7 @@ export function PaymentMethodsTab({
   const [merchantSandbox, setMerchantSandbox] = useState(true);
   const [bkashCheckoutEnabled, setBkashCheckoutEnabled] = useState(false);
   const [donorTransferEnabled, setDonorTransferEnabled] = useState(false);
+  const supportsManualTransfer = type === 'bank' || type === 'bkash';
   const hasMerchantInput = Object.values(merchant).some((value) => (value ?? '').trim().length > 0) || Boolean(merchantWebhookSecret.trim());
   const canEnableCheckout = hasMerchantInput || (sheet.mode === 'edit' && sheet.pm.hasBkashMerchant);
   const [pending, setPending] = useState(false);
@@ -101,7 +102,7 @@ export function PaymentMethodsTab({
     const bkashMerchant = type === 'bkash' && hasMerchantInput
       ? { ...merchant, sandbox: merchantSandbox, webhookSecret: merchantWebhookSecret.trim() || undefined }
       : undefined;
-    const shareTransfer = (type === 'bank' || type === 'bkash') && donorTransferEnabled;
+    const shareTransfer = supportsManualTransfer && donorTransferEnabled;
     const checkoutFlag = type === 'bkash' ? bkashCheckoutEnabled : undefined;
     const res =
       sheet.mode === 'create'
@@ -301,14 +302,14 @@ export function PaymentMethodsTab({
             <Input
               id="pm-account"
               name="accountNumber"
-              required={(type === 'bank' || type === 'bkash') && donorTransferEnabled}
+              required={supportsManualTransfer && donorTransferEnabled}
               value={accountNumber}
               onChange={(e) => setAccountNumber(e.target.value)}
               placeholder={t('paymentMethods.accountNumberPlaceholder')}
             />
           </div>
 
-          {(type === 'bank' || type === 'bkash') && (
+          {supportsManualTransfer && (
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" name="donorTransferEnabled" checked={donorTransferEnabled}
                 onChange={(event) => setDonorTransferEnabled(event.target.checked)} />
@@ -317,58 +318,60 @@ export function PaymentMethodsTab({
           )}
 
           {type === 'bkash' && (
-            <fieldset className="flex flex-col gap-3 rounded-lg border border-slate-200 p-3">
-              <legend className="px-1 font-medium">{t('paymentMethods.merchant.title')}</legend>
-              <p className="text-sm text-slate-600">
-                {t(sheet.mode === 'edit' && sheet.pm.hasBkashMerchant
-                  ? 'paymentMethods.merchant.saved'
-                  : 'paymentMethods.merchant.help')}
-              </p>
-              {merchantFields.map((field) => (
-                <label key={field} className="flex flex-col gap-1 text-sm">
-                  {t(`paymentMethods.merchant.${field}`)}
+            <details open={sheet.mode === 'edit' && sheet.pm.hasBkashMerchant ? true : undefined} className="rounded-lg border border-slate-200 p-3">
+              <summary className="cursor-pointer font-medium">{t('paymentMethods.merchant.title')}</summary>
+              <div className="mt-3 flex flex-col gap-3">
+                <p className="text-sm text-slate-600">
+                  {t(sheet.mode === 'edit' && sheet.pm.hasBkashMerchant
+                    ? 'paymentMethods.merchant.saved'
+                    : 'paymentMethods.merchant.help')}
+                </p>
+                {merchantFields.map((field) => (
+                  <label key={field} className="flex flex-col gap-1 text-sm">
+                    {t(`paymentMethods.merchant.${field}`)}
+                    <Input
+                      type="password"
+                      autoComplete="new-password"
+                      name={field}
+                      maxLength={512}
+                      required={hasMerchantInput}
+                      value={merchant[field] ?? ''}
+                      onChange={(event) => setMerchant({ ...merchant, [field]: event.target.value })}
+                    />
+                  </label>
+                ))}
+                <label className="flex flex-col gap-1 text-sm">
+                  {t('paymentMethods.merchant.webhookSecret')}
                   <Input
                     type="password"
                     autoComplete="new-password"
-                    name={field}
+                    name="webhookSecret"
                     maxLength={512}
-                    required={hasMerchantInput}
-                    value={merchant[field] ?? ''}
-                    onChange={(event) => setMerchant({ ...merchant, [field]: event.target.value })}
+                    value={merchantWebhookSecret}
+                    onChange={(event) => setMerchantWebhookSecret(event.target.value)}
                   />
                 </label>
-              ))}
-              <label className="flex flex-col gap-1 text-sm">
-                {t('paymentMethods.merchant.webhookSecret')}
-                <Input
-                  type="password"
-                  autoComplete="new-password"
-                  name="webhookSecret"
-                  maxLength={512}
-                  value={merchantWebhookSecret}
-                  onChange={(event) => setMerchantWebhookSecret(event.target.value)}
-                />
-              </label>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  name="merchantSandbox"
-                  checked={merchantSandbox}
-                  onChange={(event) => setMerchantSandbox(event.target.checked)}
-                />
-                {t('paymentMethods.merchant.sandbox')}
-              </label>
-              <label className="flex min-h-11 items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  name="bkashCheckoutEnabled"
-                  checked={bkashCheckoutEnabled}
-                  disabled={!canEnableCheckout}
-                  onChange={(event) => setBkashCheckoutEnabled(event.target.checked)}
-                />
-                <span>{t('paymentMethods.merchant.checkoutEnabled')}</span>
-              </label>
-            </fieldset>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    name="merchantSandbox"
+                    checked={merchantSandbox}
+                    onChange={(event) => setMerchantSandbox(event.target.checked)}
+                  />
+                  {t('paymentMethods.merchant.sandbox')}
+                </label>
+                <label className="flex min-h-11 items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    name="bkashCheckoutEnabled"
+                    checked={bkashCheckoutEnabled}
+                    disabled={!canEnableCheckout}
+                    onChange={(event) => setBkashCheckoutEnabled(event.target.checked)}
+                  />
+                  <span>{t('paymentMethods.merchant.checkoutEnabled')}</span>
+                </label>
+              </div>
+            </details>
           )}
 
           <div className="flex gap-2 pt-1">

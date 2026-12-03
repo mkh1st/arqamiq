@@ -90,6 +90,7 @@ export const postIncomeSchema = z.object({
   type: z.literal('income'),
   ...baseEntryFields,
   donorId: optionalNullableText(64),
+  slipNumber: optionalNullableText(80).optional(),
   payerName: optionalNullableText(120),
 });
 
@@ -193,6 +194,7 @@ export const receiveGoodsSchema = z
     estimatedValue: z.union([z.null(), poishaAmountSchema]).optional().default(null),
     location: optionalNullableText(200),
     donorId: optionalNullableText(64),
+    slipNumber: optionalNullableText(80).optional(),
     payerName: optionalNullableText(120),
     entryDate: entryDateSchema.optional(),
     memo: optionalNullableText(500),
@@ -295,6 +297,7 @@ const baseOpenLoanSchema = z.object({
   dueOn: optionalNullableDate,
   note: optionalNullableText(500),
   idempotencyKey: idempotencyKeySchema,
+  attachments: z.array(attachmentInputSchema).max(5, 'tooMany').default([]),
 });
 
 export const receiveLoanSchema = baseOpenLoanSchema;
@@ -310,6 +313,7 @@ const baseLoanPaymentSchema = z.object({
   entryDate: entryDateSchema.optional(),
   memo: optionalNullableText(500),
   idempotencyKey: idempotencyKeySchema,
+  attachments: z.array(attachmentInputSchema).max(5, 'tooMany').default([]),
 });
 
 export const repayLoanSchema = baseLoanPaymentSchema;

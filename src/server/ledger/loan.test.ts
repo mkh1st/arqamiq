@@ -11,11 +11,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createClient, type Client } from '@libsql/client';
 import { drizzle } from 'drizzle-orm/libsql';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { migrateDb } from '@/db/migrate';
 import { resolveCtx, type Ctx, type CtxUser } from '@/db/repo';
 import * as schema from '@/db/schema';
 import { seedTenant } from '@/db/seed';
+import { createUploadPresign } from '@/server/uploads/service';
 import { getDashboardData } from '@/server/reports/dashboard';
 import {
   collectLoan,
@@ -693,5 +694,62 @@ describe('Loans: borrow, repay, lend, collect, receipts, reversals & isolation',
     const dash = await getDashboardData(tA.adminCtx, deps(), NOW);
     expect(dash.monthIncome).toBe(20_000);
     expect(dash.monthExpense).toBe(0);
+  });
+
+  it('links loan opening and repayment documents to their respective ledger entries', async () => {
+    const storage = {
+      R2_ACCOUNT_ID: 'loan-fixture',
+      R2_ACCESS_KEY_ID: 'fixture-access',
+      R2_SECRET_ACCESS_KEY: 'fixture-secret',
+      R2_BUCKET: 'fixture-loan-files',
+    };
+    const ctx = tA.cashierCtx;
+    const mime = 'application/pdf';
+    const sizeBytes = 250;
+    for (const [name, value] of Object.entries(storage)) vi.stubEnv(name, value);
+    const head = vi.fn(async () => new Response(null, {
+      headers: { 'content-type': mime, 'content-length': String(sizeBytes) },
+    }));
+    vi.stubGlobal('fetch', head);
+
+    async function attachment(entryKey: string) {
+      const result = await createUploadPresign(ctx, storage, { entryKey, mime, sizeBytes }, NOW);
+      if (!result.ok) throw new Error('Failed to presign loan attachment');
+      return { r2Key: result.data.r2Key, mime, sizeBytes };
+    }
+
+    try {
+      const openKey = key('loan-proof');
+      const openDocument = await attachment(openKey);
+      const opened = await receiveLoan(ctx, deps(), {
+        fundId: tA.gfId, partyId: tA.partyPersonId, paymentMethodId: tA.cashId,
+        principal: 10_000, idempotencyKey: openKey, attachments: [openDocument],
+      }, { now: NOW });
+      if (!opened.ok) throw new Error(opened.code);
+
+      const settleKey = key('repay-proof');
+      const settlementDocument = await attachment(settleKey);
+      const settlement = {
+        loanId: opened.data.loan.id, paymentMethodId: tA.cashId, amount: 5_000,
+        idempotencyKey: settleKey, attachments: [settlementDocument],
+      };
+      const settled = await repayLoan(ctx, deps(), settlement, { now: NOW });
+      if (!settled.ok) throw new Error(settled.code);
+
+      for (const [entryId, document] of [
+        [opened.data.entry.id, openDocument], [settled.data.entry.id, settlementDocument],
+      ] as const) {
+        expect(await rows('SELECT r2_key FROM attachments WHERE tenant_id = ? AND entity_type = ? AND entity_id = ?', [
+          tA.tenantId, 'journal_entry', entryId,
+        ])).toEqual([{ r2_key: document.r2Key }]);
+      }
+      expect(await repayLoan(ctx, deps(), settlement, { now: NOW })).toMatchObject({ ok: true, data: { replay: true } });
+      expect(await repayLoan(ctx, deps(), { ...settlement, attachments: [] }, { now: NOW }))
+        .toEqual({ ok: false, code: 'IDEMPOTENCY_CONFLICT' });
+      expect(head).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
   });
 });

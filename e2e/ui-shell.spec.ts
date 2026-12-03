@@ -53,9 +53,9 @@ test('AppShell responsive nav: BottomNav (<1024px) & sidebar (>=1024px), Money +
   expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no horizontal scroll').toBeLessThanOrEqual(vw);
 
   // Brand colour from concept-logo.jpg (#134e35 = rgb(19, 78, 53)) applied to primary CTA
-  const ctaBg = await page.getByTestId('tenant-uploads-link').evaluate((el) => getComputedStyle(el).backgroundColor);
+  const ctaBg = await page.getByTestId('dash-new-entry-link').evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(ctaBg).toBe('rgb(19, 78, 53)');
-  const ctaBox = (await page.getByTestId('tenant-uploads-link').boundingBox())!;
+  const ctaBox = (await page.getByTestId('dash-new-entry-link').boundingBox())!;
   expect(ctaBox.height).toBeGreaterThanOrEqual(44);
 
   // Fund balances render with Bangla digits and tabular-nums

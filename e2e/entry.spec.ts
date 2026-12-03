@@ -206,7 +206,7 @@ test('expense requires a verified voucher and blocks overdraft (I6)', async ({ p
   });
   try {
     await page.getByTestId('entry-type-income').click();
-    await expect(page.getByTestId('upload-file-input')).toHaveCount(0);
+    await expect(page.getByTestId('upload-file-input')).toHaveCount(1);
   } finally {
     releaseFirstUpload();
   }

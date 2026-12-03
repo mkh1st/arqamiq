@@ -36,6 +36,7 @@ export default async function TenantDonorsPage({
         slug={ctx.tenant.slug}
         locale={lang}
         writable={ctx.writable}
+        canViewHistory={can(ctx, 'report.all')}
         canManage={can(ctx, 'donor.manage')}
         canResetPin={can(ctx, 'donor.pin.reset')}
         initialDonors={initialDonors}

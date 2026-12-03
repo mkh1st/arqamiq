@@ -30,7 +30,7 @@ BEGIN
   -- only the status/posted_at may change during posting
   SELECT RAISE(ABORT, 'LEDGER:POST_CHANGES_FIELDS')
   WHERE NEW.amount <> OLD.amount OR NEW.tenant_id <> OLD.tenant_id OR NEW.entry_date <> OLD.entry_date
-     OR NEW.type <> OLD.type OR NEW.posted_at IS NULL;
+     OR NEW.type <> OLD.type OR NEW.slip_number IS NOT OLD.slip_number OR NEW.posted_at IS NULL;
 
   -- I1: Σdebit = Σcredit, ≥ 2 lines (except an unvalued goods memo receipt: 0 lines, amount 0)
   SELECT RAISE(ABORT, 'LEDGER:UNBALANCED')

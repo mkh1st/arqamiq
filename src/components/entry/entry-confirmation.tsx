@@ -130,7 +130,7 @@ export function EntryConfirmation({
               </dd>
             </>
           )}
-          {mode === 'money' && attachmentCount > 0 && (
+          {attachmentCount > 0 && (
             <>
               <dt className="text-slate-500">{t('confirmFields.attachments')}</dt>
               <dd className="text-right font-medium tabular-nums text-slate-900">{attachmentCount}</dd>

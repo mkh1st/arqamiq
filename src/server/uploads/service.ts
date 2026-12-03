@@ -48,18 +48,19 @@ export async function createUploadPresign(
     assertWritable(ctx);
     requireRole(ctx, 'collector');
     const cfg = readR2Env(env);
-    const { expenseEntryKey, mime, sizeBytes } = parsed.data;
+    const { entryKey, expenseEntryKey, mime, sizeBytes } = parsed.data;
     const baseKey = buildR2ObjectKey(ctx.tenant.id, mime, now);
     if (expenseEntryKey) requireCan(ctx, 'entry.expense', {}, now);
-    const r2Key = expenseEntryKey
-      ? bindVoucherKey(cfg, { r2Key: baseKey, mime, sizeBytes }, ctx.user.id, ctx.actor.id, expenseEntryKey)
+    const boundKey = expenseEntryKey ?? entryKey;
+    const r2Key = boundKey
+      ? bindVoucherKey(cfg, { r2Key: baseKey, mime, sizeBytes }, ctx.user.id, ctx.actor.id, boundKey)
       : baseKey;
     const url = signR2Url(cfg, {
       method: 'PUT',
       key: r2Key,
       contentType: parsed.data.mime,
       contentLength: parsed.data.sizeBytes,
-      createOnly: Boolean(expenseEntryKey),
+      createOnly: Boolean(boundKey),
       expiresInSec: MAX_PUT_EXPIRES_SEC,
       now,
     });
@@ -69,7 +70,7 @@ export async function createUploadPresign(
         url,
         r2Key,
         method: 'PUT',
-        headers: expenseEntryKey ? { 'Content-Type': mime, 'If-None-Match': '*' } : { 'Content-Type': mime },
+        headers: boundKey ? { 'Content-Type': mime, 'If-None-Match': '*' } : { 'Content-Type': mime },
         expiresInSec: MAX_PUT_EXPIRES_SEC,
       },
     };

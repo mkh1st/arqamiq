@@ -11,6 +11,7 @@ import * as schema from '@/db/schema';
 import { seedTenant } from '@/db/seed';
 import { withWrite } from '@/db/write';
 import { postEntry } from '@/server/ledger/post';
+import { createUploadPresign } from '@/server/uploads/service';
 import {
   evaluateCronHealth,
   handleIntegrityCron,
@@ -143,6 +144,8 @@ async function mustPost(
     headId: string;
     paymentMethodId: string;
     amount: number;
+    idempotencyKey?: string;
+    slipNumber?: string;
     attachments?: { r2Key: string; mime: 'image/webp'; sizeBytes: number }[];
   },
 ) {
@@ -152,7 +155,7 @@ async function mustPost(
     {
       ...input,
       entryDate: ENTRY_DATE,
-      idempotencyKey: nextId('idem'),
+      idempotencyKey: input.idempotencyKey ?? nextId('idem'),
     },
     { now: NOW },
   );
@@ -166,14 +169,31 @@ describe('Nightly integrity checks (runIntegrityChecks)', () => {
     try {
       const tenantId = 't-restore';
       const tenant = await seedTenantWithAdmin(h, tenantId, 'restore-fixture');
-      const r2Key = `${tenantId}/2026/11/01K3SS2X9A3RZBD6P0AZ8H7713.webp`;
+      const storage = {
+        R2_ACCOUNT_ID: 'restore-fixture',
+        R2_ACCESS_KEY_ID: 'restore-access',
+        R2_SECRET_ACCESS_KEY: 'restore-secret',
+        R2_BUCKET: 'restore-vouchers',
+      };
+      for (const [name, value] of Object.entries(storage)) vi.stubEnv(name, value);
+      const entryKey = nextId('idem');
+      const mime = 'image/webp';
+      const sizeBytes = 200;
+      const presign = await createUploadPresign(tenant.ctx, storage, { entryKey, mime, sizeBytes }, NOW);
+      if (!presign.ok) throw new Error('Failed to create snapshot upload fixture');
+      const { r2Key } = presign.data;
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(null, {
+        headers: { 'content-type': mime, 'content-length': String(sizeBytes) },
+      })));
       await mustPost(h, tenant.ctx, {
         type: 'income',
         fundId: tenant.gfId,
         headId: tenant.donHeadId,
         paymentMethodId: tenant.cashId,
         amount: 50_000,
-        attachments: [{ r2Key, mime: 'image/webp', sizeBytes: 200 }],
+        idempotencyKey: entryKey,
+        slipNumber: 'SLIP-2026',
+        attachments: [{ r2Key, mime, sizeBytes }],
       });
       const snapshot = path.join(h.dir, 'restored.db').split(path.sep).join('/');
       await h.exec('VACUUM INTO ?', [snapshot]);
@@ -189,6 +209,7 @@ describe('Nightly integrity checks (runIntegrityChecks)', () => {
       try {
         expect((await client.execute('PRAGMA integrity_check')).rows[0]?.integrity_check).toBe('ok');
         expect((await client.execute('SELECT r2_key FROM attachments')).rows[0]?.r2_key).toBe(r2Key);
+        expect((await client.execute('SELECT slip_number FROM journal_entries')).rows[0]?.slip_number).toBe('SLIP-2026');
         expect((await client.execute('SELECT COUNT(*) AS count FROM receipts')).rows[0]?.count).toBe(1);
         expect((await client.execute("SELECT balance FROM ledger_accounts WHERE type = 'asset_cash'")).rows[0]?.balance).toBe(50_000);
         const db = drizzle(client, { schema });
@@ -204,6 +225,8 @@ describe('Nightly integrity checks (runIntegrityChecks)', () => {
         client.close();
       }
     } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
       await h.close();
     }
   });

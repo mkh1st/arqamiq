@@ -16,6 +16,9 @@ import {
   type LedgerDeps,
   type PostEntryOpts,
   type ReceiptRow,
+  attachmentFingerprint,
+  insertEntryAttachments,
+  verifyEntryUploads,
 } from './post';
 import {
   collectLoanSchema,
@@ -349,6 +352,7 @@ async function openLoan(
     requireRole(ctx, 'cashier');
 
     const tdb = createTenantDb(ctx, deps, { ledgerWriter: true });
+    const uploadsVerified = await verifyEntryUploads(tdb, ctx, input);
     const result = await tdb.write(async (w): Promise<OpenLoanResultData> => {
       const tenantMeta = await w.tenantMeta();
       if (tenantMeta.status !== 'active') throw new LedgerError('TENANT_SUSPENDED');
@@ -368,6 +372,13 @@ async function openLoan(
         }
         const [existingLoan] = await w.select(tables.loans, eq(tables.loans.openEntryId, existingEntry.id));
         if (!existingLoan || !sameOpenPayload(existingEntry, existingLoan, entryType, direction, input)) {
+          throw new LedgerError('IDEMPOTENCY_CONFLICT');
+        }
+        const storedAttachments = await w.select(tables.attachments, and(
+          eq(tables.attachments.entityType, 'journal_entry'),
+          eq(tables.attachments.entityId, existingEntry.id),
+        ));
+        if (JSON.stringify(attachmentFingerprint(storedAttachments)) !== JSON.stringify(attachmentFingerprint(input.attachments))) {
           throw new LedgerError('IDEMPOTENCY_CONFLICT');
         }
         const [receipt] = await w.select(tables.receipts, eq(tables.receipts.entryId, existingEntry.id));
@@ -446,6 +457,8 @@ async function openLoan(
       });
 
       const posted = await w.update(tables.journalEntries, entryId, { status: 'posted', postedAt: now });
+      if (input.attachments.length > 0 && !uploadsVerified) throw new LedgerError('INVALID_ATTACHMENT');
+      await insertEntryAttachments(w, ctx, entryId, input.attachments, now);
       if (!posted) throw new Error('posted loan entry missing after update');
 
       const loan = await w.insert(tables.loans, {
@@ -531,6 +544,7 @@ async function settleLoanPayment(
     requireRole(ctx, 'cashier');
 
     const tdb = createTenantDb(ctx, deps, { ledgerWriter: true });
+    const uploadsVerified = await verifyEntryUploads(tdb, ctx, input);
     const result = await tdb.write(async (w): Promise<SettleLoanPaymentResultData> => {
       const tenantMeta = await w.tenantMeta();
       if (tenantMeta.status !== 'active') throw new LedgerError('TENANT_SUSPENDED');
@@ -563,6 +577,13 @@ async function settleLoanPayment(
           throw new LedgerError('IDEMPOTENCY_CONFLICT');
         }
         const existingLoan = await w.require(tables.loans, existingLp.loanId);
+        const storedAttachments = await w.select(tables.attachments, and(
+          eq(tables.attachments.entityType, 'journal_entry'),
+          eq(tables.attachments.entityId, existingEntry.id),
+        ));
+        if (JSON.stringify(attachmentFingerprint(storedAttachments)) !== JSON.stringify(attachmentFingerprint(input.attachments))) {
+          throw new LedgerError('IDEMPOTENCY_CONFLICT');
+        }
         const [receipt] = await w.select(tables.receipts, eq(tables.receipts.entryId, existingEntry.id));
         return {
           loan: existingLoan,
@@ -660,6 +681,8 @@ async function settleLoanPayment(
       });
 
       const posted = await w.update(tables.journalEntries, entryId, { status: 'posted', postedAt: now });
+      if (input.attachments.length > 0 && !uploadsVerified) throw new LedgerError('INVALID_ATTACHMENT');
+      await insertEntryAttachments(w, ctx, entryId, input.attachments, now);
       if (!posted) throw new Error('posted loan payment entry missing after update');
 
       const payment = await w.insert(tables.loanPayments, {

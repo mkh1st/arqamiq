@@ -20,16 +20,18 @@ interface PreviewItem extends UploadedAttachment {
 
 interface AttachmentPickerProps {
   slug: string;
+  entryKey?: string;
   expenseEntryKey?: string;
   disabled?: boolean;
   maxFiles?: number;
+  onUploadingChange?: (uploading: boolean) => void;
   onUploaded?: (items: UploadedAttachment[]) => Promise<void> | void;
   onRemoved?: (r2Key: string) => void;
 }
 
 const KNOWN_UPLOAD_ERRORS = new Set(['FORBIDDEN', 'TENANT_SUSPENDED', 'READ_ONLY', 'INVALID_INPUT', 'SERVER_ERROR']);
 
-export function AttachmentPicker({ slug, expenseEntryKey, disabled = false, maxFiles = 5, onUploaded, onRemoved }: AttachmentPickerProps) {
+export function AttachmentPicker({ slug, entryKey, expenseEntryKey, disabled = false, maxFiles = 5, onUploadingChange, onUploaded, onRemoved }: AttachmentPickerProps) {
   const t = useTranslations('uploads');
   const inputId = useId();
   const cameraId = useId();
@@ -61,6 +63,7 @@ export function AttachmentPicker({ slug, expenseEntryKey, disabled = false, maxF
     if (!file || disabled) return;
 
     setErrorMsg(null);
+    onUploadingChange?.(true);
     setStage('compressing');
     const createdPreviews: string[] = [];
     let previewsKept = false;
@@ -79,7 +82,7 @@ export function AttachmentPicker({ slug, expenseEntryKey, disabled = false, maxF
         const presignRes = await fetch('/api/upload/presign', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ slug, mime: part.mime, sizeBytes: part.sizeBytes, expenseEntryKey }),
+          body: JSON.stringify({ slug, mime: part.mime, sizeBytes: part.sizeBytes, entryKey, expenseEntryKey }),
         });
         const presignJson = (await presignRes.json().catch(() => null)) as
           | { ok: true; data: { url: string; r2Key: string; headers: Record<string, string> } }
@@ -135,7 +138,10 @@ export function AttachmentPicker({ slug, expenseEntryKey, disabled = false, maxF
       if (!previewsKept) {
         for (const url of createdPreviews) URL.revokeObjectURL(url);
       }
-      if (mounted.current) setStage('idle');
+      if (mounted.current) {
+        setStage('idle');
+        onUploadingChange?.(false);
+      }
     }
   }
 

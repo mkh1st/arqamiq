@@ -71,7 +71,7 @@ test('dashboard shows live fund balances, month income vs expense after posting 
   await expect(page.getByTestId('dash-pending-transfers')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no horizontal scroll').toBeLessThanOrEqual(vw);
 
-  for (const tid of ['tenant-uploads-link', 'dash-new-entry-link', 'to-profile']) {
+  for (const tid of ['dash-new-entry-link', 'to-profile']) {
     const box = (await page.getByTestId(tid).boundingBox())!;
     expect(box.height, `${tid} height >= 44`).toBeGreaterThanOrEqual(44);
   }

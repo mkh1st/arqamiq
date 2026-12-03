@@ -427,6 +427,7 @@ export const journalEntries = sqliteTable(
     amount: money('amount'), // total debits (poisha), for display
     isInKind: integer('is_in_kind', { mode: 'boolean' }).notNull().default(false),
     memo: text('memo'),
+    slipNumber: text('slip_number'),
     payerName: text('payer_name'), // walk-in donor without a donor record
     reversesEntryId: text('reverses_entry_id').references((): AnySQLiteColumn => journalEntries.id),
     reversalReason: text('reversal_reason'),

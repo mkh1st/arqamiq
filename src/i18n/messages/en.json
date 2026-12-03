@@ -501,6 +501,8 @@
     }
   },
   "entry": {
+    "attachmentSection": "Attachment (optional)",
+    "slipNumber": "Receipt / slip number (optional)",
     "title": "New ledger entry",
     "readOnlyNotice": "New entries cannot be recorded in your current mode.",
     "goodsComingSoon": "In-kind goods entry arrives in Phase P7.",
@@ -1139,6 +1141,8 @@
     }
   },
   "donors": {
+    "history": {"paymentMethod": "Payment method", "slipNumber": "Receipt / slip number", "title": "Transactions", "date": "Date", "type": "Type", "amount": "Amount", "note": "Note", "previous": "Previous", "next": "Next", "empty": "No transactions yet."},
+    "table": { "status": "Status", "actions": "Actions" },
     "title": "Donors",
     "subtitle": "Manage donor directory, Donor IDs, and portal PINs.",
     "searchPlaceholder": "Search by name, mobile, or Donor ID...",

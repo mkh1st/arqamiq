@@ -1,0 +1,1 @@
+ALTER TABLE `journal_entries` ADD `slip_number` text;

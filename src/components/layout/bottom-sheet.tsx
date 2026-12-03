@@ -1,7 +1,7 @@
 'use client';
 
 import { X } from 'lucide-react';
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 export interface BottomSheetProps {
@@ -23,6 +23,8 @@ export function BottomSheet({ open, onClose, title, description, closeLabel, chi
   const descId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
 
+  const closeOnEscape = useEffectEvent(onClose);
+
   useEffect(() => {
     if (!open) return;
     const prevFocus = document.activeElement as HTMLElement | null;
@@ -32,7 +34,7 @@ export function BottomSheet({ open, onClose, title, description, closeLabel, chi
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        closeOnEscape();
       }
     };
     document.addEventListener('keydown', onKey);
@@ -41,7 +43,7 @@ export function BottomSheet({ open, onClose, title, description, closeLabel, chi
       document.removeEventListener('keydown', onKey);
       prevFocus?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

@@ -18,6 +18,7 @@ import {
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useId, useMemo, useState } from 'react';
+import { Link } from '@/i18n/navigation';
 import { BottomSheet } from '@/components/layout/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -73,6 +74,7 @@ export function DonorsView({
   locale,
   writable,
   canManage,
+  canViewHistory,
   canResetPin,
   initialDonors,
 }: {
@@ -80,6 +82,7 @@ export function DonorsView({
   locale: 'bn' | 'en';
   writable: boolean;
   canManage: boolean;
+  canViewHistory: boolean;
   canResetPin: boolean;
   initialDonors: DonorDto[];
 }) {
@@ -386,24 +389,36 @@ export function DonorsView({
       {visibleDonors.length === 0 ? (
         <EmptyState title={donors.length === 0 ? t('empty') : t('emptySearch')} />
       ) : (
-        <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2" data-testid="donor-list">
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+          <table className="w-full text-left text-sm" data-testid="donor-list">
+            <thead className="border-b bg-slate-50 text-slate-700">
+              <tr>
+                <th scope="col" className="px-3 py-2">{t('form.nameLabel')}</th>
+                <th scope="col" className="px-3 py-2">{t('table.status')}</th>
+                {(canManage || canResetPin) && <th scope="col" className="px-3 py-2">{t('table.actions')}</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
           {visibleDonors.map((d) => {
             const primary = displayName({ name: d.name, nameBn: d.nameBn }, locale);
             const secondary = d.nameBn && d.nameBn !== primary ? d.nameBn : d.name !== primary ? d.name : null;
 
             return (
-              <li
+              <tr
                 key={d.id}
                 data-testid={`donor-card-${d.id}`}
                 className={cn(
-                  'flex flex-col justify-between gap-3 rounded-2xl border bg-white p-4 shadow-2xs',
-                  d.isActive ? 'border-slate-200' : 'border-slate-200 bg-slate-50/80 opacity-80',
+                  !d.isActive && 'bg-slate-50/80 opacity-80',
                 )}
               >
-                <div className="flex flex-col gap-2">
+                <td className="min-w-36 px-3 py-2 align-top">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <p className="text-base font-semibold text-slate-900">{primary}</p>
+                      {canViewHistory ? (
+                        <Link className="inline-flex min-h-11 items-center font-semibold text-brand underline" href={`/t/${slug}/donors/${d.id}`}>
+                          {primary}
+                        </Link>
+                      ) : <p className="font-semibold text-slate-900">{primary}</p>}
                       {secondary && <p className="text-xs text-slate-500">{secondary}</p>}
                     </div>
                     <span
@@ -414,7 +429,29 @@ export function DonorsView({
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-col gap-1 text-sm text-slate-600">
+                    {d.mobile && (
+                      <span className="inline-flex items-center gap-1.5 tabular-nums">
+                        <Phone aria-hidden="true" className="size-3.5 shrink-0 text-slate-400" />
+                        <span>{d.mobile}</span>
+                      </span>
+                    )}
+                    {d.email && (
+                      <span className="inline-flex items-center gap-1.5 break-all">
+                        <Mail aria-hidden="true" className="size-3.5 shrink-0 text-slate-400" />
+                        <span>{d.email}</span>
+                      </span>
+                    )}
+                    {d.address && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <MapPin aria-hidden="true" className="size-3.5 shrink-0 text-slate-400" />
+                        <span>{d.address}</span>
+                      </span>
+                    )}
+                  </div>
+                </td>
+                <td className="px-3 py-2 align-top">
+                  <div className="flex flex-col items-start gap-1">
                     <span
                       className={cn(
                         'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium',
@@ -440,30 +477,11 @@ export function DonorsView({
                     </span>
                   </div>
 
-                  <div className="flex flex-col gap-1 text-sm text-slate-600">
-                    {d.mobile && (
-                      <span className="inline-flex items-center gap-1.5 tabular-nums">
-                        <Phone aria-hidden="true" className="size-3.5 shrink-0 text-slate-400" />
-                        <span>{d.mobile}</span>
-                      </span>
-                    )}
-                    {d.email && (
-                      <span className="inline-flex items-center gap-1.5 break-all">
-                        <Mail aria-hidden="true" className="size-3.5 shrink-0 text-slate-400" />
-                        <span>{d.email}</span>
-                      </span>
-                    )}
-                    {d.address && (
-                      <span className="inline-flex items-center gap-1.5">
-                        <MapPin aria-hidden="true" className="size-3.5 shrink-0 text-slate-400" />
-                        <span>{d.address}</span>
-                      </span>
-                    )}
-                  </div>
-                </div>
+                </td>
 
                 {(canManage || canResetPin) && (
-                  <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-2.5">
+                  <td className="px-3 py-2 align-top">
+                    <div className="flex flex-wrap gap-1">
                     {canManage && (
                       <Button
                         type="button"
@@ -503,12 +521,15 @@ export function DonorsView({
                         <span>{d.isActive ? t('deactivateBtn') : t('activateBtn')}</span>
                       </Button>
                     )}
-                  </div>
+                    </div>
+                  </td>
                 )}
-              </li>
+              </tr>
             );
           })}
-        </ul>
+            </tbody>
+          </table>
+        </div>
       )}
 
       {/* Create / Edit Donor BottomSheet */}

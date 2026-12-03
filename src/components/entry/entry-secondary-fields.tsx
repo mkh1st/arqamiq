@@ -193,19 +193,19 @@ export function EntryDetails({ options, entryDate, memo, setEntryDate, setMemo, 
 
 export function EntryVoucher({ title, threshold, required, children }: {
   title: string;
-  threshold: string;
+  threshold?: string;
   required: boolean;
   children: ReactNode;
 }) {
   return (
     <div data-testid="entry-voucher-box" className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
       <span className="text-sm font-semibold text-slate-900">{title}</span>
-      <p
+      {threshold && <p
         data-testid="voucher-threshold-hint"
         className={required ? 'text-sm font-medium text-expense' : 'text-sm text-slate-600'}
       >
         {threshold}
-      </p>
+      </p>}
       {children}
     </div>
   );
