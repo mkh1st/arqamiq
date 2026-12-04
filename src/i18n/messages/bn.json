@@ -644,6 +644,7 @@
       "extraDonation": "অতিরিক্ত দান",
       "memo": "নোট",
       "attachment": "পেমেন্টের সংযুক্তি",
+      "attachmentLink": "সংযুক্তি {index, number}",
       "verifyScan": "যাচাই করতে QR স্ক্যান করুন",
       "goodsItem": "পণ্য",
       "goodsQuantity": "পণ্যের পরিমাণ",
@@ -666,6 +667,7 @@
       "backToWorkspace": "প্রতিষ্ঠানে ফিরুন"
     },
     "pdfError": "PDF তৈরি করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।",
+    "pdfAttachmentMissing": "রসিদের পিডিএফ ডাউনলোড হয়েছে। সংযুক্তিটি পাওয়া যায়নি।",
     "whatsappGreeting": "{institution} — রসিদ {receiptNo} ({amount})। যাচাই লিংক: {url}",
     "rotateLink": {
       "button": "পাবলিক লিংক পরিবর্তন করুন",

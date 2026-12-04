@@ -644,6 +644,7 @@
       "extraDonation": "Extra donation",
       "memo": "Note",
       "attachment": "Payment attachment",
+      "attachmentLink": "Attachment {index, number}",
       "verifyScan": "Scan QR to verify",
       "goodsItem": "Goods item",
       "goodsQuantity": "Quantity",
@@ -666,6 +667,7 @@
       "backToWorkspace": "Back to institution"
     },
     "pdfError": "Could not create PDF. Please try again.",
+    "pdfAttachmentMissing": "The receipt PDF was downloaded. The attachment was unavailable.",
     "whatsappGreeting": "{institution} — Receipt {receiptNo} ({amount}). Verify: {url}",
     "rotateLink": {
       "button": "Rotate public link",

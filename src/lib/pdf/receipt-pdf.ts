@@ -290,14 +290,13 @@ export async function generateReceiptPdfBlob(
   locale: 'bn' | 'en',
   shareUrl: string,
   labels: ReceiptPdfLabels,
-  attachmentSrc?: string,
+  attachmentImage?: string,
 ): Promise<Blob> {
-  const [pdfMakeMod, fontBase64, helvetica, attachmentImage] = await Promise.all([
+  const [pdfMakeMod, fontBase64, helvetica] = await Promise.all([
     import('pdfmake/build/pdfmake'),
     loadBengaliFontBase64(),
     // @ts-expect-error pdfmake does not declare its standard-font browser containers.
     import('pdfmake/build/standard-fonts/Helvetica.js') as Promise<{ default: TFontContainer }>,
-    attachmentSrc ? loadReceiptImage(attachmentSrc) : undefined,
   ]);
 
   const pdfMake = (pdfMakeMod.default ?? pdfMakeMod) as typeof import('pdfmake');
@@ -324,8 +323,9 @@ export async function downloadReceiptPdf(
   shareUrl: string,
   labels: ReceiptPdfLabels,
   attachmentSrc?: string,
-): Promise<Blob> {
-  const blob = await generateReceiptPdfBlob(receipt, locale, shareUrl, labels, attachmentSrc);
+): Promise<{ attachmentMissing: boolean }> {
+  const attachmentImage = attachmentSrc ? await loadReceiptImage(attachmentSrc).catch(() => undefined) : undefined;
+  const blob = await generateReceiptPdfBlob(receipt, locale, shareUrl, labels, attachmentImage);
   triggerBlobDownload(blob, `${receipt.receiptNo}.pdf`);
-  return blob;
+  return { attachmentMissing: !!attachmentSrc && !attachmentImage };
 }

@@ -18,6 +18,7 @@ export interface ReceiptViewProps {
   staffMemo?: string | null;
   slipNumber?: string | null;
   attachmentSrc?: string;
+  otherAttachmentSources?: string[];
   /** Passed only on authenticated staff views so share auditing & donor lookup work safely. */
   tenantSlug?: string;
   receiptId?: string;
@@ -36,6 +37,7 @@ export async function ReceiptView({
   staffMemo,
   slipNumber,
   attachmentSrc,
+  otherAttachmentSources,
   tenantSlug,
   receiptId,
   donorMobile,
@@ -274,6 +276,19 @@ export async function ReceiptView({
             <p className="text-xs leading-relaxed text-slate-600">{t('labels.verifyScan')}</p>
           </div>
         </footer>
+
+        {!!otherAttachmentSources?.length && (
+          <ul className="no-print mt-3 flex flex-wrap gap-2">
+            {otherAttachmentSources.map((src, index) => (
+              <li key={src}>
+                <a href={src} target="_blank" rel="noopener noreferrer"
+                  className="inline-flex min-h-11 items-center rounded-lg border px-3 text-sm text-brand">
+                  {t('labels.attachmentLink', { index: index + 1 })}
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
 
         {receipt.banglaQr && (
           <div data-testid="receipt-bangla-qr" className="no-print mt-4 border-t border-dashed border-slate-200 pt-4">

@@ -60,6 +60,7 @@ export interface PublicReceiptDto {
 export interface TenantReceiptDto extends PublicReceiptDto {
   slipNumber: string | null;
   imageAttachmentId: string | null;
+  otherAttachmentIds: string[];
   receiptId: string;
   entryId: string;
   memo: string | null;
@@ -294,6 +295,7 @@ export async function getTenantReceiptById(
     eq(tables.attachments.entityId, res.entryId),
   ));
   const images = attachments.filter((attachment) => attachment.mime.startsWith('image/'));
+  const imageAttachmentId = images.length === 1 ? images[0]!.id : null;
 
   return {
     ...res.dto,
@@ -301,7 +303,8 @@ export async function getTenantReceiptById(
     entryId: res.entryId,
     memo: res.memo,
     slipNumber: res.slipNumber,
-    imageAttachmentId: images.length === 1 ? images[0]!.id : null,
+    imageAttachmentId,
+    otherAttachmentIds: attachments.filter((attachment) => attachment.id !== imageAttachmentId).map(({ id }) => id),
     donorMobile: res.donorMobile,
     canReverse: !res.dto.isVoided && can(ctx, 'entry.reverse', { createdBy: res.createdBy, postedAt: res.postedAt ?? undefined }, now),
   };

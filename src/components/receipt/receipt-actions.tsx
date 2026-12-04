@@ -76,7 +76,7 @@ export function ReceiptActions({
 
   const pdfLabels = useMemo(
     () => ({
-      receiptTitle: slipNumber ? `${t('title')} / ${slipNumber}` : t('pdfTitle'),
+      receiptTitle: t('pdfTitle'),
       voidWatermark: t('voidWatermark'),
       receiptNoLabel: t('labels.receiptNo'),
       dateLabel: t('labels.date'),
@@ -97,7 +97,7 @@ export function ReceiptActions({
       loanReceiveLabel: t('labels.loanReceive'),
       loanCollectLabel: t('labels.loanCollect'),
     }),
-    [t, receipt.goods?.isValued, slipNumber],
+    [t, receipt.goods?.isValued],
   );
 
   async function handlePreparePdfFile(): Promise<{ file: File; blob: Blob }> {
@@ -113,7 +113,11 @@ export function ReceiptActions({
     setDownloading(true);
     try {
       const { downloadReceiptPdf } = await import('@/lib/pdf/receipt-pdf');
-      await downloadReceiptPdf(receipt, locale, shareUrl, pdfLabels, attachmentSrc);
+      const { attachmentMissing } = await downloadReceiptPdf(receipt, locale, shareUrl, {
+        ...pdfLabels,
+        receiptTitle: slipNumber ? `${t('title')} / ${slipNumber}` : pdfLabels.receiptTitle,
+      }, attachmentSrc);
+      if (attachmentMissing) setPdfErr(t('pdfAttachmentMissing'));
     } catch {
       setPdfErr(t('pdfError'));
     } finally {

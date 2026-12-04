@@ -77,6 +77,7 @@ export default async function StaffReceiptPage({
         staffMemo={receipt.memo}
         slipNumber={receipt.slipNumber}
         attachmentSrc={receipt.imageAttachmentId ? attachmentUrl(ctx.tenant.slug, receipt.imageAttachmentId) : undefined}
+        otherAttachmentSources={receipt.otherAttachmentIds.map((id) => attachmentUrl(ctx.tenant.slug, id))}
         tenantSlug={ctx.tenant.slug}
         receiptId={receipt.receiptId}
         donorMobile={receipt.donorMobile}
