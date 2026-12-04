@@ -32,7 +32,8 @@
       "2026-12-03: Entry fund pills wrap without horizontal scrolling, restricted status has a lock icon and localized accessible name, and Cash/Goods labels stay on one line. Shared skeletons retain immediate appearance and use a softer pulse. Focused production Chrome passed 6/6 across 360/375/1280px. Live rollout remains open.",
       "2026-12-03: Shared bottom sheets preserve keyboard focus. Personal bKash sharing and optional merchant setup are covered, transaction-bound attachments are available in entry and loans, migration 0013 adds the optional slip number, and the donor directory links to paginated payment history. Local Vitest passed 725/725 and ledger smoke passed 128/128. On 2026-12-04 the final local production Chrome run passed 36/36 at 360, 375 and 1280 px. Production migration and rollout remain open.",
       "2026-12-04: Full Chrome run returned 317 passed, 1 failed, and 1 skipped. The transaction fixture reused short random IDs across the shared test database; tenant-scoped journal IDs and ULID account and membership IDs now prevent the observed collision. Typecheck, lint, and the transaction spec passed on all three Chrome viewports. Full Chrome rerun, production migration 0013, and rollout remain open.",
-      "2026-12-04: Released 93a718d to Vercel production (dpl_338RKBvajrzQpZCfQTuYFtH8EZoD, bom1). Full Webpack Chrome run passed 318/319; launch budget failed under the opt-in Webpack build. The same launch test with the default production Turbopack build passed: dashboard 141464 B gzip / 1328 ms LCP, entry 149660 B gzip / 1084 ms LCP. Vitest 725/725, ledger 128/128, typecheck, lint and i18n passed. Confirmed the production Turso integration, applied 0013 from 0012, and verified its journal hash, nullable slip_number column and posting trigger. Production Chrome at 375 px returned 200 without horizontal overflow on landing, login and signup. Android assetlinks returned 200. Staging recovery and device measurements remain open."
+      "2026-12-04: Released 93a718d to Vercel production (dpl_338RKBvajrzQpZCfQTuYFtH8EZoD, bom1). Full Webpack Chrome run passed 318/319; launch budget failed under the opt-in Webpack build. The same launch test with the default production Turbopack build passed: dashboard 141464 B gzip / 1328 ms LCP, entry 149660 B gzip / 1084 ms LCP. Vitest 725/725, ledger 128/128, typecheck, lint and i18n passed. Confirmed the production Turso integration, applied 0013 from 0012, and verified its journal hash, nullable slip_number column and posting trigger. Production Chrome at 375 px returned 200 without horizontal overflow on landing, login and signup. Android assetlinks returned 200. Staging recovery and device measurements remain open.",
+      "2026-12-04: Refreshed the isolated SQLite capacity and recovery baseline on the collections release. Capacity and integrity tests passed 18/18. Vercel lists the arqamiq project and one Turso integration whose variables are shared across Preview and Production; separate staging database, R2 source/backup buckets and management access are unconfirmed. No physical Android device appeared in adb. Updated recovery runbook to drill PITR from synthetic staging data and recover R2 objects from a separate backup bucket because R2 S3 bucket versioning is unsupported. Hosted restore, benchmarks, cron alert proof and device 4G measurements remain open."
     ]
   },
   "meta": {
@@ -400,6 +401,22 @@
       "title": "Staff receipt and pledge improvements with tracked paper receipt books",
       "detail": "Improve collection and lookup on mobile, ship the server updates and verify the installable signed TWA.",
       "raised_by_step": "P13-S07"
+    },
+    {
+      "id": "CR10",
+      "date": "2026-12-04",
+      "status": "done",
+      "title": "Improve mobile navigation and staff profile",
+      "detail": "Dock the mobile More icon grid, surface Settings, show the ArqamiQ SVG, and let staff edit their display name.",
+      "raised_by_step": "P13-S10"
+    },
+    {
+      "id": "CR11",
+      "date": "2026-12-04",
+      "status": "done",
+      "title": "Share staff invitations and limit new payment attachments",
+      "detail": "Share a one-time staff sign-in invitation through the Android share sheet or clipboard and serve the signed APK over HTTPS. Keep one document per new entry, pledge and loan payment, with smaller WebP photos.",
+      "raised_by_step": "P13-S11"
     }
   ],
   "open_questions_ref": "No open-questions file yet. Ask the human; record each answer as a new decisions[] entry.",
@@ -3401,7 +3418,8 @@
         "2026-12-03 local capacity, bounding & recovery drills: (1) Owner approved D20 (<= 100 tenants, <= 10,000 entries/tenant/year, p95 report < 2s, RPO <= 24h, RTO <= 4h) and D21 (DB-backed `integrity_runs` heartbeat + `/admin/health` `cron-health-card`, 45s cursor-resumable cron, chunked cash-book hydration, 366-day custom report span). (2) Capacity drill caught an O(N) SQLite planner scan in `src/db/triggers.sql` (`je_after_post` scanning `jl_account_idx`); fixed with `+l.account_id` forcing `jl_entry_line_uq` (`O(1)` per post, 10k entries posted in ~1.4s vs >110s). (3) On a 10,000-entry / 20,000-line / 500-receipt / 200-donor SQLite fixture (`capacity.test.ts` 3/3): `cashbook` 113ms, `fund` 72ms, `head` 74ms, `pnl` 70ms, `position` 3ms, ExcelJS `.xlsx` 118ms (8.8 MB heap delta), 100-tenant cron scan + 4-slice cursor resume passed. (4) `integrity.test.ts` (15/15) proved `integrity_runs` heartbeats (`completed`/`partial`/`missed`), idempotent `migrateDb` re-run, and R2 attachment key reconciliation. (5) Added `docs/runbooks/recovery-and-monitoring.md` and `e2e/admin-console.spec.ts` `cron-health-card` check (3/3 Chrome 360/375/1280px). Remaining live-only items (P13-S07 stays `in_progress`, `.env` untouched): isolated staging Turso PITR restore & load proof, real R2 object recovery drill, and real-device Android 4G network LCP.",
         "2026-12-03: Shared bottom sheets preserve keyboard focus. Personal bKash sharing and optional merchant setup are covered, transaction-bound attachments are available in entry and loans, migration 0013 adds the optional slip number, and the donor directory links to paginated payment history. Local Vitest passed 725/725 and ledger smoke passed 128/128. On 2026-12-04 the final local production Chrome run passed 36/36 at 360, 375 and 1280 px. Production migration and rollout remain open.",
         "2026-12-04: Full Chrome run returned 317 passed, 1 failed, and 1 skipped. The transaction fixture reused short random IDs across the shared test database; tenant-scoped journal IDs and ULID account and membership IDs now prevent the observed collision. Typecheck, lint, and the transaction spec passed on all three Chrome viewports. Full Chrome rerun, production migration 0013, and rollout remain open.",
-        "2026-12-04: Released 93a718d to Vercel production (dpl_338RKBvajrzQpZCfQTuYFtH8EZoD, bom1). Full Webpack Chrome run passed 318/319; launch budget failed under the opt-in Webpack build. The same launch test with the default production Turbopack build passed: dashboard 141464 B gzip / 1328 ms LCP, entry 149660 B gzip / 1084 ms LCP. Vitest 725/725, ledger 128/128, typecheck, lint and i18n passed. Confirmed the production Turso integration, applied 0013 from 0012, and verified its journal hash, nullable slip_number column and posting trigger. Production Chrome at 375 px returned 200 without horizontal overflow on landing, login and signup. Android assetlinks returned 200. Staging recovery and device measurements remain open."
+        "2026-12-04: Released 93a718d to Vercel production (dpl_338RKBvajrzQpZCfQTuYFtH8EZoD, bom1). Full Webpack Chrome run passed 318/319; launch budget failed under the opt-in Webpack build. The same launch test with the default production Turbopack build passed: dashboard 141464 B gzip / 1328 ms LCP, entry 149660 B gzip / 1084 ms LCP. Vitest 725/725, ledger 128/128, typecheck, lint and i18n passed. Confirmed the production Turso integration, applied 0013 from 0012, and verified its journal hash, nullable slip_number column and posting trigger. Production Chrome at 375 px returned 200 without horizontal overflow on landing, login and signup. Android assetlinks returned 200. Staging recovery and device measurements remain open.",
+        "2026-12-04: Refreshed the isolated SQLite capacity and recovery baseline on the collections release. Capacity and integrity tests passed 18/18. Vercel lists the arqamiq project and one Turso integration whose variables are shared across Preview and Production; separate staging database, R2 source/backup buckets and management access are unconfirmed. No physical Android device appeared in adb. Updated recovery runbook to drill PITR from synthetic staging data and recover R2 objects from a separate backup bucket because R2 S3 bucket versioning is unsupported. Hosted restore, benchmarks, cron alert proof and device 4G measurements remain open."
       ],
       "review": "recommended",
       "completed_at": null
@@ -3525,8 +3543,110 @@
       ],
       "completed_at": "2026-12-04T01:41:12.590Z",
       "review_state": "fixed"
+    },
+    {
+      "id": "P13-S10",
+      "phase": "P13",
+      "title": "Improve mobile navigation and staff profile",
+      "done": true,
+      "next": false,
+      "status": "done",
+      "depends_on": [
+        "P13-S01"
+      ],
+      "refs": [
+        "CONTEXT.md §8"
+      ],
+      "goal": "Dock the mobile More icon grid, surface Settings, show the ArqamiQ SVG, and let staff edit their display name.",
+      "actions": [
+        "Settings is immediately visible in More, which closes when the viewport crosses into desktop.",
+        "The display name persists and the SVG loads on Profile, the top bar and Home."
+      ],
+      "files": [
+        "src/components/layout",
+        "src/components/auth/edit-profile.tsx",
+        "src/server/auth",
+        "e2e/ui-shell.spec.ts"
+      ],
+      "acceptance": [
+        "Settings is immediately visible in More, which closes when the viewport crosses into desktop.",
+        "The display name persists and the SVG loads on Profile, the top bar and Home."
+      ],
+      "security": [
+        "Limit the update to the authenticated user and audit atomically. Block forced-password-change and impersonation sessions."
+      ],
+      "risk": "sensitive",
+      "review": "required",
+      "review_state": "fixed",
+      "pitfalls": [
+        "Backdrop blur can trap a fixed overlay, and a resize can leave the body scroll-locked.",
+        "Cold entry must stay under the 150 KB JavaScript budget."
+      ],
+      "review_focus": [
+        "Limit the update to the authenticated user and audit atomically. Block forced-password-change and impersonation sessions."
+      ],
+      "verify": [
+        "Typecheck, lint, i18n, ledger smoke, targeted Chrome and live Vercel alias."
+      ],
+      "notes": [
+        "2026-12-04: 68cdf99 is live at dpl_DrSH7HjgNg3S33DSbmzH1vJFzUED. Targeted Chrome 37/37 and ledger 128/128 passed. Dashboard 141171 B gzip, entry 149546 B. Independent review led to desktop resize and print fixes. No migration. P13-S07 staging and physical Android checks remain separate."
+      ],
+      "completed_at": "2026-12-04T16:46:25.342Z"
+    },
+    {
+      "id": "P13-S11",
+      "phase": "P13",
+      "title": "Share staff invitations and limit new payment attachments",
+      "done": true,
+      "next": false,
+      "status": "done",
+      "depends_on": [
+        "P13-S01"
+      ],
+      "refs": [
+        "LEDGER_RULES.md §4 and I15",
+        "CONTEXT.md §15"
+      ],
+      "goal": "Share a one-time staff sign-in invitation through the Android share sheet or clipboard and serve the signed APK over HTTPS. Keep one document per new entry, pledge and loan payment, with smaller WebP photos.",
+      "actions": [
+        "A newly created staff user's invitation contains the login ID, temporary password and signed APK link.",
+        "New payments reject multiple attachments, legacy retries and files remain valid, and a multipage PDF within the upload limit stays one file.",
+        "Verify the APK signature, download hash and Android Digital Asset Links on production."
+      ],
+      "files": [
+        "src/components/settings/users-view.tsx",
+        "src/components/upload/attachment-picker.tsx",
+        "src/lib/compress.ts",
+        "src/server/ledger/post.ts",
+        "public/downloads/ArqamiQ.apk"
+      ],
+      "acceptance": [
+        "A newly created staff user's invitation contains the login ID, temporary password and signed APK link.",
+        "New payments reject multiple attachments, legacy retries and files remain valid, and a multipage PDF within the upload limit stays one file.",
+        "Verify the APK signature, download hash and Android Digital Asset Links on production."
+      ],
+      "security": [
+        "Use native share or clipboard for credentials and keep them out of URLs and logs. Keep the forced password change."
+      ],
+      "risk": "critical",
+      "review": "required",
+      "review_state": "fixed",
+      "pitfalls": [
+        "Do not split one payment PDF into page images that are counted as separate attachments.",
+        "Do not apply the new limit before the existing-entry replay check."
+      ],
+      "review_focus": [
+        "Use native share or clipboard for credentials and keep them out of URLs and logs. Keep the forced password change."
+      ],
+      "verify": [
+        "Typecheck, lint, i18n, focused Vitest, ledger smoke, production Chrome, Vercel alias and signed download byte equality."
+      ],
+      "notes": [
+        "2026-12-04: df1c311 is live at dpl_HmCt2c5mBLsp25XoQxjkAczB1jqS (bom1). Vitest 35/35, ledger 128/128 and targeted Chrome 28/28 passed. Dashboard 141179 B and entry 149560 B gzip. 375 px live Bangla login and APK returned 200. Downloaded 2193452 bytes, SHA-256 b12a8a7b98833d53e28af51e403f6ccf4e4f3a16084030e8dbb0a5f77d81ad94 matched original signed APK and its Android association matched production asset links. No migration. Internal bank moves retain their separate attachment policy."
+      ],
+      "completed_at": "2026-12-04T16:54:03.622Z"
     }
   ],
-  "last_saved": "2026-12-04T01:41:12Z",
+  "last_saved": "2026-12-04T16:54:04Z",
   "last_full_progress_save": "2026-12-01T00:34:44Z"
 }
