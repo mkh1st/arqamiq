@@ -5,6 +5,7 @@ import { getTranslations } from 'next-intl/server';
 import { ReceiptView } from '@/components/receipt/receipt-view';
 import { ErrorState } from '@/components/ui/states';
 import { Link } from '@/i18n/navigation';
+import { attachmentUrl } from '@/lib/attachment-url';
 import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
 import { AuthzError, can } from '@/server/auth/rbac';
@@ -74,6 +75,8 @@ export default async function StaffReceiptPage({
         locale={lang}
         shareUrl={shareUrl}
         staffMemo={receipt.memo}
+        slipNumber={receipt.slipNumber}
+        attachmentSrc={receipt.imageAttachmentId ? attachmentUrl(ctx.tenant.slug, receipt.imageAttachmentId) : undefined}
         tenantSlug={ctx.tenant.slug}
         receiptId={receipt.receiptId}
         donorMobile={receipt.donorMobile}

@@ -108,7 +108,9 @@ test('donor directory CRUD, PIN reset (no plain PIN in DB/audit), quick-add in /
   await expect(page.getByTestId('donor-pin-sheet')).toHaveCount(0);
 
   await expect(page.getByTestId('donor-code-D-0001')).toBeVisible();
-  for (const tid of ['donor-edit-D-0001', 'donor-reset-pin-D-0001', 'donor-toggle-D-0001']) {
+  await expect(page.getByTestId('donor-reset-pin-D-0001')).toHaveCount(0);
+  await expect(page.getByTestId('donor-toggle-D-0001')).toHaveCount(0);
+  for (const tid of ['donor-edit-D-0001']) {
     const b = (await page.getByTestId(tid).boundingBox())!;
     expect(b.height, `${tid} height >= 44px`).toBeGreaterThanOrEqual(44);
   }
@@ -121,6 +123,7 @@ test('donor directory CRUD, PIN reset (no plain PIN in DB/audit), quick-add in /
   await expect(page.getByTestId('donor-list')).toContainText('Uttara, Dhaka');
 
   // 3. Reset PIN -> verify new PIN is generated and never stored in clear in DB or audit_logs
+  await page.getByTestId('donor-code-D-0001').click();
   await page.getByTestId('donor-reset-pin-D-0001').click();
   await page.getByTestId('confirm-reset-pin-btn').click();
   await expect(page.getByTestId('donor-pin-sheet')).toBeVisible();
@@ -142,12 +145,15 @@ test('donor directory CRUD, PIN reset (no plain PIN in DB/audit), quick-add in /
 
   // 4. Soft-deactivate & reactivate donor
   await page.getByTestId('donor-toggle-D-0001').click();
+  await page.goto(`/bn/t/${slug}/donors`);
   await expect(page.getByTestId('donor-code-D-0001')).toHaveCount(0);
   await page.getByTestId('donor-show-inactive').check();
   await expect(page.getByTestId('donor-code-D-0001')).toBeVisible();
+  await page.getByTestId('donor-code-D-0001').click();
   await page.getByTestId('donor-toggle-D-0001').click();
 
   // 5. Search by Bangla name
+  await page.goto(`/bn/t/${slug}/donors`);
   await page.getByTestId('donor-search-input').fill('করিম');
   await expect(page.getByTestId('donor-code-D-0001')).toBeVisible();
   await page.getByTestId('donor-search-input').fill('');
@@ -191,8 +197,31 @@ test('donor directory CRUD, PIN reset (no plain PIN in DB/audit), quick-add in /
 
   await page.goto(`/bn/t/${slug}/donors`);
   await page.getByRole('link', { name: 'মাওলানা জালাল' }).click();
-  await expect(page.getByRole('table')).toContainText('SLIP-321');
+  await expect(page.getByRole('table').filter({ hasText: 'SLIP-321' })).toBeVisible();
 
   expect(consoleErrors, 'zero console errors').toEqual([]);
   expect(await violations(), 'zero CSP violations').toEqual([]);
+});
+
+test('assigns multiple receipt books, rejects overlapping pages and records a return', async ({ page }) => {
+  const { slug, tenantId } = await setupAdmin(page);
+  await page.goto(`/en/t/${slug}/receipt-books`);
+  const assign = async (number: string, from: string, to: string) => {
+    await page.getByLabel('Book number').fill(number);
+    await page.getByLabel('Page from').fill(from);
+    await page.getByLabel('Page to').fill(to);
+    await page.getByTestId('receipt-book-assign').click();
+  };
+  await assign('Book-A', '1', '50');
+  const first = page.getByTestId('receipt-book-row').filter({ hasText: 'BOOK-A' });
+  await expect(first.getByTestId('receipt-book-status')).toHaveText('Current');
+  await assign('book-a', '50', '75');
+  await expect(page.locator('main').getByRole('alert')).toContainText('overlaps');
+  await assign('Book-B', '1', '25');
+  await expect(page.getByTestId('receipt-book-row')).toHaveCount(2);
+  await first.getByTestId('receipt-book-return').click();
+  await expect(first.getByTestId('receipt-book-status')).toHaveText('Returned');
+  await expect(first.getByTestId('receipt-book-return')).toHaveCount(0);
+  const records = await rows('SELECT action FROM audit_logs WHERE tenant_id = ? AND entity_type = ? ORDER BY created_at', [tenantId, 'receipt_book']);
+  expect(records.map((row) => row.action)).toEqual(['receipt_book.assign', 'receipt_book.assign', 'receipt_book.return']);
 });

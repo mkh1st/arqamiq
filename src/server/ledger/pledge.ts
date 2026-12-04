@@ -9,7 +9,7 @@ import { LedgerError, mapLedgerError, type ActionResult } from './errors';
 import {
   DEFAULT_BACKDATE_DAYS,
   postEntryTx,
-  validateAttachments,
+  verifyEntryUploads,
   type JournalEntryRow,
   type PostEntryOpts,
   type ReceiptRow,
@@ -196,6 +196,7 @@ export const recordPledgePaymentSchema = z.object({
   amount: poishaAmountSchema,
   entryDate: entryDateSchema.optional(),
   memo: optionalNullableText(500),
+  slipNumber: optionalNullableText(80),
   periodIds: z.array(requiredId).max(MAX_ADVANCE_PERIODS, 'tooMany').optional(),
   idempotencyKey: idempotencyKeySchema,
   attachments: z.array(attachmentInputSchema).max(5, 'tooMany').default([]),
@@ -764,9 +765,8 @@ export async function recordPledgePayment(
   try {
     requireCan(ctx, 'donor.manage', {}, now);
     assertWritable(ctx);
-    validateAttachments(ctx.tenant.id, input.attachments);
-
     const tdb = createTenantDb(ctx, deps, { ledgerWriter: true });
+    await verifyEntryUploads(tdb, ctx, input);
 
     const data = await tdb.write(async (w): Promise<RecordPledgePaymentResultData> => {
       const tenantMeta = await w.tenantMeta();
@@ -798,6 +798,7 @@ export async function recordPledgePayment(
           existingEntry.paymentMethodId !== input.paymentMethodId ||
           existingEntry.amount !== input.amount ||
           existingEntry.memo !== (input.memo ?? null) ||
+          existingEntry.slipNumber !== (input.slipNumber ?? null) ||
           (input.entryDate !== undefined && existingEntry.entryDate !== input.entryDate)
         ) {
           throw new LedgerError('IDEMPOTENCY_CONFLICT');
@@ -881,6 +882,7 @@ export async function recordPledgePayment(
           donorId: pledge.donorId,
           payerName: null,
           memo: input.memo,
+          slipNumber: input.slipNumber,
           idempotencyKey: input.idempotencyKey,
           attachments: input.attachments,
         },

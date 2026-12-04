@@ -5,7 +5,7 @@
  * functions so initial page bundles never carry them.
  */
 
-export const TARGET_IMAGE_BYTES = 100 * 1024; // 100 KB target (maxSizeMB: 0.1)
+export const TARGET_IMAGE_BYTES = 48 * 1024;
 export const MAX_UPLOAD_BYTES = 512_000; // 500 KB hard DB CHECK (att_size_ck)
 export const PDF_PASSTHROUGH_MAX_BYTES = 300 * 1024; // 300 KB
 export const MAX_PDF_PAGES = 3;
@@ -94,7 +94,7 @@ async function measureImage(blob: Blob): Promise<{ width: number; height: number
 }
 
 /**
- * Compresses an image file to WebP (<= 100 KB target, max 1600 px, EXIF/GPS stripped).
+ * Compresses an image file to WebP (48 KiB target, max 1280 px, EXIF/GPS stripped).
  * Rejects undecodable HEIC files with `HEIC_UNSUPPORTED` and > 500 KB outputs with `TOO_LARGE_AFTER_COMPRESSION`.
  */
 export async function compressImage(file: File, opts: CompressOptions = {}): Promise<PreparedUpload> {
@@ -109,10 +109,10 @@ export async function compressImage(file: File, opts: CompressOptions = {}): Pro
   let blob: Blob;
   try {
     blob = await compressFn(file, {
-      maxSizeMB: opts.maxSizeMB ?? 0.1,
-      maxWidthOrHeight: opts.maxWidthOrHeight ?? 1600,
+      maxSizeMB: opts.maxSizeMB ?? TARGET_IMAGE_BYTES / (1024 * 1024),
+      maxWidthOrHeight: opts.maxWidthOrHeight ?? 1280,
       fileType: 'image/webp',
-      initialQuality: 0.8,
+      initialQuality: 0.72,
       useWebWorker: opts.useWebWorker ?? true,
       preserveExif: false,
     });

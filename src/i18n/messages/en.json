@@ -1,4 +1,27 @@
 {
+  "receiptBooks": {
+    "title": "Cash receipt books",
+    "empty": "No receipt books assigned.",
+    "receiver": "Receiver",
+    "bookNumber": "Book number",
+    "pageFrom": "Page from",
+    "pageTo": "Page to",
+    "assignedBy": "Assigned by",
+    "pageRange": "Pages {from}–{to}",
+    "current": "Current",
+    "done": "Returned",
+    "assign": "Assign receipt book",
+    "return": "Mark returned",
+    "saving": "Saving…",
+    "result": {
+      "assigned": "Receipt book assigned.",
+      "returned": "Receipt book returned.",
+      "invalid": "Check the book number and page range.",
+      "memberUnavailable": "Choose an active receiver.",
+      "overlap": "This range overlaps a previous assignment for this book.",
+      "failed": "Could not save the receipt book. Try again."
+    }
+  },
   "adminAccess": {
     "title": "Admin access",
     "member": "Institution and staff member",
@@ -477,6 +500,7 @@
     "compressing": "Preparing file...",
     "uploading": "Uploading...",
     "empty": "No attachments uploaded yet.",
+    "viewPdf": "Open PDF",
     "savedList": "Saved attachments",
     "remove": "Remove",
     "retry": "Try again",
@@ -619,6 +643,7 @@
       "pledgePeriods": "Pledge periods",
       "extraDonation": "Extra donation",
       "memo": "Note",
+      "attachment": "Payment attachment",
       "verifyScan": "Scan QR to verify",
       "goodsItem": "Goods item",
       "goodsQuantity": "Quantity",
@@ -1352,6 +1377,8 @@
     "yearLabel": "Year",
     "prevYear": "Previous year",
     "nextYear": "Next year",
+    "overdueOnly": "Overdue periods",
+    "periodDetails": "Period details",
     "statusFilterLabel": "Filter by status",
     "filterAll": "All",
     "summaryActive": "{count} active",
@@ -1420,6 +1447,7 @@
       "submitting": "Creating..."
     },
     "paymentSheet": {
+      "slipNumber": "Receipt / slip number (optional)",
       "title": "Record pledge payment",
       "desc": "Posts a real income entry, issues a receipt, and allocates across pledge periods.",
       "pledgeSummary": "{donor} · {fund} · {head}",

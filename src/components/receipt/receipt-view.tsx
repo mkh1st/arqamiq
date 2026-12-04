@@ -16,6 +16,8 @@ export interface ReceiptViewProps {
   shareUrl: string;
   /** Shown only on authenticated staff views, never on `/receipt/[token]`. */
   staffMemo?: string | null;
+  slipNumber?: string | null;
+  attachmentSrc?: string;
   /** Passed only on authenticated staff views so share auditing & donor lookup work safely. */
   tenantSlug?: string;
   receiptId?: string;
@@ -32,6 +34,8 @@ export async function ReceiptView({
   locale,
   shareUrl,
   staffMemo,
+  slipNumber,
+  attachmentSrc,
   tenantSlug,
   receiptId,
   donorMobile,
@@ -92,7 +96,9 @@ export async function ReceiptView({
             {inst}
           </h1>
           <p className="text-sm text-slate-600">{receipt.institutionAddress}</p>
-          <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-500">{t('title')}</p>
+          <p data-testid="receipt-title" className="mt-1 max-w-full break-words text-xs font-semibold tracking-wider text-slate-500">
+            {slipNumber ? `${t('title')} / ${slipNumber}` : t('title')}
+          </p>
         </header>
 
         <div className="my-4 flex flex-col items-center gap-1 rounded-xl bg-slate-50/80 px-4 py-3 text-center">
@@ -259,7 +265,14 @@ export async function ReceiptView({
           >
             <path d={qr.path} fill="currentColor" />
           </svg>
-          <p className="text-xs leading-relaxed text-slate-600">{t('labels.verifyScan')}</p>
+          <div className="min-w-0 flex-1 space-y-2">
+            {attachmentSrc && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img data-testid="receipt-attachment" src={attachmentSrc} alt={t('labels.attachment')}
+                className="h-20 w-full rounded border border-slate-200 bg-white object-contain" />
+            )}
+            <p className="text-xs leading-relaxed text-slate-600">{t('labels.verifyScan')}</p>
+          </div>
         </footer>
 
         {receipt.banglaQr && (
@@ -274,6 +287,8 @@ export async function ReceiptView({
         receipt={receipt}
         locale={locale}
         shareUrl={shareUrl}
+        slipNumber={slipNumber}
+        attachmentSrc={attachmentSrc}
         tenantSlug={tenantSlug}
         receiptId={receiptId}
         donorMobile={donorMobile}

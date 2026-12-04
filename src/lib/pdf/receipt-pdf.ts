@@ -1,4 +1,4 @@
-import type { Content, TDocumentDefinitions } from 'pdfmake/interfaces';
+import type { Content, TDocumentDefinitions, TFontContainer } from 'pdfmake/interfaces';
 import { amountInWords } from '@/lib/bn-words';
 import { displayName } from '@/lib/display-name';
 import { formatQuantity } from '@/lib/goods';
@@ -28,12 +28,23 @@ export interface ReceiptPdfLabels {
   loanCollectLabel?: string;
 }
 
+const BENGALI_RUNS = /[\u0964\u0965\u0980-\u09ff\u200c\u200d]+|[^\u0964\u0965\u0980-\u09ff\u200c\u200d]+/gu;
+const BENGALI = /[\u0964\u0965\u0980-\u09ff]/u;
+
+function receiptText(value: string) {
+  return value.match(BENGALI_RUNS)?.map((text) => ({
+    text,
+    font: BENGALI.test(text) ? 'NotoSansBengali' : 'Helvetica',
+  })) ?? '';
+}
+
 /** Builds the pure `pdfmake` document definition using embedded `NotoSansBengali` (no bold/italic duplicate font needed). */
 export function buildReceiptDocDefinition(
   receipt: PublicReceiptDto,
   locale: 'bn' | 'en',
   shareUrl: string,
   labels: ReceiptPdfLabels,
+  attachmentImage?: string,
 ): TDocumentDefinitions {
   const inst = displayName({ name: receipt.institutionName, nameBn: receipt.institutionNameBn }, locale);
   const fund = displayName({ name: receipt.fundName, nameBn: receipt.fundNameBn }, locale);
@@ -53,76 +64,76 @@ export function buildReceiptDocDefinition(
 
   const rows: Content[][] = [
     [
-      { text: labels.receiptNoLabel, color: '#475569' },
-      { text: receipt.receiptNo, alignment: 'right' },
+      { text: receiptText(labels.receiptNoLabel), color: '#475569' },
+      { text: receiptText(receipt.receiptNo), alignment: 'right' },
     ],
     [
-      { text: labels.dateLabel, color: '#475569' },
-      { text: receipt.entryDate, alignment: 'right' },
+      { text: receiptText(labels.dateLabel), color: '#475569' },
+      { text: receiptText(receipt.entryDate), alignment: 'right' },
     ],
     [
-      { text: labels.fundLabel, color: '#475569' },
-      { text: fund, alignment: 'right' },
+      { text: receiptText(labels.fundLabel), color: '#475569' },
+      { text: receiptText(fund), alignment: 'right' },
     ],
     isLoan
       ? [
-          { text: labels.purposeLabel ?? labels.headLabel, color: '#475569' },
+          { text: receiptText(labels.purposeLabel ?? labels.headLabel), color: '#475569' },
           {
-            text:
+            text: receiptText(
               receipt.type === 'loan_receive'
                 ? (labels.loanReceiveLabel ?? (locale === 'bn' ? 'ঋণ গ্রহণ' : 'Loan received'))
-                : (labels.loanCollectLabel ?? (locale === 'bn' ? 'ঋণ আদায়' : 'Loan collected')),
+                : (labels.loanCollectLabel ?? (locale === 'bn' ? 'ঋণ আদায়' : 'Loan collected'))),
             alignment: 'right',
           },
         ]
       : [
-          { text: labels.headLabel, color: '#475569' },
-          { text: subtype ? `${head} · ${subtype}` : head, alignment: 'right' },
+          { text: receiptText(labels.headLabel), color: '#475569' },
+          { text: receiptText(subtype ? `${head} · ${subtype}` : head), alignment: 'right' },
         ],
   ];
 
   if (goods) {
     rows.push(
       [
-        { text: labels.goodsItemLabel ?? (locale === 'bn' ? 'পণ্য' : 'Goods'), color: '#475569' },
-        { text: goods.description, alignment: 'right' },
+        { text: receiptText(labels.goodsItemLabel ?? (locale === 'bn' ? 'পণ্য' : 'Goods')), color: '#475569' },
+        { text: receiptText(goods.description), alignment: 'right' },
       ],
       [
-        { text: labels.goodsQuantityLabel ?? (locale === 'bn' ? 'পরিমাণ' : 'Quantity'), color: '#475569' },
-        { text: goodsQtyDisplay, alignment: 'right' },
+        { text: receiptText(labels.goodsQuantityLabel ?? (locale === 'bn' ? 'পরিমাণ' : 'Quantity')), color: '#475569' },
+        { text: receiptText(goodsQtyDisplay), alignment: 'right' },
       ],
     );
   }
 
   if (receipt.paymentMethodLabel) {
     rows.push([
-      { text: labels.methodLabel, color: '#475569' },
-      { text: receipt.paymentMethodLabel, alignment: 'right' },
+      { text: receiptText(labels.methodLabel), color: '#475569' },
+      { text: receiptText(receipt.paymentMethodLabel), alignment: 'right' },
     ]);
   }
 
   rows.push([
-    { text: isLoan ? (labels.partyLabel ?? labels.payerLabel) : labels.payerLabel, color: '#475569' },
-    { text: donorDisplay, alignment: 'right' },
+    { text: receiptText(isLoan ? (labels.partyLabel ?? labels.payerLabel) : labels.payerLabel), color: '#475569' },
+    { text: receiptText(donorDisplay), alignment: 'right' },
   ]);
 
   if (receipt.donorCode) {
     rows.push([
-      { text: labels.donorIdLabel, color: '#475569' },
-      { text: receipt.donorCode, alignment: 'right' },
+      { text: receiptText(labels.donorIdLabel), color: '#475569' },
+      { text: receiptText(receipt.donorCode), alignment: 'right' },
     ]);
   }
 
   rows.push([
-    { text: labels.collectorLabel, color: '#475569' },
-    { text: receipt.collectorName || '—', alignment: 'right' },
+    { text: receiptText(labels.collectorLabel), color: '#475569' },
+    { text: receiptText(receipt.collectorName || '—'), alignment: 'right' },
   ]);
 
   const content: Content[] = [
-    { text: inst, fontSize: 15, alignment: 'center', color: '#134e35', margin: [0, 0, 0, 2] },
-    { text: receipt.institutionAddress, fontSize: 9, alignment: 'center', color: '#475569', margin: [0, 0, 0, 8] },
+    { text: receiptText(inst), fontSize: 15, alignment: 'center', color: '#134e35', margin: [0, 0, 0, 2] },
+    { text: receiptText(receipt.institutionAddress), fontSize: 9, alignment: 'center', color: '#475569', margin: [0, 0, 0, 8] },
     {
-      text: labels.receiptTitle,
+      text: receiptText(labels.receiptTitle),
       fontSize: 11,
       alignment: 'center',
       color: '#0f172a',
@@ -132,7 +143,7 @@ export function buildReceiptDocDefinition(
 
   if (receipt.isVoided) {
     content.push({
-      text: labels.voidWatermark,
+      text: receiptText(labels.voidWatermark),
       fontSize: 14,
       alignment: 'center',
       color: '#e11d48',
@@ -147,8 +158,8 @@ export function buildReceiptDocDefinition(
           widths: ['*', 'auto'],
           body: [
             [
-              { text: goods.description, fontSize: 11, color: '#475569' },
-              { text: goodsQtyDisplay, fontSize: 13, alignment: 'right', color: '#7c2d12' },
+              { text: receiptText(goods.description), fontSize: 11, color: '#475569' },
+              { text: receiptText(goodsQtyDisplay), fontSize: 13, alignment: 'right', color: '#7c2d12' },
             ],
           ],
         },
@@ -156,7 +167,7 @@ export function buildReceiptDocDefinition(
         margin: [0, 0, 0, 4],
       },
       {
-        text: labels.unvaluedMemoLabel ?? (locale === 'bn' ? 'অমূল্যায়িত পণ্য মেমো রসিদ' : 'Unvalued goods memo receipt'),
+        text: receiptText(labels.unvaluedMemoLabel ?? (locale === 'bn' ? 'অমূল্যায়িত পণ্য মেমো রসিদ' : 'Unvalued goods memo receipt')),
         fontSize: 9,
         color: '#475569',
         margin: [0, 0, 0, 10],
@@ -169,15 +180,15 @@ export function buildReceiptDocDefinition(
           widths: ['*', 'auto'],
           body: [
             [
-              { text: labels.amountLabel, fontSize: 10, color: '#475569' },
-              { text: amountText, fontSize: 14, alignment: 'right', color: '#134e35' },
+              { text: receiptText(labels.amountLabel), fontSize: 10, color: '#475569' },
+              { text: receiptText(amountText), fontSize: 14, alignment: 'right', color: '#134e35' },
             ],
           ],
         },
         layout: 'lightHorizontalLines',
         margin: [0, 0, 0, 4],
       },
-      { text: `${labels.inWordsLabel}: ${words}`, fontSize: 9, color: '#334155', margin: [0, 0, 0, 10] },
+      { text: receiptText(`${labels.inWordsLabel}: ${words}`), fontSize: 9, color: '#334155', margin: [0, 0, 0, 10] },
     );
   }
 
@@ -190,8 +201,14 @@ export function buildReceiptDocDefinition(
     },
     {
       columns: [
-        { qr: shareUrl, fit: 72 },
-        { text: labels.verifyScanLabel, fontSize: 8.5, color: '#475569', margin: [10, 14, 0, 0] },
+        { qr: shareUrl, fit: 72, width: 72 },
+        {
+          stack: [
+            ...(attachmentImage ? [{ image: attachmentImage, fit: [172, 72] as [number, number] }] : []),
+            { text: receiptText(labels.verifyScanLabel), fontSize: 8.5, color: '#475569', margin: [0, 5, 0, 0] },
+          ],
+          margin: [10, 0, 0, 0],
+        },
       ],
     },
   );
@@ -200,7 +217,12 @@ export function buildReceiptDocDefinition(
     pageSize: 'A5',
     pageMargins: [24, 24, 24, 24],
     defaultStyle: { font: 'NotoSansBengali', fontSize: 10 },
-    watermark: receipt.isVoided ? { text: labels.voidWatermark, color: '#e11d48', opacity: 0.2 } : undefined,
+    watermark: receipt.isVoided ? {
+      text: labels.voidWatermark.split(' / ')[locale === 'bn' ? 0 : 1] ?? labels.voidWatermark,
+      font: locale === 'bn' ? 'NotoSansBengali' : 'Helvetica',
+      color: '#e11d48',
+      opacity: 0.2,
+    } : undefined,
     content,
   };
 }
@@ -226,6 +248,26 @@ async function loadBengaliFontBase64(): Promise<string> {
   return cachedFontBase64;
 }
 
+async function loadReceiptImage(src: string): Promise<string> {
+  const response = await fetch(src);
+  if (!response.ok) throw new Error('Receipt attachment could not be loaded');
+  const image = await createImageBitmap(await response.blob());
+  try {
+    const scale = Math.min(1, 480 / Math.max(image.width, image.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Receipt attachment could not be converted');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.75);
+  } finally {
+    image.close();
+  }
+}
+
 /** Triggers a browser download from a generated Blob. */
 export function triggerBlobDownload(blob: Blob, filename: string): void {
   const blobUrl = URL.createObjectURL(blob);
@@ -248,15 +290,21 @@ export async function generateReceiptPdfBlob(
   locale: 'bn' | 'en',
   shareUrl: string,
   labels: ReceiptPdfLabels,
+  attachmentSrc?: string,
 ): Promise<Blob> {
-  const [pdfMakeMod, fontBase64] = await Promise.all([
+  const [pdfMakeMod, fontBase64, helvetica, attachmentImage] = await Promise.all([
     import('pdfmake/build/pdfmake'),
     loadBengaliFontBase64(),
+    // @ts-expect-error pdfmake does not declare its standard-font browser containers.
+    import('pdfmake/build/standard-fonts/Helvetica.js') as Promise<{ default: TFontContainer }>,
+    attachmentSrc ? loadReceiptImage(attachmentSrc) : undefined,
   ]);
 
   const pdfMake = (pdfMakeMod.default ?? pdfMakeMod) as typeof import('pdfmake');
   pdfMake.addVirtualFileSystem({ 'NotoSansBengali-Regular.ttf': fontBase64 });
+  pdfMake.addFontContainer(helvetica.default);
   pdfMake.setFonts({
+    Helvetica: { normal: 'Helvetica' },
     NotoSansBengali: {
       normal: 'NotoSansBengali-Regular.ttf',
       bold: 'NotoSansBengali-Regular.ttf',
@@ -265,7 +313,7 @@ export async function generateReceiptPdfBlob(
     },
   });
 
-  const def = buildReceiptDocDefinition(receipt, locale, shareUrl, labels);
+  const def = buildReceiptDocDefinition(receipt, locale, shareUrl, labels, attachmentImage);
   return pdfMake.createPdf(def).getBlob();
 }
 
@@ -275,8 +323,9 @@ export async function downloadReceiptPdf(
   locale: 'bn' | 'en',
   shareUrl: string,
   labels: ReceiptPdfLabels,
+  attachmentSrc?: string,
 ): Promise<Blob> {
-  const blob = await generateReceiptPdfBlob(receipt, locale, shareUrl, labels);
+  const blob = await generateReceiptPdfBlob(receipt, locale, shareUrl, labels, attachmentSrc);
   triggerBlobDownload(blob, `${receipt.receiptNo}.pdf`);
   return blob;
 }

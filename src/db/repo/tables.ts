@@ -21,6 +21,7 @@ export const tables = {
   periodLocks: s.periodLocks,
   receiptSequences: s.receiptSequences,
   receipts: s.receipts,
+  receiptBooks: s.receiptBooks,
   donors: s.donors,
   pledges: s.pledges,
   pledgePeriods: s.pledgePeriods,

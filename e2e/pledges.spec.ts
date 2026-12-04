@@ -1,5 +1,7 @@
 import { createClient } from '@libsql/client';
 import { expect, test, type Page } from '@playwright/test';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 const PW = 'correct horse battery';
 const rnd = (n: number) => Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join('');
@@ -144,6 +146,8 @@ test('pledge creation, 12-cell matrix, partial + advance payment + receipt link,
   const pledgeId = String(pledgeRow!.id);
 
   // Verify 12-cell matrix renders and curYm is unpaid
+  await expect(page.getByTestId(`pledge-matrix-${pledgeId}`)).toBeHidden();
+  await page.getByTestId(`pledge-card-${pledgeId}`).locator('summary').click();
   await expect(page.getByTestId(`pledge-matrix-${pledgeId}`)).toBeVisible();
   const matrixCells = page.locator(`[data-testid^="pledge-cell-${pledgeId}-"]`);
   await expect(matrixCells).toHaveCount(12);
@@ -157,6 +161,8 @@ test('pledge creation, 12-cell matrix, partial + advance payment + receipt link,
   try {
     await page.reload();
     await expect(page.getByTestId(`pledge-arrears-${pledgeId}`)).toContainText('৳১,০০০');
+    await page.getByTestId('pledge-overdue-filter').click();
+    await expect(page.getByTestId(`pledge-card-${pledgeId}`)).toBeVisible();
     expect(await rows('SELECT period FROM pledge_periods WHERE pledge_id = ? AND period = ?', [pledgeId, previousMonth])).toEqual([]);
   } finally {
     await rows('UPDATE pledges SET start_period = ? WHERE id = ? AND tenant_id = ?', [curYm, pledgeId, tenantId]);
@@ -167,6 +173,29 @@ test('pledge creation, 12-cell matrix, partial + advance payment + receipt link,
   // 2. Partial payment of 200 -> curYm becomes partial + receipt link works
   await page.getByTestId(`pledge-pay-${pledgeId}`).click();
   await page.getByTestId('pledge-pay-amount').fill('200');
+  await page.getByTestId('pledge-pay-slip-number').fill('PLEDGE-42');
+  const fixture = join('node_modules', '.cache', 'arqamiq-e2e-r2');
+  await mkdir(fixture, { recursive: true });
+  await page.route('https://e2e-only-account.r2.cloudflarestorage.com/**', async (route) => {
+    const request = route.request();
+    await writeFile(join(fixture, new URL(request.url()).pathname.split('/').at(-1)!), request.postDataBuffer()!);
+    await route.fulfill({ status: 200 });
+  });
+  const photo = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 160;
+    canvas.height = 80;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 160, 80);
+    ctx.fillStyle = '#134e35';
+    ctx.fillText('PLEDGE-42', 14, 28);
+    return canvas.toDataURL('image/png').split(',')[1]!;
+  });
+  await page.getByTestId('upload-file-input').setInputFiles({
+    name: 'receipt.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64'),
+  });
+  await expect(page.getByTestId('upload-preview-list')).toBeVisible();
   await page.getByTestId('pledge-pay-submit').click();
   await expect(page.getByTestId('bottom-sheet')).toHaveCount(0);
 
@@ -177,9 +206,19 @@ test('pledge creation, 12-cell matrix, partial + advance payment + receipt link,
   await page.getByTestId('pledge-payment-receipt-link').click();
   await expect(page).toHaveURL(new RegExp(`/bn/t/${slug}/receipts/`));
   await expect(page.getByTestId('receipt-card')).toBeVisible();
+  await expect(page.getByTestId('receipt-title')).toContainText('PLEDGE-42');
+  await expect.poll(() => page.getByTestId('receipt-attachment').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.getByTestId('receipt-attachment')).toBeVisible();
+  await page.emulateMedia({ media: 'screen' });
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('receipt-pdf-btn').click()]);
+  const pdf = await readFile((await download.path())!);
+  expect(pdf.includes(Buffer.from('/Subtype /Image'))).toBe(true);
   await expect(page.getByTestId('receipt-pledge-periods')).toContainText(curYm);
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/bn/t/${slug}/pledges`));
+  const periodSummary = page.getByTestId(`pledge-card-${pledgeId}`).locator('summary');
+  if (!(await page.getByTestId(`pledge-matrix-${pledgeId}`).isVisible())) await periodSummary.click();
 
   // 3. Advance payment of 800 -> finishes curYm (300) + pays nextYm (500)
   await page.getByTestId(`pledge-pay-${pledgeId}`).click();
@@ -188,6 +227,9 @@ test('pledge creation, 12-cell matrix, partial + advance payment + receipt link,
   await expect(page.getByTestId('bottom-sheet')).toHaveCount(0);
 
   await expect(page.getByTestId(`pledge-cell-${pledgeId}-${curYm}`)).toHaveAttribute('data-status', 'paid');
+  await page.getByTestId('pledge-overdue-filter').click();
+  await expect(page.getByTestId(`pledge-card-${pledgeId}`)).toHaveCount(0);
+  await page.getByTestId('pledge-overdue-filter').click();
   if (nextYear === curYear) {
     await expect(page.getByTestId(`pledge-cell-${pledgeId}-${nextYm}`)).toHaveAttribute('data-status', 'paid');
   } else {

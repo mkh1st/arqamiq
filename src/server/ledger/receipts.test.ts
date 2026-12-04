@@ -238,6 +238,7 @@ describe('QR SVG & Bangla PDF budget (< 60 KB)', () => {
     const pdfmake = (await import('pdfmake')).default;
     const fontPath = path.resolve(process.cwd(), 'public/fonts/NotoSansBengali-Regular.ttf');
     pdfmake.setFonts({
+      Helvetica: { normal: 'Helvetica' },
       NotoSansBengali: { normal: fontPath, bold: fontPath, italics: fontPath, bolditalics: fontPath },
     });
 
@@ -260,5 +261,6 @@ describe('QR SVG & Bangla PDF budget (< 60 KB)', () => {
     const buf = await pdfmake.createPdf(def).getBuffer();
     expect(buf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
     expect(buf.length).toBeLessThan(60 * 1024); // strictly < 60 KB (AGENT_SKILLS §3)
+    expect(buf.includes(Buffer.from('/BaseFont /Helvetica'))).toBe(true);
   });
 });

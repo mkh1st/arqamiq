@@ -19,6 +19,8 @@ export interface ReceiptActionsProps {
   receipt: PublicReceiptDto;
   locale: 'bn' | 'en';
   shareUrl: string;
+  slipNumber?: string | null;
+  attachmentSrc?: string;
   tenantSlug?: string;
   receiptId?: string;
   donorMobile?: string | null;
@@ -34,6 +36,8 @@ export function ReceiptActions({
   receipt,
   locale,
   shareUrl,
+  slipNumber,
+  attachmentSrc,
   tenantSlug,
   receiptId,
   donorMobile,
@@ -72,7 +76,7 @@ export function ReceiptActions({
 
   const pdfLabels = useMemo(
     () => ({
-      receiptTitle: t('pdfTitle'),
+      receiptTitle: slipNumber ? `${t('title')} / ${slipNumber}` : t('pdfTitle'),
       voidWatermark: t('voidWatermark'),
       receiptNoLabel: t('labels.receiptNo'),
       dateLabel: t('labels.date'),
@@ -93,7 +97,7 @@ export function ReceiptActions({
       loanReceiveLabel: t('labels.loanReceive'),
       loanCollectLabel: t('labels.loanCollect'),
     }),
-    [t, receipt.goods?.isValued],
+    [t, receipt.goods?.isValued, slipNumber],
   );
 
   async function handlePreparePdfFile(): Promise<{ file: File; blob: Blob }> {
@@ -109,7 +113,7 @@ export function ReceiptActions({
     setDownloading(true);
     try {
       const { downloadReceiptPdf } = await import('@/lib/pdf/receipt-pdf');
-      await downloadReceiptPdf(receipt, locale, shareUrl, pdfLabels);
+      await downloadReceiptPdf(receipt, locale, shareUrl, pdfLabels, attachmentSrc);
     } catch {
       setPdfErr(t('pdfError'));
     } finally {

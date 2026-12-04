@@ -33,6 +33,7 @@ export async function BottomNav({ slug, role, modules, locale }: {
     { key: 'bank', Icon: Landmark, label: t('shell.bank'), allowed: canManage },
     { key: 'payments', Icon: QrCode, label: t('shell.payments'), allowed: modules.online_pay },
     { key: 'uploads', Icon: Paperclip, label: t('shell.uploads'), allowed: true },
+    { key: 'receipt-books', Icon: ListOrdered, label: t('receiptBooks.title'), allowed: true },
     { key: 'transfers', Icon: ArrowLeftRight, label: t('shell.transfers'), allowed: isAdmin && modules.transfers },
     { key: 'feedback', Icon: MessageSquare, label: t('feedback.title'), allowed: canManage },
     { key: 'settings', Icon: Settings, label: t('shell.settings'), allowed: isAdmin },

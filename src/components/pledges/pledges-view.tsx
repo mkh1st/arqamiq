@@ -27,6 +27,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Money } from '@/components/ui/money';
 import { EmptyState, ErrorState } from '@/components/ui/states';
+import { AttachmentPicker, type UploadedAttachment } from '@/components/upload/attachment-picker';
 import { Link, useRouter } from '@/i18n/navigation';
 import { displayName } from '@/lib/display-name';
 import { formatTaka, MoneyError, toPoisha } from '@/lib/money';
@@ -188,6 +189,7 @@ export function PledgesView({
 
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [overdueOnly, setOverdueOnly] = useState(false);
   const [banner, setBanner] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [paymentResult, setPaymentResult] = useState<PaymentResultBanner | null>(null);
 
@@ -214,6 +216,9 @@ export function PledgesView({
   const [payPmId, setPayPmId] = useState(() => data.paymentMethods[0]?.id ?? '');
   const [payDate, setPayDate] = useState(data.today);
   const [payMemo, setPayMemo] = useState('');
+  const [paySlipNumber, setPaySlipNumber] = useState('');
+  const [payAttachment, setPayAttachment] = useState<UploadedAttachment[]>([]);
+  const [payUploading, setPayUploading] = useState(false);
   const [payIdemKey, setPayIdemKey] = useState('');
   const [payPending, setPayPending] = useState(false);
   const [payErr, setPayErr] = useState<string | null>(null);
@@ -266,6 +271,7 @@ export function PledgesView({
     const q = trimText(query).toLowerCase();
     return data.pledges.filter((p) => {
       if (statusFilter !== 'all' && p.status !== statusFilter) return false;
+      if (overdueOnly && p.arrearsCount === 0) return false;
       if (!q) return true;
       return (
         p.donorName.toLowerCase().includes(q) ||
@@ -273,7 +279,7 @@ export function PledgesView({
         p.donorCode.toLowerCase().includes(q)
       );
     });
-  }, [data.pledges, statusFilter, query]);
+  }, [data.pledges, statusFilter, overdueOnly, query]);
 
   const activeCount = useMemo(() => data.pledges.filter((p) => p.status === 'active').length, [data.pledges]);
   const totalArrearsPeriods = useMemo(
@@ -377,6 +383,9 @@ export function PledgesView({
     setPayPmId(data.paymentMethods[0]?.id ?? '');
     setPayDate(data.today);
     setPayMemo('');
+    setPaySlipNumber('');
+    setPayAttachment([]);
+    setPayUploading(false);
     setPayIdemKey(ulid());
     setPayErr(null);
     setPayFieldErrs(undefined);
@@ -401,7 +410,7 @@ export function PledgesView({
 
   const handlePaymentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!payTarget || payPending) return;
+    if (!payTarget || payPending || payUploading) return;
 
     const errs: Record<string, string[]> = {};
     const amountPoisha = parsePositiveAmount(payAmount);
@@ -428,9 +437,10 @@ export function PledgesView({
       amount: amountPoisha!,
       entryDate: payDate,
       memo: trimText(payMemo) || null,
+      slipNumber: trimText(paySlipNumber) || null,
       periodIds: payMode === 'pick' ? pickedPeriodIds : undefined,
       idempotencyKey: payIdemKey,
-      attachments: [],
+      attachments: payAttachment,
     });
     setPayPending(false);
 
@@ -793,6 +803,11 @@ export function PledgesView({
         />
       )}
 
+      <Button type="button" variant={overdueOnly ? 'default' : 'outline'} className="self-start"
+        aria-pressed={overdueOnly} data-testid="pledge-overdue-filter" onClick={() => setOverdueOnly((value) => !value)}>
+        {t('overdueOnly')}
+      </Button>
+
       {/* Pledge cards + 12-cell matrix */}
       <ul data-testid="pledge-list" className="flex flex-col gap-4">
         {visiblePledges.map((pl) => {
@@ -870,6 +885,10 @@ export function PledgesView({
                 </div>
               </div>
 
+              <details className="rounded-lg border border-slate-200 p-2">
+                <summary className="min-h-10 cursor-pointer px-2 py-2 text-sm font-medium text-brand">
+                  {t('periodDetails')}
+                </summary>
               {/* 12-cell matrix (monthly) or yearly cell */}
               {pl.frequency === 'monthly' ? (
                 <div
@@ -949,6 +968,8 @@ export function PledgesView({
                   })}
                 </div>
               )}
+
+              </details>
 
               {/* Actions */}
               {writable && (
@@ -1461,7 +1482,15 @@ export function PledgesView({
               />
             </div>
 
-            <Button type="submit" size="lg" data-testid="pledge-pay-submit" disabled={payPending}>
+            <label className="grid gap-1.5 text-sm font-medium text-slate-800">
+              {t('paymentSheet.slipNumber')}
+              <Input data-testid="pledge-pay-slip-number" maxLength={80} value={paySlipNumber}
+                onChange={(event) => setPaySlipNumber(event.target.value)} />
+            </label>
+            <AttachmentPicker key={payIdemKey} slug={slug} entryKey={payIdemKey} maxFiles={1}
+              disabled={payPending} onUploadingChange={setPayUploading} onUploaded={setPayAttachment}
+              onRemoved={() => setPayAttachment([])} />
+            <Button type="submit" size="lg" data-testid="pledge-pay-submit" disabled={payPending || payUploading}>
               {payPending ? t('paymentSheet.submitting') : t('paymentSheet.submit')}
             </Button>
           </form>

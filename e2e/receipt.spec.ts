@@ -50,6 +50,7 @@ async function setupWithIncomeReceipt(page: Page) {
   await page.goto(`/bn/t/${slug}/entry`);
   await page.getByTestId('head-chip-DONATION').click();
   await page.getByTestId('quick-amount-500').click();
+  await page.locator('input[name=slipNumber]').fill('BOOK-A / 042');
   await page.getByTestId('entry-details-toggle').click();
   await page.getByTestId('donor-search-input').fill('হাজী রহমতুল্লাহ');
   await page.getByPlaceholder('সংক্ষিপ্ত মন্তব্য লিখুন').fill('SECRET_STAFF_MEMO_991');
@@ -90,6 +91,7 @@ test('staff receipt, WhatsApp share, lazy <60 KB Bangla PDF, public share PII is
   expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no horizontal scroll').toBeLessThanOrEqual(vw);
 
   await expect(page.getByTestId('receipt-no')).toHaveText(receiptNo);
+  await expect(page.getByTestId('receipt-title')).toContainText('BOOK-A / 042');
   await expect(page.getByTestId('receipt-words')).toContainText('পাঁচশত টাকা মাত্র');
   await expect(page.getByTestId('receipt-qr')).toBeVisible();
   await expect(page.getByTestId('receipt-void-watermark')).toHaveCount(0);
@@ -114,6 +116,7 @@ test('staff receipt, WhatsApp share, lazy <60 KB Bangla PDF, public share PII is
   const pdfBytes = readFileSync(dlPath!);
   expect(pdfBytes.subarray(0, 5).toString('ascii')).toBe('%PDF-');
   expect(pdfBytes.length).toBeLessThan(60 * 1024);
+  expect(pdfBytes.includes(Buffer.from('/BaseFont /Helvetica'))).toBe(true);
 
   // Public share page in clean unauthenticated context: zero internal IDs, zero staff memo, noindex, zero CSP violations
   const anonCtx = await browser.newContext({ viewport: page.viewportSize()! });
@@ -121,6 +124,7 @@ test('staff receipt, WhatsApp share, lazy <60 KB Bangla PDF, public share PII is
   const anonViolations = await watchViolations(anonPage);
   await anonPage.goto(`/bn/receipt/${shareToken}`);
   await expect(anonPage.getByTestId('receipt-no')).toHaveText(receiptNo);
+  await expect(anonPage.getByTestId('receipt-card')).not.toContainText('BOOK-A / 042');
   await expect(anonPage.getByTestId('receipt-words')).toContainText('পাঁচশত টাকা মাত্র');
   await expect(anonPage.getByTestId('receipt-qr')).toBeVisible();
   expect(await anonPage.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(vw);

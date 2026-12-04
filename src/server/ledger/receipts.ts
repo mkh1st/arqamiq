@@ -58,6 +58,8 @@ export interface PublicReceiptDto {
 
 /** Authenticated staff DTO adds internal receipt/entry IDs, donor mobile, and staff memo for `/t/[slug]/receipts/[id]`. */
 export interface TenantReceiptDto extends PublicReceiptDto {
+  slipNumber: string | null;
+  imageAttachmentId: string | null;
   receiptId: string;
   entryId: string;
   memo: string | null;
@@ -73,6 +75,7 @@ async function hydrateReceiptRow(
   entryId: string;
   createdBy: string;
   postedAt: Date | null;
+  slipNumber: string | null;
   memo: string | null;
   donorMobile: string | null;
 } | null> {
@@ -248,6 +251,7 @@ async function hydrateReceiptRow(
     createdBy: entry.createdBy,
     postedAt: entry.postedAt,
     memo: entry.memo,
+    slipNumber: entry.slipNumber,
     donorMobile: donor?.mobile ?? null,
   };
 }
@@ -285,11 +289,19 @@ export async function getTenantReceiptById(
     throw new LedgerError('FORBIDDEN');
   }
 
+  const attachments = await tdb.select(tables.attachments, and(
+    eq(tables.attachments.entityType, 'journal_entry'),
+    eq(tables.attachments.entityId, res.entryId),
+  ));
+  const images = attachments.filter((attachment) => attachment.mime.startsWith('image/'));
+
   return {
     ...res.dto,
     receiptId: receipt.id,
     entryId: res.entryId,
     memo: res.memo,
+    slipNumber: res.slipNumber,
+    imageAttachmentId: images.length === 1 ? images[0]!.id : null,
     donorMobile: res.donorMobile,
     canReverse: !res.dto.isVoided && can(ctx, 'entry.reverse', { createdBy: res.createdBy, postedAt: res.postedAt ?? undefined }, now),
   };

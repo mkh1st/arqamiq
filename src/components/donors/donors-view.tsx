@@ -74,7 +74,7 @@ export function DonorsView({
   locale,
   writable,
   canManage,
-  canViewHistory,
+  detail = false,
   canResetPin,
   initialDonors,
 }: {
@@ -82,7 +82,7 @@ export function DonorsView({
   locale: 'bn' | 'en';
   writable: boolean;
   canManage: boolean;
-  canViewHistory: boolean;
+  detail?: boolean;
   canResetPin: boolean;
   initialDonors: DonorDto[];
 }) {
@@ -146,10 +146,10 @@ export function DonorsView({
   const visibleDonors = useMemo(
     () =>
       donors.filter((d) => {
-        if (!showInactive && !d.isActive) return false;
+        if (!detail && !showInactive && !d.isActive) return false;
         return matchesClientSearch(d, query);
       }),
-    [donors, showInactive, query],
+    [detail, donors, showInactive, query],
   );
 
   const openCreate = () => {
@@ -341,7 +341,7 @@ export function DonorsView({
       </div>
 
       {/* Search + Add toolbar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {!detail && <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1">
           <label htmlFor={searchId} className="sr-only">
             {t('searchPlaceholder')}
@@ -371,9 +371,9 @@ export function DonorsView({
           <UserPlus aria-hidden="true" className="size-4" />
           <span>{t('addBtn')}</span>
         </Button>
-      </div>
+      </div>}
 
-      {donors.some((d) => !d.isActive) && (
+      {!detail && donors.some((d) => !d.isActive) && (
         <label className="inline-flex min-h-11 w-fit cursor-pointer items-center gap-2.5 rounded-lg px-1 text-sm font-medium text-slate-700">
           <input
             type="checkbox"
@@ -388,6 +388,27 @@ export function DonorsView({
 
       {visibleDonors.length === 0 ? (
         <EmptyState title={donors.length === 0 ? t('empty') : t('emptySearch')} />
+      ) : !detail ? (
+        <ul data-testid="donor-list" className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
+          {visibleDonors.map((donor) => (
+            <li key={donor.id} data-testid={`donor-card-${donor.id}`}
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-1.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.65fr)_minmax(0,1fr)_auto]">
+              <Link className="col-start-1 row-start-1 flex min-h-11 items-center gap-x-1 text-sm font-semibold text-brand [overflow-wrap:anywhere]"
+                href={`/t/${slug}/donors/${donor.id}`}>
+                <span>{displayName(donor, locale)} <span className="text-xs font-normal text-slate-600"
+                  data-testid={`donor-code-${donor.donorCode}`}>({donor.donorCode})</span></span>
+              </Link>
+              <span className="col-start-1 min-w-0 text-sm tabular-nums text-slate-700 sm:col-start-2 sm:row-start-1">{donor.mobile}</span>
+              <span className="col-start-1 min-w-0 text-sm text-slate-600 [overflow-wrap:anywhere] sm:col-start-3 sm:row-start-1">{donor.address}</span>
+              {canManage && <Button type="button" variant="outline" disabled={!writable}
+                aria-label={t('editBtn')} data-testid={`donor-edit-${donor.donorCode}`}
+                onClick={() => openEdit(donor)} className="col-start-2 row-start-1 min-h-11 sm:col-start-4">
+                <Pencil aria-hidden="true" className="size-4" />
+                <span>{t('editBtn')}</span>
+              </Button>}
+            </li>
+          ))}
+        </ul>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
           <table className="w-full text-left text-sm" data-testid="donor-list">
@@ -414,11 +435,7 @@ export function DonorsView({
                 <td className="min-w-36 px-3 py-2 align-top">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      {canViewHistory ? (
-                        <Link className="inline-flex min-h-11 items-center font-semibold text-brand underline" href={`/t/${slug}/donors/${d.id}`}>
-                          {primary}
-                        </Link>
-                      ) : <p className="font-semibold text-slate-900">{primary}</p>}
+                      <p className="font-semibold text-slate-900">{primary}</p>
                       {secondary && <p className="text-xs text-slate-500">{secondary}</p>}
                     </div>
                     <span

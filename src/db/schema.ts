@@ -228,6 +228,24 @@ export const memberships = sqliteTable(
   ],
 );
 
+export const receiptBooks = sqliteTable('receipt_books', {
+  id: id(),
+  tenantId: tenantId(),
+  membershipId: text('membership_id').notNull().references(() => memberships.id),
+  bookNumber: text('book_number').notNull(),
+  pageFrom: integer('page_from').notNull(),
+  pageTo: integer('page_to').notNull(),
+  assignedBy: text('assigned_by').notNull().references(() => users.id),
+  status: text('status', { enum: ['current', 'done'] }).notNull().default('current'),
+  createdAt: createdAt(),
+  returnedAt: integer('returned_at', { mode: 'timestamp_ms' }),
+}, (t) => [
+  index('receipt_books_tenant_book_idx').on(t.tenantId, t.bookNumber),
+  index('receipt_books_tenant_member_idx').on(t.tenantId, t.membershipId),
+  check('receipt_books_pages_ck', sql`${t.pageFrom} >= 1 AND ${t.pageTo} >= ${t.pageFrom}`),
+  check('receipt_books_status_ck', sql`(${t.status} = 'current' AND ${t.returnedAt} IS NULL) OR (${t.status} = 'done' AND ${t.returnedAt} IS NOT NULL)`),
+]);
+
 /** Collectors may only post income to these heads (optionally restricted to one fund). */
 export const memberHeadScopes = sqliteTable(
   'member_head_scopes',

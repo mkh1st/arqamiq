@@ -52,10 +52,10 @@ describe('compressImage()', () => {
     expect(spy).toHaveBeenCalledWith(
       raw,
       expect.objectContaining({
-        maxSizeMB: 0.1,
-        maxWidthOrHeight: 1600,
+        maxSizeMB: 48 / 1024,
+        maxWidthOrHeight: 1280,
         fileType: 'image/webp',
-        initialQuality: 0.8,
+        initialQuality: 0.72,
         useWebWorker: true,
         preserveExif: false,
       }),

@@ -120,7 +120,7 @@ export function mapDonorError(err: unknown): ActionErr<DonorErrorCode> {
 }
 
 /** Projects a safe DonorDto — never exposes `pinHash`, `pinFailedAttempts`, or `pinLockedUntil`. */
-function toDonorDto(row: DonorRow): DonorDto {
+export function toDonorDto(row: DonorRow): DonorDto {
   return {
     id: row.id,
     donorCode: row.donorCode,

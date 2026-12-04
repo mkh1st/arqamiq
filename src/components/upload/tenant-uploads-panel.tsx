@@ -2,7 +2,8 @@
 
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { getAttachmentUrlAction, saveAttachmentAction } from '@/server/uploads/actions';
+import { attachmentUrl } from '@/lib/attachment-url';
+import { saveAttachmentAction } from '@/server/uploads/actions';
 import { AttachmentPicker, type UploadedAttachment } from './attachment-picker';
 
 export interface SavedAttachmentItem {
@@ -30,8 +31,7 @@ export function TenantUploadsPanel({
   const t = useTranslations('uploads');
   const [saved, setSaved] = useState<SavedAttachmentItem[]>(initialAttachments);
   const [saveErr, setSaveErr] = useState<string | null>(null);
-  const [signedUrl, setSignedUrl] = useState<string | null>(null);
-  const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [viewingId, setViewingId] = useState<string | null>(null);
 
   const mapErr = (code: string) => t(`errors.${KNOWN_ERRORS.has(code) ? code : 'UPLOAD_FAILED'}`);
 
@@ -60,22 +60,6 @@ export function TenantUploadsPanel({
     setSaved((prev) => [...newlySaved, ...prev]);
   }
 
-  async function handleView(attachmentId: string) {
-    if (loadingId) return;
-    setSaveErr(null);
-    setLoadingId(attachmentId);
-    try {
-      const res = await getAttachmentUrlAction(slug, { attachmentId });
-      if (res.ok) {
-        setSignedUrl(res.data.url);
-      } else {
-        setSaveErr(mapErr(res.code));
-      }
-    } finally {
-      setLoadingId(null);
-    }
-  }
-
   return (
     <div className="flex flex-col gap-6">
       {!canUpload && (
@@ -89,11 +73,6 @@ export function TenantUploadsPanel({
           {saveErr}
         </p>
       )}
-      {signedUrl && (
-        <p data-testid="signed-get-url" className="break-all rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
-          {signedUrl}
-        </p>
-      )}
 
       <section>
         <h2 className="mb-2 text-base font-semibold text-slate-900">{t('savedList')}</h2>
@@ -104,7 +83,7 @@ export function TenantUploadsPanel({
         ) : (
           <ul data-testid="saved-attachments-list" className="flex flex-col gap-2">
             {saved.map((a) => (
-              <li key={a.id} data-testid="attachment-item" className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 p-3">
+              <li key={a.id} data-testid="attachment-item" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-3">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-slate-900">{a.r2Key}</p>
                   <p className="text-xs text-slate-500">
@@ -113,12 +92,26 @@ export function TenantUploadsPanel({
                 </div>
                 <button
                   type="button"
-                  disabled={loadingId === a.id}
-                  onClick={() => handleView(a.id)}
+                  aria-expanded={viewingId === a.id}
+                  onClick={() => { setSaveErr(null); setViewingId(viewingId === a.id ? null : a.id); }}
                   className="inline-flex min-h-11 shrink-0 items-center rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-800 active:bg-slate-100 disabled:opacity-50"
                 >
-                  {loadingId === a.id ? t('loadingUrl') : t('view')}
+                  {t('view')}
                 </button>
+                {viewingId === a.id && (
+                  <div className="basis-full">
+                    {a.mime.startsWith('image/') ? (
+                      // The authenticated file route serves the original, already compressed image.
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img data-testid="saved-attachment-preview" src={attachmentUrl(slug, a.id)}
+                        alt={t('view')} className="max-h-96 max-w-full rounded-md object-contain"
+                        onError={() => setSaveErr(mapErr('NOT_FOUND'))} />
+                    ) : (
+                      <a href={attachmentUrl(slug, a.id)} target="_blank" rel="noopener noreferrer"
+                        className="inline-flex min-h-11 items-center text-brand underline">{t('viewPdf')}</a>
+                    )}
+                  </div>
+                )}
               </li>
             ))}
           </ul>

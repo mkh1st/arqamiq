@@ -1,5 +1,7 @@
 import { createClient } from '@libsql/client';
 import { expect, test, type Page } from '@playwright/test';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 /**
  * Browser proof for P3-S03 (real Chrome, real production build, throw-away WAL DB):
@@ -208,7 +210,7 @@ test('compresses a >1 MB phone photo in Chrome Web Worker to <100 KB WebP, PUTs 
   expect(put.contentType).toBe('image/webp');
   expect(put.bytes.subarray(0, 4).toString('ascii')).toBe('RIFF');
   expect(put.bytes.subarray(8, 12).toString('ascii')).toBe('WEBP');
-  expect(put.bytes.length).toBeLessThan(102_400); // < 100 KB target!
+  expect(put.bytes.length).toBeLessThanOrEqual(48 * 1024);
 
   const signedUrl = new URL(put.url);
   expect(signedUrl.searchParams.get('X-Amz-Expires')).toBe('300');
@@ -236,9 +238,12 @@ test('compresses a >1 MB phone photo in Chrome Web Worker to <100 KB WebP, PUTs 
   const audits = await rows("SELECT action FROM audit_logs WHERE tenant_id = ? AND action = 'attachment.create'", [tenantId]);
   expect(audits).toHaveLength(1);
 
-  // Signed GET URL action works
+  const fixture = join('node_modules', '.cache', 'arqamiq-e2e-r2');
+  await mkdir(fixture, { recursive: true });
+  await writeFile(join(fixture, signedUrl.pathname.split('/').at(-1)!), put.bytes);
   await page.getByRole('button', { name: 'দেখুন' }).click();
-  await expect(page.getByTestId('signed-get-url')).toContainText('X-Amz-Expires=3600');
+  await expect.poll(() => page.getByTestId('saved-attachment-preview').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.getByTestId('saved-attachment-preview')).toHaveAttribute('src', /^\/api\/upload\/view\?/);
 
   expect(await violations(), 'no CSP violations during Web Worker compression or blob preview').toEqual([]);
 });
