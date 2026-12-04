@@ -47,9 +47,18 @@ test('AppShell responsive nav: BottomNav (<1024px) & sidebar (>=1024px), Money +
   await page.goto('/bn/me');
   await expect(page.getByTestId('bottom-nav')).toHaveCount(0);
   await expect(page.getByTestId('desktop-sidebar')).toHaveCount(0);
+  await expect(page.getByTestId('me-brand-mark')).toBeVisible();
+  await expect.poll(() => page.getByTestId('me-brand-mark').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await page.getByTestId('me-edit-profile').click();
+  await page.getByTestId('me-edit-name').fill('আপডেট করা নাম');
+  await page.getByTestId('me-save-profile').click();
+  await expect(page.getByTestId('me-name')).toHaveText('আপডেট করা নাম');
+  await page.reload();
+  await expect(page.getByTestId('me-name')).toHaveText('আপডেট করা নাম');
 
   // Inside tenant workspace -> responsive nav + brand button + Money balance
   await page.goto(`/bn/t/${slug}`);
+  await expect(page.getByTestId('shell-brand-mark')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no horizontal scroll').toBeLessThanOrEqual(vw);
 
   // Brand colour from concept-logo.jpg (#134e35 = rgb(19, 78, 53)) applied to primary CTA
@@ -85,14 +94,26 @@ test('AppShell responsive nav: BottomNav (<1024px) & sidebar (>=1024px), Money +
     await page.getByTestId('nav-more').click();
     const sheet = page.getByTestId('bottom-sheet');
     await expect(sheet).toBeVisible();
+    const sheetBox = (await sheet.boundingBox())!;
+    expect(Math.abs(sheetBox.y + sheetBox.height - page.viewportSize()!.height)).toBeLessThanOrEqual(2);
+    await expect(page.getByTestId('more-settings')).toBeInViewport({ ratio: 1 });
+    expect(await page.getByTestId('more-settings').evaluate((el) => getComputedStyle(el.closest('ul')!).display)).toBe('grid');
     expect(await sheet.getAttribute('style')).toBeNull();
     await page.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
 
+    const mobileSize = page.viewportSize()!;
     await page.getByTestId('nav-more').click();
     await expect(sheet).toBeVisible();
-    await page.getByTestId('more-uploads').click();
-    await expect(page).toHaveURL(new RegExp(`/bn/t/${slug}/uploads$`));
+    await page.setViewportSize({ ...mobileSize, width: 1280 });
+    await expect(sheet).toHaveCount(0);
+    await expect(page.locator('body')).not.toHaveClass(/overflow-hidden/);
+    await page.setViewportSize(mobileSize);
+
+    await page.getByTestId('nav-more').click();
+    await expect(sheet).toBeVisible();
+    await page.getByTestId('more-settings').click();
+    await expect(page).toHaveURL(new RegExp(`/bn/t/${slug}/settings$`));
     await expect(sheet).toHaveCount(0);
   }
 

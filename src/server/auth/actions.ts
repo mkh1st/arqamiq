@@ -6,7 +6,7 @@ import { getLocale } from 'next-intl/server';
 import { redirect } from '@/i18n/navigation';
 import { getAuth } from './auth';
 import { landingFor } from '@/server/tenants/signup';
-import { changePassword, signIn, signOut, signUp } from './service';
+import { changePassword, signIn, signOut, signUp, updateOwnProfile } from './service';
 import { accessCookie, endAccess } from './impersonation-store';
 import { currentUser } from './session';
 import { respondToInvitation } from './staff';
@@ -77,6 +77,20 @@ export async function signOutAction(): Promise<void> {
     }
   }
   redirect({ href: '/login', locale: await getLocale() });
+}
+
+export type ProfileState = 'invalid' | 'forbidden' | 'failed' | 'saved' | null;
+
+export async function updateOwnProfileAction(_state: ProfileState, form: FormData): Promise<ProfileState> {
+  const user = await currentUser();
+  if (!user || user.mustChangePassword || (await cookies()).has(accessCookie)) return 'forbidden';
+  try {
+    const result = await updateOwnProfile({ ...getAuth(), headers: await headers() }, user.id, text(form, 'name'));
+    if (result === 'saved') revalidatePath(`/${await getLocale()}`, 'layout');
+    return result;
+  } catch {
+    return 'failed';
+  }
 }
 
 export type ChangePasswordFormState = {

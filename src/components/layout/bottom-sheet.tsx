@@ -12,13 +12,14 @@ export interface BottomSheetProps {
   closeLabel: string;
   children: ReactNode;
   className?: string;
+  docked?: boolean;
 }
 
 /**
  * Mobile bottom drawer (sm: centered dialog) built purely with Tailwind + React state.
  * Deliberately avoids inline `style={{}}` attributes so strict `style-src 'self' 'nonce-...'` CSP holds with zero relaxation.
  */
-export function BottomSheet({ open, onClose, title, description, closeLabel, children, className }: BottomSheetProps) {
+export function BottomSheet({ open, onClose, title, description, closeLabel, children, className, docked = false }: BottomSheetProps) {
   const titleId = useId();
   const descId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -48,7 +49,7 @@ export function BottomSheet({ open, onClose, title, description, closeLabel, chi
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
+    <div className={cn('no-print fixed inset-0 z-50 flex items-end justify-center', !docked && 'sm:items-center sm:p-4')}>
       <button
         type="button"
         aria-label={closeLabel}
@@ -65,7 +66,8 @@ export function BottomSheet({ open, onClose, title, description, closeLabel, chi
         tabIndex={-1}
         data-testid="bottom-sheet"
         className={cn(
-          'relative z-10 flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-2xl border-t border-slate-200 bg-white shadow-2xl focus:outline-none sm:max-w-lg sm:rounded-2xl sm:border pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4',
+          'relative z-10 flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-2xl border-t border-slate-200 bg-white shadow-2xl focus:outline-none pb-[calc(1rem+env(safe-area-inset-bottom))]',
+          docked ? 'max-w-xl' : 'sm:max-w-lg sm:rounded-2xl sm:border sm:pb-4',
           className,
         )}
       >
@@ -91,7 +93,7 @@ export function BottomSheet({ open, onClose, title, description, closeLabel, chi
             <X aria-hidden="true" className="size-5" />
           </button>
         </div>
-        <div className="overflow-y-auto px-5 pt-4">{children}</div>
+        <div className="min-h-0 overflow-y-auto overscroll-contain px-5 pt-4">{children}</div>
       </div>
     </div>
   );

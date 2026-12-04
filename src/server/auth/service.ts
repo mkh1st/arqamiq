@@ -7,6 +7,7 @@ import * as schema from '@/db/schema';
 import { withWrite } from '@/db/write';
 import { isSyntheticEmail, parseIdentifier } from '@/lib/mobile';
 import { auditPlatform } from '@/server/audit';
+import { insertAuditRow } from '@/db/repo';
 import type { Auth } from './auth';
 import { hitLimit, limitKey, resetLimit, type Rule } from './limiter';
 
@@ -58,6 +59,25 @@ const signUpSchema = z.object({
   password: z.string().min(8, 'tooShort').max(128, 'tooLong').refine((s) => /\S/.test(s), 'tooShort'),
 });
 const signInSchema = z.object({ identifier: z.string().max(254), password: z.string().min(1).max(128) });
+
+export async function updateOwnProfile(d: AuthDeps & { client: Client }, userId: string, input: unknown) {
+  const parsed = signUpSchema.shape.name.safeParse(input);
+  if (!parsed.success) return 'invalid' as const;
+  return withWrite(d.client, async (tx) => {
+    const [previous] = await tx.select({
+      name: schema.users.name, active: schema.users.isActive, mustChangePassword: schema.users.mustChangePassword,
+    }).from(schema.users).where(eq(schema.users.id, userId)).limit(1);
+    if (!previous?.active || previous.mustChangePassword) return 'forbidden' as const;
+    if (previous.name === parsed.data) return 'saved' as const;
+    await tx.update(schema.users).set({ name: parsed.data, updatedAt: new Date() }).where(eq(schema.users.id, userId));
+    await insertAuditRow(tx, {
+      tenantId: null, actorUserId: userId, effectiveUserId: userId, impersonationSessionId: null,
+      action: 'user.profile.update', entityType: 'user', entityId: userId,
+      before: { name: previous.name }, after: { name: parsed.data }, ipAddress: null, userAgent: null,
+    });
+    return 'saved' as const;
+  });
+}
 
 const limits = (d: AuthDeps) => ({ ...LIMITS, ...d.limits });
 const nowMs = (d: AuthDeps) => (d.now ? d.now() : Date.now());

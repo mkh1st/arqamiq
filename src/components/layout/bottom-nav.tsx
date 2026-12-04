@@ -5,6 +5,8 @@ import type { AppLocale } from '@/i18n/routing';
 import type { TenantModules } from '@/server/tenants/presets';
 import { WorkspaceMore, WorkspaceNavLink } from './workspace-nav';
 
+import { BrandMark } from './brand-mark';
+
 const primary = [
   { key: 'home', path: '', Icon: Home },
   { key: 'transactions', path: '/transactions', Icon: ListOrdered },
@@ -39,22 +41,23 @@ export async function BottomNav({ slug, role, modules, locale }: {
     { key: 'settings', Icon: Settings, label: t('shell.settings'), allowed: isAdmin },
   ].filter(({ allowed }) => allowed).map(({ key, Icon, label }) => ({ key, Icon, label, href: `${base}/${key}`, nested: true }));
   const moreLinks = [
-    ...additional,
+    ...additional.filter(({ key }) => key === 'settings'),
     { key: 'profile', Icon: User, label: t('shell.profile'), href: `/${locale}/me` },
+    ...additional.filter(({ key }) => key !== 'settings'),
     { key: 'create', Icon: Building2, label: t('me.createInstitution'), href: `/${locale}/institution/new` },
   ];
 
   return (
     <>
       <nav aria-label={t('shell.workspaceNav')} data-testid="bottom-nav"
-        className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur pb-[env(safe-area-inset-bottom)] lg:hidden">
-        <ul className="mx-auto grid max-w-md grid-cols-5 items-stretch">
+        className="no-print pointer-events-none fixed inset-x-0 bottom-0 z-30 px-2 pb-[max(0.375rem,env(safe-area-inset-bottom))] lg:hidden">
+        <ul className="pointer-events-auto mx-auto grid max-w-md grid-cols-5 items-stretch rounded-3xl border border-white/70 bg-white/85 px-1 shadow-[0_8px_30px_rgb(15_23_42/16%)] ring-1 ring-slate-900/5 backdrop-blur-xl">
           {primaryLinks.map(({ key, href, Icon, label, nested }) => (
             <li key={key} className="flex">
               <WorkspaceNavLink href={href} id={`nav-${key}`} nested={nested}
                 className="group flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] transition-colors active:scale-[0.97] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
                 activeClass="font-semibold text-brand" inactiveClass="font-medium text-slate-600 hover:text-slate-900">
-                {key === 'entry' ? (
+                {key === 'home' ? <BrandMark testId="nav-brand-mark" className="size-6 rounded-lg" /> : key === 'entry' ? (
                   <span className="flex size-8 items-center justify-center rounded-full bg-brand text-white shadow-xs">
                     <Icon aria-hidden="true" className="size-4" />
                   </span>
@@ -69,8 +72,10 @@ export async function BottomNav({ slug, role, modules, locale }: {
               {moreLinks.map(({ key, href, Icon, label }) => (
                 <li key={key}>
                   <WorkspaceLink href={href} data-testid={`more-${key}`}
-                    className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-base font-medium text-slate-800 hover:bg-slate-50 active:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
-                    <Icon aria-hidden="true" className={key === 'profile' || key === 'create' ? 'size-5 text-slate-600' : 'size-5 text-brand'} />
+                    className="flex h-full min-h-[5.25rem] w-full flex-col items-center justify-center gap-1.5 rounded-2xl border border-slate-200/70 bg-slate-50/75 p-2 text-center text-xs font-semibold leading-snug text-slate-800 hover:bg-brand-soft active:bg-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+                    <span className="grid size-9 place-items-center rounded-xl bg-white text-brand shadow-xs">
+                      <Icon aria-hidden="true" className="size-5" />
+                    </span>
                     <span>{label}</span>
                   </WorkspaceLink>
                 </li>

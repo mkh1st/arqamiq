@@ -1,11 +1,14 @@
 import { getTranslations } from 'next-intl/server';
 import { InvitationsList } from '@/components/auth/invitations-list';
+import { EditProfile } from '@/components/auth/edit-profile';
+import { BrandMark } from '@/components/layout/brand-mark';
 import { Button } from '@/components/ui/button';
 import { Link, redirect } from '@/i18n/navigation';
 import { displayName } from '@/lib/display-name';
 import { getAuth } from '@/server/auth/auth';
 import { signOutAction } from '@/server/auth/actions';
 import { currentUser } from '@/server/auth/session';
+import { currentAccess } from '@/server/auth/request-scope';
 import { listPendingInvitations } from '@/server/auth/staff';
 import { listMyInstitutions } from '@/server/tenants/signup';
 
@@ -19,20 +22,26 @@ export default async function MePage({ params }: { params: Promise<{ locale: str
   const tt = await getTranslations('tenant');
   const lang = locale === 'en' ? 'en' : 'bn';
   const db = getAuth().db;
-  const [institutions, invitations] = await Promise.all([
+  const [institutions, invitations, access] = await Promise.all([
     listMyInstitutions(db, user!.id),
     listPendingInvitations(db, user!.id),
+    currentAccess(),
   ]);
   return (
-    <main className="mx-auto flex min-h-[calc(100dvh-3.5rem)] max-w-md flex-col justify-center gap-6 p-6">
-      <h1 className="text-2xl font-semibold">{t('title')}</h1>
-      <p className="text-slate-600">{t('signedInAs')}</p>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
+    <main className="mx-auto flex min-h-[calc(100dvh-3.5rem)] max-w-md flex-col gap-5 p-5 sm:p-6">
+      <section className="grid gap-4 rounded-3xl border border-brand/10 bg-linear-to-br from-brand-soft/70 to-white p-4 shadow-xs sm:p-5">
+        <header className="flex items-center gap-3">
+          <BrandMark testId="me-brand-mark" className="size-14 shrink-0 rounded-2xl" />
+          <h1 className="text-2xl font-semibold">{t('title')}</h1>
+        </header>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
         <dt className="text-slate-500">{t('name')}</dt>
-        <dd data-testid="me-name" className="font-medium">{user!.name}</dd>
+        <dd data-testid="me-name" className="break-words font-medium">{user!.name}</dd>
         {user!.mobile && (<><dt className="text-slate-500">{t('mobile')}</dt><dd data-testid="me-mobile" className="font-medium">{user!.mobile}</dd></>)}
         {user!.email && (<><dt className="text-slate-500">{t('email')}</dt><dd data-testid="me-email" className="font-medium break-all">{user!.email}</dd></>)}
       </dl>
+        {!access && <EditProfile name={user!.name} />}
+      </section>
       <InvitationsList locale={lang} initialInvitations={invitations} />
       <section>
         <h2 className="mb-2 text-lg font-medium">{t('institutions')}</h2>

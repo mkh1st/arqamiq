@@ -219,6 +219,7 @@
   "me": {
     "title": "My account",
     "signedInAs": "You are signed in",
+    "edit": { "button": "Edit profile", "name": "Display name", "save": "Save changes", "cancel": "Cancel", "saved": "Profile updated.", "invalid": "Enter a display name of up to 100 characters.", "forbidden": "Editing is unavailable in this session.", "failed": "Could not save your profile. Try again." },
     "name": "Name",
     "mobile": "Mobile",
     "email": "Email",

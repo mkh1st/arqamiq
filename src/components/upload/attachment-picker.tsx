@@ -3,7 +3,7 @@
 import { Camera, FileText, ImagePlus, Loader2, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { CompressionError, prepareUploadFiles, type AllowedUploadMime } from '@/lib/compress';
+import type { AllowedUploadMime } from '@/lib/compress';
 
 export interface UploadedAttachment {
   r2Key: string;
@@ -65,11 +65,12 @@ export function AttachmentPicker({ slug, entryKey, expenseEntryKey, disabled = f
     setErrorMsg(null);
     onUploadingChange?.(true);
     setStage('compressing');
+    const compression = import('@/lib/compress');
     const createdPreviews: string[] = [];
     let previewsKept = false;
 
     try {
-      const prepared = await prepareUploadFiles(file);
+      const prepared = await (await compression).prepareUploadFiles(file);
       if (!mounted.current) return;
       if (items.length + prepared.length > maxFiles) {
         setErrorMsg(t('errors.TOO_MANY_FILES', { max: maxFiles }));
@@ -129,7 +130,9 @@ export function AttachmentPicker({ slug, entryKey, expenseEntryKey, disabled = f
       previewsKept = true;
     } catch (err) {
       if (!mounted.current) return;
-      if (err instanceof CompressionError) {
+      const uploader = await compression.catch(() => null);
+      if (!mounted.current) return;
+      if (uploader && err instanceof uploader.CompressionError) {
         setErrorMsg(t(`errors.${err.code}`));
       } else {
         setErrorMsg(t('errors.UPLOAD_FAILED'));
