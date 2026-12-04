@@ -317,6 +317,7 @@ export function OpenLoanSheet({
           disabled={pending}
           onUploadingChange={setUploading}
           onUploaded={(files) => setAttachments((current) => [...current, ...files])}
+          maxFiles={1}
           onRemoved={(key) => setAttachments((current) => current.filter((file) => file.r2Key !== key))}
         />
         <div className="flex gap-2 pt-2">
@@ -578,6 +579,7 @@ export function SettleLoanSheet({
             disabled={pending}
             onUploadingChange={setUploading}
             onUploaded={(files) => setAttachments((current) => [...current, ...files])}
+            maxFiles={1}
             onRemoved={(key) => setAttachments((current) => current.filter((file) => file.r2Key !== key))}
           />
           <div className="flex gap-2 pt-2">

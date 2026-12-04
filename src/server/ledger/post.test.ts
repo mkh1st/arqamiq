@@ -464,6 +464,10 @@ describe('income & expense recipes, auto-accounts, Dhaka dates, receipts, audit'
       attachments: [attachment],
       idempotencyKey: entryKey,
     };
+    const secondAttachment = await voucher(entryKey, 13_000);
+    expect(await postEntry(tA.cashierCtx, deps(), {
+      ...submission, attachments: [attachment, secondAttachment],
+    }, { now: NOW })).toEqual({ ok: false, code: 'INVALID_ATTACHMENT' });
     expect(await postEntry(tA.cashierCtx, deps(), { ...submission, idempotencyKey: key('otherExpense') }, { now: NOW }))
       .toEqual({ ok: false, code: 'INVALID_ATTACHMENT' });
     expect(objectHead).not.toHaveBeenCalled();

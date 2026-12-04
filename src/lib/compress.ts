@@ -5,7 +5,7 @@
  * functions so initial page bundles never carry them.
  */
 
-export const TARGET_IMAGE_BYTES = 48 * 1024;
+export const TARGET_IMAGE_BYTES = 36 * 1024;
 export const MAX_UPLOAD_BYTES = 512_000; // 500 KB hard DB CHECK (att_size_ck)
 export const PDF_PASSTHROUGH_MAX_BYTES = 300 * 1024; // 300 KB
 export const MAX_PDF_PAGES = 3;
@@ -62,6 +62,7 @@ export interface CompressOptions {
 }
 
 export interface PrepareUploadOptions extends CompressOptions {
+  singleDocument?: boolean;
   /** Test hooks. */
   _inspectPdf?: (file: File) => Promise<{ numPages: number }>;
   _renderPdfPages?: (file: File) => Promise<{ file: File; width: number; height: number }[]>;
@@ -94,7 +95,7 @@ async function measureImage(blob: Blob): Promise<{ width: number; height: number
 }
 
 /**
- * Compresses an image file to WebP (48 KiB target, max 1280 px, EXIF/GPS stripped).
+ * Compresses an image file to WebP (36 KiB target, max 1280 px, EXIF/GPS stripped).
  * Rejects undecodable HEIC files with `HEIC_UNSUPPORTED` and > 500 KB outputs with `TOO_LARGE_AFTER_COMPRESSION`.
  */
 export async function compressImage(file: File, opts: CompressOptions = {}): Promise<PreparedUpload> {
@@ -206,15 +207,18 @@ async function renderPdfPagesToWebp(file: File): Promise<{ file: File; width: nu
 
 /**
  * Prepares any user-picked image or PDF for upload:
- * - Images -> WebP <= 100 KB target, EXIF stripped
+ * - Images -> WebP, targeting 36 KiB with EXIF stripped
  * - PDFs <= 300 KB (unencrypted) -> uploaded as-is
  * - PDFs > 300 KB (<= 3 pages) -> each page rendered at 1.5x and compressed to WebP
  */
 export async function prepareUploadFiles(file: File, opts: PrepareUploadOptions = {}): Promise<PreparedUpload[]> {
   if (isPdfFile(file)) {
     if (file.size <= 0) throw new CompressionError('DECODE_FAILED');
+    if (opts.singleDocument && file.size > MAX_UPLOAD_BYTES) {
+      throw new CompressionError('TOO_LARGE_AFTER_COMPRESSION');
+    }
 
-    if (file.size <= PDF_PASSTHROUGH_MAX_BYTES) {
+    if (opts.singleDocument || file.size <= PDF_PASSTHROUGH_MAX_BYTES) {
       if (opts._inspectPdf) {
         await opts._inspectPdf(file);
       } else {

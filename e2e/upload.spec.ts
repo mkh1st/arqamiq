@@ -210,7 +210,7 @@ test('compresses a >1 MB phone photo in Chrome Web Worker to <100 KB WebP, PUTs 
   expect(put.contentType).toBe('image/webp');
   expect(put.bytes.subarray(0, 4).toString('ascii')).toBe('RIFF');
   expect(put.bytes.subarray(8, 12).toString('ascii')).toBe('WEBP');
-  expect(put.bytes.length).toBeLessThanOrEqual(48 * 1024);
+  expect(put.bytes.length).toBeLessThanOrEqual(36 * 1024);
 
   const signedUrl = new URL(put.url);
   expect(signedUrl.searchParams.get('X-Amz-Expires')).toBe('300');

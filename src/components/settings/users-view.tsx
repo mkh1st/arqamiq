@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Copy,
   KeyRound,
+  Share2,
   ListChecks,
   Shield,
   UserPlus,
@@ -96,7 +97,8 @@ export function UsersView({
   const [resetTarget, setResetTarget] = useState<MemberDto | null>(null);
   const [resetPending, setResetPending] = useState(false);
   const [resetErr, setResetErr] = useState<string | null>(null);
-  const [tempPwInfo, setTempPwInfo] = useState<{ name: string; password: string } | null>(null);
+  const [tempPwInfo, setTempPwInfo] = useState<{ name: string; password: string; login?: string | null } | null>(null);
+  const [inviteStatus, setInviteStatus] = useState<'inviteCopied' | 'inviteFailed' | null>(null);
   const [copied, setCopied] = useState(false);
 
   const writable = initialData.writable;
@@ -151,7 +153,8 @@ export function UsersView({
 
     if (res.data.mode === 'created') {
       setCopied(false);
-      setTempPwInfo({ name: member.name, password: res.data.tempPassword });
+      setInviteStatus(null);
+      setTempPwInfo({ name: member.name, password: res.data.tempPassword, login: member.mobile });
       setBanner({ kind: 'success', text: t('messages.created') });
     } else {
       setBanner({ kind: 'success', text: t('messages.invited') });
@@ -274,6 +277,27 @@ export function UsersView({
       /* clipboard permission optional */
     }
   };
+
+  async function handleShareInvite(copyOnly = false) {
+    if (!tempPwInfo?.login) return;
+    setInviteStatus(null);
+    const text = t('tempPasswordSheet.inviteMessage', {
+      name: tempPwInfo.name,
+      login: tempPwInfo.login,
+      credential: tempPwInfo.password,
+      apk: new URL('/downloads/ArqamiQ.apk', window.location.origin).href,
+    });
+    try {
+      if (!copyOnly && navigator.share) {
+        await navigator.share({ text });
+        return;
+      }
+      await navigator.clipboard.writeText(text);
+      setInviteStatus('inviteCopied');
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) setInviteStatus('inviteFailed');
+    }
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -761,6 +785,20 @@ export function UsersView({
                 <span>{copied ? t('tempPasswordSheet.copied') : t('tempPasswordSheet.copy')}</span>
               </Button>
             </div>
+            {tempPwInfo.login && (
+              <>
+                <Button type="button" variant="secondary" size="lg" data-testid="share-staff-invite"
+                  onClick={() => void handleShareInvite()}>
+                  <Share2 aria-hidden="true" className="size-4" />
+                  {t('tempPasswordSheet.shareInvite')}
+                </Button>
+                <Button type="button" variant="outline" data-testid="copy-staff-invite"
+                  onClick={() => void handleShareInvite(true)}>
+                  {t('tempPasswordSheet.copyInvite')}
+                </Button>
+                {inviteStatus && <p role="status" className="text-sm">{t(`tempPasswordSheet.${inviteStatus}`)}</p>}
+              </>
+            )}
             <Button type="button" size="lg" data-testid="temp-password-done-btn" onClick={() => setTempPwInfo(null)}>
               {t('tempPasswordSheet.done')}
             </Button>

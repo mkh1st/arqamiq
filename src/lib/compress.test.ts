@@ -52,7 +52,7 @@ describe('compressImage()', () => {
     expect(spy).toHaveBeenCalledWith(
       raw,
       expect.objectContaining({
-        maxSizeMB: 48 / 1024,
+        maxSizeMB: 36 / 1024,
         maxWidthOrHeight: 1280,
         fileType: 'image/webp',
         initialQuality: 0.72,
@@ -88,6 +88,17 @@ describe('prepareUploadFiles() PDF handling', () => {
       width: null,
       height: null,
     });
+  });
+
+  it('keeps a large multi-page payment PDF as one file within the upload cap', async () => {
+    const pdf = new File([new Uint8Array(400 * 1024)], 'statement.pdf', { type: 'application/pdf' });
+    const render = vi.fn();
+    const files = await prepareUploadFiles(pdf, {
+      singleDocument: true, _inspectPdf: async () => ({ numPages: 3 }), _renderPdfPages: render,
+    });
+    expect(files).toHaveLength(1);
+    expect(files[0]?.file).toBe(pdf);
+    expect(render).not.toHaveBeenCalled();
   });
 
   it('rejects password-protected PDFs even when <= 300 KB', async () => {

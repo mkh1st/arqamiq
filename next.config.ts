@@ -22,6 +22,10 @@ const config: NextConfig = {
     return [
       { source: '/:path*', headers: securityHeaders },
       { source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache, must-revalidate' }] },
+      { source: '/downloads/ArqamiQ.apk', headers: [
+        { key: 'Content-Type', value: 'application/vnd.android.package-archive' },
+        { key: 'Content-Disposition', value: 'attachment; filename="ArqamiQ.apk"' },
+      ] },
     ];
   },
 };

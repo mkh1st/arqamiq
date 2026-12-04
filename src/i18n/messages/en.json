@@ -1029,6 +1029,11 @@
       },
       "tempPasswordSheet": {
         "title": "Temporary password (shown once)",
+        "shareInvite": "Share invitation via WhatsApp",
+        "copyInvite": "Copy invitation",
+        "inviteCopied": "Invitation copied. Open the recipient’s WhatsApp chat and paste it there.",
+        "inviteFailed": "Could not share. Copy the temporary password and send it privately.",
+        "inviteMessage": "Hello {name}, you have been invited to ArqamiQ.\nLogin ID: {login}\nTemporary password: {credential}\nAndroid APK: {apk}\nYou will set a new password at first sign-in.",
         "desc": "Share this password securely with {name}. It cannot be viewed again after you close this dialog.",
         "copy": "Copy password",
         "copied": "Copied",

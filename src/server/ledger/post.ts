@@ -136,7 +136,7 @@ export async function verifyEntryUploads(
   validateAttachments(ctx.tenant.id, input.attachments);
   const [existing] = await db.select(tables.journalEntries, eq(tables.journalEntries.idempotencyKey, input.idempotencyKey));
   if (existing) return false;
-  if (new Set(input.attachments.map((attachment) => attachment.r2Key)).size !== input.attachments.length) {
+  if (input.attachments.length > 1) {
     throw new LedgerError('INVALID_ATTACHMENT');
   }
   const cfg = readR2Env(process.env);

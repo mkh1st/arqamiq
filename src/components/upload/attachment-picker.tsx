@@ -70,7 +70,7 @@ export function AttachmentPicker({ slug, entryKey, expenseEntryKey, disabled = f
     let previewsKept = false;
 
     try {
-      const prepared = await (await compression).prepareUploadFiles(file);
+      const prepared = await (await compression).prepareUploadFiles(file, { singleDocument: maxFiles === 1 });
       if (!mounted.current) return;
       if (items.length + prepared.length > maxFiles) {
         setErrorMsg(t('errors.TOO_MANY_FILES', { max: maxFiles }));

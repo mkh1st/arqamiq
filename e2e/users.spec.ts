@@ -109,6 +109,17 @@ test('admin creates collector with temp password (forced change), invites existi
   await expect(page.getByTestId('temp-password-sheet')).toBeVisible();
   const tempPassword = (await page.getByTestId('temp-password-value').innerText()).trim();
   expect(tempPassword.length).toBeGreaterThanOrEqual(8);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (data: ShareData) => document.body.setAttribute('data-invite-text', data.text ?? ''),
+    });
+  });
+  await page.getByTestId('share-staff-invite').click();
+  await expect(page.locator('body')).toHaveAttribute('data-invite-text', /downloads\/ArqamiQ\.apk/);
+  expect(await page.locator('body').getAttribute('data-invite-text')).toContain(tempPassword);
+  expect(await page.locator('body').getAttribute('data-invite-text')).toContain(e164(collectorMobile));
+  expect((await page.request.get('/downloads/ArqamiQ.apk')).ok()).toBe(true);
   await page.getByTestId('temp-password-done-btn').click();
   await expect(page.getByTestId('temp-password-sheet')).toHaveCount(0);
 

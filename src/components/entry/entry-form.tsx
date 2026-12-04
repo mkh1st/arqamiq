@@ -606,6 +606,7 @@ export function EntryForm({
               key={`${kind}:${mode}:${idempotencyKey}`}
               entryKey={idempotencyKey}
               slug={options.slug}
+              maxFiles={1}
               disabled={!options.writable}
               onUploadingChange={setUploading}
               onRemoved={(r2Key) => setAttachments((current) => current.filter((attachment) => attachment.r2Key !== r2Key))}
