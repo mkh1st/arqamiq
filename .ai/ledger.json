@@ -27,11 +27,12 @@
       "2026-12-02: Resumed after deferred bKash verification. Fresh isolated SQLite integrity, reports, P&L and export tests passed 27/27. Staged load, Turso restore, R2 reference recovery, cron alert delivery, and Android network proof remain open.",
       "2026-12-02: The pre-push local verification caught a stale fake voucher in the P5-S03 overdraft fixture. The test tenant now uses a voucher threshold above the test expenses, so the overdraft test reaches the ledger guard without R2. Overdraft and voucher posting suites passed 17/17. Production code and voucher validation were unchanged. Full Vitest rerun passed 710/710 across 52 files.",
       "2026-12-03 local capacity, bounding & recovery drills: (1) Owner approved D20 (<= 100 tenants, <= 10,000 entries/tenant/year, p95 report < 2s, RPO <= 24h, RTO <= 4h) and D21 (DB-backed `integrity_runs` heartbeat + `/admin/health` `cron-health-card`, 45s cursor-resumable cron, chunked cash-book hydration, 366-day custom report span). (2) Capacity drill caught an O(N) SQLite planner scan in `src/db/triggers.sql` (`je_after_post` scanning `jl_account_idx`); fixed with `+l.account_id` forcing `jl_entry_line_uq` (`O(1)` per post, 10k entries posted in ~1.4s vs >110s). (3) On a 10,000-entry / 20,000-line / 500-receipt / 200-donor SQLite fixture (`capacity.test.ts` 3/3): `cashbook` 113ms, `fund` 72ms, `head` 74ms, `pnl` 70ms, `position` 3ms, ExcelJS `.xlsx` 118ms (8.8 MB heap delta), 100-tenant cron scan + 4-slice cursor resume passed. (4) `integrity.test.ts` (15/15) proved `integrity_runs` heartbeats (`completed`/`partial`/`missed`), idempotent `migrateDb` re-run, and R2 attachment key reconciliation. (5) Added `docs/runbooks/recovery-and-monitoring.md` and `e2e/admin-console.spec.ts` `cron-health-card` check (3/3 Chrome 360/375/1280px). Remaining live-only items (P13-S07 stays `in_progress`, `.env` untouched): isolated staging Turso PITR restore & load proof, real R2 object recovery drill, and real-device Android 4G network LCP.",
-        "2026-12-03: Deployed 2e756c5, applied and verified production Turso migrations 0010–0012 and ledger triggers. User confirmed institute creation. Added bilingual pending status and skeleton with Chrome regression coverage. Live institute route executed in iad1 while Turso is in Mumbai; pinned Vercel functions to bom1. Deployment and measured latency verification remain open.",
+      "2026-12-03: Deployed 2e756c5, applied and verified production Turso migrations 0010–0012 and ledger triggers. User confirmed institute creation. Added bilingual pending status and skeleton with Chrome regression coverage. Live institute route executed in iad1 while Turso is in Mumbai; pinned Vercel functions to bom1. Deployment and measured latency verification remain open.",
       "2026-12-03: Production institute creation fails at the unsupported recursive_triggers pragma. Local fix retains SQLite protection and uses the existing replacement SQL ban for remote application writes. Focused tests 149/149 and ledger smoke 128/128 passed. Hosted database proof and rollout remain open.",
       "2026-12-03: Entry fund pills wrap without horizontal scrolling, restricted status has a lock icon and localized accessible name, and Cash/Goods labels stay on one line. Shared skeletons retain immediate appearance and use a softer pulse. Focused production Chrome passed 6/6 across 360/375/1280px. Live rollout remains open.",
       "2026-12-03: Shared bottom sheets preserve keyboard focus. Personal bKash sharing and optional merchant setup are covered, transaction-bound attachments are available in entry and loans, migration 0013 adds the optional slip number, and the donor directory links to paginated payment history. Local Vitest passed 725/725 and ledger smoke passed 128/128. On 2026-12-04 the final local production Chrome run passed 36/36 at 360, 375 and 1280 px. Production migration and rollout remain open.",
-      "2026-12-04: Full Chrome run returned 317 passed, 1 failed, and 1 skipped. The transaction fixture reused short random IDs across the shared test database; tenant-scoped journal IDs and ULID account and membership IDs now prevent the observed collision. Typecheck, lint, and the transaction spec passed on all three Chrome viewports. Full Chrome rerun, production migration 0013, and rollout remain open."
+      "2026-12-04: Full Chrome run returned 317 passed, 1 failed, and 1 skipped. The transaction fixture reused short random IDs across the shared test database; tenant-scoped journal IDs and ULID account and membership IDs now prevent the observed collision. Typecheck, lint, and the transaction spec passed on all three Chrome viewports. Full Chrome rerun, production migration 0013, and rollout remain open.",
+      "2026-12-04: Released 93a718d to Vercel production (dpl_338RKBvajrzQpZCfQTuYFtH8EZoD, bom1). Full Webpack Chrome run passed 318/319; launch budget failed under the opt-in Webpack build. The same launch test with the default production Turbopack build passed: dashboard 141464 B gzip / 1328 ms LCP, entry 149660 B gzip / 1084 ms LCP. Vitest 725/725, ledger 128/128, typecheck, lint and i18n passed. Confirmed the production Turso integration, applied 0013 from 0012, and verified its journal hash, nullable slip_number column and posting trigger. Production Chrome at 375 px returned 200 without horizontal overflow on landing, login and signup. Android assetlinks returned 200. Staging recovery and device measurements remain open."
     ]
   },
   "meta": {
@@ -391,6 +392,14 @@
       "detail": "The public share-token DTO includes payer/donor and collector names plus financial details. Agree which fields public verification needs and the retention and access-revocation policy with the owner. Preserve immutable receipt identity, void verification and staff-only access to private fields. Track release decision in P13-S08.",
       "raised_by_step": "P13-S08",
       "decision": "2026-12-03 closed in P13-S08 (D19): Owner approved retaining current public verification fields and added `inst_admin`-only `receipt.rotate_link` (`rotateReceiptShareToken` / `rotateReceiptShareTokenAction`, audited `receipt.share_token_rotated`, old link returns 404). Verified via `rbac.test.ts` (99/99), `receipts.test.ts` (5/5), and `e2e/receipt.spec.ts` (3/3)."
+    },
+    {
+      "id": "CR09",
+      "date": "2026-12-04",
+      "status": "done",
+      "title": "Staff receipt and pledge improvements with tracked paper receipt books",
+      "detail": "Improve collection and lookup on mobile, ship the server updates and verify the installable signed TWA.",
+      "raised_by_step": "P13-S07"
     }
   ],
   "open_questions_ref": "No open-questions file yet. Ask the human; record each answer as a new decisions[] entry.",
@@ -3391,7 +3400,8 @@
         "2026-12-02: The pre-push local verification caught a stale fake voucher in the P5-S03 overdraft fixture. The test tenant now uses a voucher threshold above the test expenses, so the overdraft test reaches the ledger guard without R2. Overdraft and voucher posting suites passed 17/17. Production code and voucher validation were unchanged. Full Vitest rerun passed 710/710 across 52 files.",
         "2026-12-03 local capacity, bounding & recovery drills: (1) Owner approved D20 (<= 100 tenants, <= 10,000 entries/tenant/year, p95 report < 2s, RPO <= 24h, RTO <= 4h) and D21 (DB-backed `integrity_runs` heartbeat + `/admin/health` `cron-health-card`, 45s cursor-resumable cron, chunked cash-book hydration, 366-day custom report span). (2) Capacity drill caught an O(N) SQLite planner scan in `src/db/triggers.sql` (`je_after_post` scanning `jl_account_idx`); fixed with `+l.account_id` forcing `jl_entry_line_uq` (`O(1)` per post, 10k entries posted in ~1.4s vs >110s). (3) On a 10,000-entry / 20,000-line / 500-receipt / 200-donor SQLite fixture (`capacity.test.ts` 3/3): `cashbook` 113ms, `fund` 72ms, `head` 74ms, `pnl` 70ms, `position` 3ms, ExcelJS `.xlsx` 118ms (8.8 MB heap delta), 100-tenant cron scan + 4-slice cursor resume passed. (4) `integrity.test.ts` (15/15) proved `integrity_runs` heartbeats (`completed`/`partial`/`missed`), idempotent `migrateDb` re-run, and R2 attachment key reconciliation. (5) Added `docs/runbooks/recovery-and-monitoring.md` and `e2e/admin-console.spec.ts` `cron-health-card` check (3/3 Chrome 360/375/1280px). Remaining live-only items (P13-S07 stays `in_progress`, `.env` untouched): isolated staging Turso PITR restore & load proof, real R2 object recovery drill, and real-device Android 4G network LCP.",
         "2026-12-03: Shared bottom sheets preserve keyboard focus. Personal bKash sharing and optional merchant setup are covered, transaction-bound attachments are available in entry and loans, migration 0013 adds the optional slip number, and the donor directory links to paginated payment history. Local Vitest passed 725/725 and ledger smoke passed 128/128. On 2026-12-04 the final local production Chrome run passed 36/36 at 360, 375 and 1280 px. Production migration and rollout remain open.",
-        "2026-12-04: Full Chrome run returned 317 passed, 1 failed, and 1 skipped. The transaction fixture reused short random IDs across the shared test database; tenant-scoped journal IDs and ULID account and membership IDs now prevent the observed collision. Typecheck, lint, and the transaction spec passed on all three Chrome viewports. Full Chrome rerun, production migration 0013, and rollout remain open."
+        "2026-12-04: Full Chrome run returned 317 passed, 1 failed, and 1 skipped. The transaction fixture reused short random IDs across the shared test database; tenant-scoped journal IDs and ULID account and membership IDs now prevent the observed collision. Typecheck, lint, and the transaction spec passed on all three Chrome viewports. Full Chrome rerun, production migration 0013, and rollout remain open.",
+        "2026-12-04: Released 93a718d to Vercel production (dpl_338RKBvajrzQpZCfQTuYFtH8EZoD, bom1). Full Webpack Chrome run passed 318/319; launch budget failed under the opt-in Webpack build. The same launch test with the default production Turbopack build passed: dashboard 141464 B gzip / 1328 ms LCP, entry 149660 B gzip / 1084 ms LCP. Vitest 725/725, ledger 128/128, typecheck, lint and i18n passed. Confirmed the production Turso integration, applied 0013 from 0012, and verified its journal hash, nullable slip_number column and posting trigger. Production Chrome at 375 px returned 200 without horizontal overflow on landing, login and signup. Android assetlinks returned 200. Staging recovery and device measurements remain open."
       ],
       "review": "recommended",
       "completed_at": null
@@ -3460,8 +3470,63 @@
       "review": "required",
       "completed_at": "2026-12-03T06:12:00Z",
       "review_state": "passed"
+    },
+    {
+      "id": "P13-S09",
+      "phase": "P13",
+      "title": "Release staff receipts, pledge collection and receipt book tracking",
+      "done": true,
+      "next": false,
+      "status": "done",
+      "depends_on": [
+        "P13-S01"
+      ],
+      "refs": [
+        "CONTEXT.md §§8–9",
+        "LEDGER_RULES.md §4, §5.5 and I11–I12"
+      ],
+      "goal": "Improve collection and lookup on mobile, ship the server updates and verify the installable signed TWA.",
+      "actions": [
+        "Show optional paper slip and one private payment image on the staff receipt, print and PDF.",
+        "Allow optional paper slip and attachment on pledge payments, simplify donor and pledge navigation, and track receipt book assignment and return.",
+        "Run targeted production Chrome and local gates, deploy and verify migration 0014, then check the existing APK signing certificate against hosted asset links."
+      ],
+      "files": [
+        "src/components/receipt/",
+        "src/components/pledges/pledges-view.tsx",
+        "src/components/donors/donors-view.tsx",
+        "src/server/receipt-books/",
+        "drizzle/0014_receipt_books.sql"
+      ],
+      "acceptance": [
+        "Staff receipt preserves the system receipt number and prints the paper slip and single attachment.",
+        "Pledge, donor, upload and book journeys pass at supported viewports.",
+        "Production deployment and migration journal are verified. Signed APK matches Digital Asset Links."
+      ],
+      "security": [
+        "Public receipt excludes paper slip and private attachments. Attachment preview checks tenant and role. Book changes are admin-only and audited in the same transaction."
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Changing auto-generated receipt numbers or serving uploaded pictures on the public QR URL.",
+        "Accepting overlaps or cross-tenant book or attachment references."
+      ],
+      "review_focus": [
+        "Receipt authorization and attachment binding, gapless receipts, retries and overlapping assignments."
+      ],
+      "verify": [
+        "Targeted Vitest and Playwright checks, ledger smoke, i18n, production route smoke and migration readback, and apksigner/Digital Asset Links comparison."
+      ],
+      "notes": [
+        "2026-12-04 owner confirmed: optional pledge slip and attachment, system receipt still automatic; receipt book assignment/return only; verify and reuse the existing signed Android wrapper.",
+        "Local commits 6afee96 and d37830a. Typecheck, lint, i18n, focused Vitest 97/97, and ledger smoke 128/128 passed. Twenty-five targeted Chrome checks passed across the initial 19 successes and 6 corrected regression tests; final receipt and pledge recheck 6/6. Production build retained the launch JS budget (dashboard 141467 B gzip, entry 149664 B gzip). Independent review verified receipt privacy, tenant isolation and audit. Follow-up removed private slip from generic share PDFs and added fallback for missing attachment.",
+        "2026-12-04: Ready production deployment dpl_HqucocTcHwpSPVDZGTTsRjgNSakQ at bom1. Applied production Turso migration 0014 and read back its hash, receipt_books columns/indexes, and the existing slip trigger. At 375 px production landing/login returned 200, and receipt book and file URLs required authentication. Existing signed app.arqamiq.android version 1 APK passed apksigner, installed in read-only Android emulator, and matched hosted Digital Asset Links (verified by Android); APK launch reached the emulator Chrome first-run screen. Production financial journeys were exercised against disposable test data locally."
+      ],
+      "completed_at": "2026-12-04T01:41:12.590Z",
+      "review_state": "fixed"
     }
   ],
-  "last_saved": "2026-12-03T06:10:44Z",
+  "last_saved": "2026-12-04T01:41:12Z",
   "last_full_progress_save": "2026-12-01T00:34:44Z"
 }
