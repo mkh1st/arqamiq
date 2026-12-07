@@ -596,7 +596,7 @@ describe('Donor Portal Data, Pledge Matrix & Cross-Donor / Cross-Tenant Isolatio
     expect(goodsItem.amount).toBe(2500_00);
     expect(goodsItem.goods?.description).toBe('Basmati Rice');
     expect(goodsItem.goods?.quantityMilli).toBe(25_000);
-    expect(goodsItem.receiptNo).toMatch(/^AQ-2026-/);
+    expect(goodsItem.receiptNo).toMatch(/^AQ-/);
     expect(goodsItem.shareToken).toBeTruthy();
 
     const voidedItem = dataBn.donations.find((d) => d.isVoided)!;

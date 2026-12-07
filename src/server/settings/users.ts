@@ -441,6 +441,9 @@ export async function setMemberActive(
       if (before.status !== nextStatus) {
         const updated = await w.update(tables.memberships, before.id, { status: nextStatus });
         if (!updated) throw new UserSettingsError('NOT_FOUND');
+        if (input.active) {
+          await w.ensureMemberDonor(before.userId, meta);
+        }
         await audit(w, ctx, {
           action: input.active ? 'member.enable' : 'member.disable',
           entityType: 'membership',

@@ -1,32 +1,31 @@
 'use client';
 
-import { AlertTriangle, ArrowDownLeft, ArrowUpRight, ChevronDown, Package } from 'lucide-react';
-import { lazy, Suspense, useId, useMemo, useState, type ReactNode } from 'react';
+import { ArrowDownLeft, ArrowUpRight, ChevronDown, Package } from 'lucide-react';
+import { lazy, Suspense, useId, useMemo, useState } from 'react';
 import { LocalizedFundPills, LocalizedModeToggle, type EntryMode } from '@/components/fund/fund-pills-controls';
 import { StickyActionBar } from '@/components/layout/sticky-action-bar';
-import type { UploadedAttachment } from '@/components/upload/attachment-picker';
-import { displayName } from '@/lib/display-name';
-import { formatQuantity, parseQuantitySafe } from '@/lib/goods';
-import { trimText } from '@/lib/text';
+import { LocalizedAttachmentPicker, type UploadedAttachment } from '@/components/upload/attachment-picker-core';
 import type { DonorDto } from '@/server/donors/service';
-import { postEntryAction } from '@/server/ledger/actions';
 import type { LedgerErrorCode } from '@/server/ledger/error-codes';
-import { receiveGoodsAction } from '@/server/ledger/goods-actions';
 import type { EntryFormOptions } from '@/server/reports/entry-options';
 import { ChipGrid } from './chip-grid';
-import { filterHeadsForFund, filterSubtypesForHead, newIdempotencyKey, parseAmountSafe } from './entry-helpers';
 import type { EntryFormLabels, EntryLabelKey } from './entry-form-labels';
 import type { EntryReceiptSummary } from './entry-receipt-card';
 
-const AttachmentPicker = lazy(() => import('@/components/upload/attachment-picker').then((m) => ({ default: m.AttachmentPicker })));
-const DonorCombobox = lazy(() => import('./donor-combobox').then((m) => ({ default: m.DonorCombobox })));
-const EntryReceiptCard = lazy(() => import('./entry-receipt-card').then((m) => ({ default: m.EntryReceiptCard })));
-const EntryConfirmation = lazy(() => import('./entry-confirmation').then((m) => ({ default: m.EntryConfirmation })));
-const EntryLocale = lazy(() => import('./entry-locale').then((m) => ({ default: m.EntryLocale })));
-const GoodsFields = lazy(() => import('./entry-secondary-fields').then((m) => ({ default: m.GoodsFields })));
-const EntryDetails = lazy(() => import('./entry-secondary-fields').then((m) => ({ default: m.EntryDetails })));
-const EntryVoucher = lazy(() => import('./entry-secondary-fields').then((m) => ({ default: m.EntryVoucher })));
-const EntryPaymentMethods = lazy(() => import('./entry-secondary-fields').then((m) => ({ default: m.EntryPaymentMethods })));
+const EntrySecondaryView = lazy(() => import('./entry-secondary-views'));
+
+function newIdempotencyKey(): string {
+  return typeof globalThis.crypto?.randomUUID === 'function'
+    ? globalThis.crypto.randomUUID()
+    : `entry-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+interface ValidatedReview {
+  amountPoisha: number | null;
+  goodsEstimatedPoisha: number | null;
+  goodsQtyMilli: number | null;
+  goodsConfirmQtyDisplay: string;
+}
 
 /**
  * 3-step income/expense and in-kind goods receive flow (CONTEXT §8):
@@ -44,7 +43,6 @@ export function EntryForm({
   initialMode?: EntryMode;
 }) {
   const t = (key: EntryLabelKey) => labels.text[key];
-
   const amountInputId = useId();
 
   const [mode, setMode] = useState<EntryMode>(initialMode);
@@ -54,7 +52,7 @@ export function EntryForm({
   const effectiveKind: 'income' | 'expense' = mode === 'goods' ? 'income' : kind;
 
   const availableHeads = useMemo(
-    () => filterHeadsForFund(options.heads, effectiveKind, fundId),
+    () => options.heads.filter((h) => h.kind === effectiveKind && (h.scope === 'global' || h.allowedFundIds.includes(fundId))),
     [options.heads, effectiveKind, fundId],
   );
   const [headId, setHeadId] = useState<string>(() => availableHeads[0]?.id ?? '');
@@ -64,7 +62,7 @@ export function EntryForm({
   );
 
   const availableSubtypes = useMemo(
-    () => filterSubtypesForHead(options.subtypes, resolvedHeadId),
+    () => options.subtypes.filter((s) => s.headId === resolvedHeadId),
     [options.subtypes, resolvedHeadId],
   );
   const [subtypeId, setSubtypeId] = useState<string | null>(null);
@@ -84,7 +82,6 @@ export function EntryForm({
   const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
-  // Goods receive fields
   const [goodsDescription, setGoodsDescription] = useState('');
   const [goodsQuantityRaw, setGoodsQuantityRaw] = useState('');
   const [goodsUnitId, setGoodsUnitId] = useState<string>(() => options.goodsUnits[0]?.id ?? '');
@@ -93,24 +90,17 @@ export function EntryForm({
 
   const [idempotencyKey, setIdempotencyKey] = useState(() => newIdempotencyKey());
   const [formErr, setFormErr] = useState<string | null>(null);
+  const [voucherRequiredErr, setVoucherRequiredErr] = useState(false);
+  const [validatedReview, setValidatedReview] = useState<ValidatedReview>({
+    amountPoisha: null,
+    goodsEstimatedPoisha: null,
+    goodsQtyMilli: null,
+    goodsConfirmQtyDisplay: '',
+  });
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [serverErr, setServerErr] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<EntryReceiptSummary | null>(null);
-
-  const parsedAmount = useMemo(() => parseAmountSafe(amountRaw), [amountRaw]);
-  const amountPoisha = parsedAmount.poisha;
-
-  const parsedQty = useMemo(() => parseQuantitySafe(goodsQuantityRaw), [goodsQuantityRaw]);
-  const goodsQtyMilli = parsedQty.milli;
-  const parsedEstimated = useMemo(() => parseAmountSafe(goodsEstimatedRaw), [goodsEstimatedRaw]);
-  const goodsEstimatedPoisha = parsedEstimated.poisha;
-
-  const needsVoucher =
-    mode === 'money' &&
-    kind === 'expense' &&
-    amountPoisha !== null &&
-    amountPoisha >= options.voucherRequiredAbove;
 
   const selectedFund = options.funds.find((f) => f.id === fundId);
   const selectedHead = availableHeads.find((h) => h.id === resolvedHeadId);
@@ -129,6 +119,7 @@ export function EntryForm({
     }
     setMode(nextMode);
     setFormErr(null);
+    setVoucherRequiredErr(false);
     setServerErr(null);
   }
 
@@ -141,6 +132,7 @@ export function EntryForm({
     }
     setSubtypeId(null);
     setFormErr(null);
+    setVoucherRequiredErr(false);
     setServerErr(null);
   }
 
@@ -156,9 +148,10 @@ export function EntryForm({
     setFormErr(null);
   }
 
-  function handleReviewClick() {
+  async function handleReviewClick() {
     if (uploading) return;
     setFormErr(null);
+    setVoucherRequiredErr(false);
     setServerErr(null);
     if (!options.writable) return;
 
@@ -167,190 +160,69 @@ export function EntryForm({
       return;
     }
 
-    if (mode === 'goods') {
-      if (trimText(goodsDescription).length < 1) {
-        setFormErr(t('goodsErrors.descriptionRequired'));
-        return;
-      }
-      if (!selectedUnit) {
-        setFormErr(t('goodsErrors.unitRequired'));
-        return;
-      }
-      if (parsedQty.error) {
-        setFormErr(t(`quantityErrors.${parsedQty.error}`));
-        return;
-      }
-      if (goodsQtyMilli === null) {
-        setFormErr(t('quantityErrors.required'));
-        return;
-      }
-      if (goodsEstimatedRaw.trim() !== '' && parsedEstimated.error) {
-        setFormErr(t(`amountErrors.${parsedEstimated.error}`));
-        return;
-      }
-      setConfirmOpen(true);
+    const { validateEntryReview } = await import('./entry-submit');
+    const review = validateEntryReview({
+      mode,
+      kind,
+      locale: options.locale,
+      voucherRequiredAbove: options.voucherRequiredAbove,
+      attachmentCount: attachments.length,
+      amountRaw,
+      goodsDescription,
+      goodsQuantityRaw,
+      goodsEstimatedRaw,
+      selectedUnit,
+    });
+    if (!review.ok) {
+      setVoucherRequiredErr(Boolean(review.voucherRequired));
+      setFormErr(t(review.errorKey));
       return;
     }
 
-    if (parsedAmount.error) {
-      setFormErr(t(`amountErrors.${parsedAmount.error}`));
-      return;
-    }
-    if (amountPoisha === null) {
-      setFormErr(t('amountErrors.required'));
-      return;
-    }
-    if (needsVoucher && attachments.length === 0) {
-      setFormErr(t('voucherRequiredError'));
-      return;
-    }
+    setValidatedReview({
+      amountPoisha: review.amountPoisha,
+      goodsEstimatedPoisha: review.goodsEstimatedPoisha,
+      goodsQtyMilli: review.goodsQtyMilli,
+      goodsConfirmQtyDisplay: review.goodsConfirmQtyDisplay,
+    });
     setConfirmOpen(true);
   }
 
   async function handleConfirmSubmit() {
     if (submitting || !selectedFund || !selectedHead) return;
-
-    if (mode === 'goods') {
-      if (goodsQtyMilli === null || !selectedUnit) return;
-      setSubmitting(true);
-      setServerErr(null);
-
-      const trimmedLoc = trimText(goodsLocation);
-      const payload = {
-        fundId: selectedFund.id,
-        headId: selectedHead.id,
-        subtypeId: resolvedSubtypeId,
-        description: trimText(goodsDescription),
-        unitId: selectedUnit.id,
-        quantityMilli: goodsQtyMilli,
-        estimatedValue: goodsEstimatedPoisha,
-        location: trimmedLoc.length > 0 ? trimmedLoc : null,
-        donorId: selectedDonor?.id ?? null,
-        payerName: selectedDonor ? null : trimText(payerName) || null,
-        entryDate: options.isCollector ? options.today : entryDate,
-        memo: trimText(memo) || null,
-        slipNumber: trimText(slipNumber) || null,
-        attachments,
-        idempotencyKey,
-      };
-
-      try {
-        const res = await receiveGoodsAction(options.slug, payload);
-        if (!res.ok) {
-          setServerErr(mapServerError(res.code));
-          return;
-        }
-
-        const payerSummary = selectedDonor
-          ? `${displayName({ name: selectedDonor.name, nameBn: selectedDonor.nameBn }, options.locale)} (${selectedDonor.donorCode})`
-          : res.data.entry.payerName;
-
-        const unitLabel = displayName(
-          { name: res.data.unit.name, nameBn: res.data.unit.nameBn },
-          options.locale,
-        );
-        const qtyDisplay = `${formatQuantity(res.data.item.quantityMilli, options.locale)} ${unitLabel}`;
-
-        setConfirmOpen(false);
-        setReceipt({
-          slug: options.slug,
-          locale: options.locale,
-          type: 'goods_receipt',
-          amount: res.data.entry.amount,
-          entryId: res.data.entry.id,
-          receiptId: res.data.receipt.id,
-          receiptNo: res.data.receipt.receiptNo,
-          entryDate: res.data.entry.entryDate,
-          fundLabel: displayName({ name: selectedFund.name, nameBn: selectedFund.nameBn }, options.locale),
-          headLabel: displayName({ name: selectedHead.name, nameBn: selectedHead.nameBn }, options.locale),
-          subtypeLabel: selectedSubtype
-            ? displayName({ name: selectedSubtype.name, nameBn: selectedSubtype.nameBn }, options.locale)
-            : null,
-          methodLabel: null,
-          payerName: payerSummary,
-          replay: res.data.replay,
-          goods: {
-            description: res.data.item.description,
-            quantityDisplay: qtyDisplay,
-            isValued: res.data.item.estimatedValue !== null && res.data.item.estimatedValue > 0,
-            location: res.data.item.location,
-          },
-        });
-      } catch {
-        setServerErr(labels.ledgerErrors.SERVER_ERROR);
-      } finally {
-        setSubmitting(false);
-      }
-      return;
-    }
-
-    if (amountPoisha === null || !selectedMethod) return;
     setSubmitting(true);
     setServerErr(null);
 
-    const payload =
-      kind === 'income'
-        ? {
-            type: 'income' as const,
-            fundId: selectedFund.id,
-            headId: selectedHead.id,
-            subtypeId: resolvedSubtypeId,
-            paymentMethodId: selectedMethod.id,
-            amount: amountPoisha,
-            entryDate: options.isCollector ? options.today : entryDate,
-            donorId: selectedDonor?.id ?? null,
-            payerName: selectedDonor ? null : payerName.trim() || null,
-            memo: memo.trim() || null,
-            slipNumber: trimText(slipNumber) || null,
-            attachments,
-            idempotencyKey,
-          }
-        : {
-            type: 'expense' as const,
-            fundId: selectedFund.id,
-            headId: selectedHead.id,
-            subtypeId: resolvedSubtypeId,
-            paymentMethodId: selectedMethod.id,
-            amount: amountPoisha,
-            entryDate: options.isCollector ? options.today : entryDate,
-            memo: memo.trim() || null,
-            attachments,
-            idempotencyKey,
-          };
-
     try {
-      const res = await postEntryAction(options.slug, payload);
+      const { submitEntry } = await import('./entry-submit');
+      const res = await submitEntry({
+        mode,
+        kind,
+        options,
+        selectedFund,
+        selectedHead,
+        selectedSubtype,
+        selectedMethod,
+        selectedUnit,
+        amountPoisha: validatedReview.amountPoisha,
+        goodsDescription,
+        goodsQtyMilli: validatedReview.goodsQtyMilli,
+        goodsEstimatedPoisha: validatedReview.goodsEstimatedPoisha,
+        goodsLocation,
+        entryDate,
+        selectedDonor,
+        payerName,
+        memo,
+        slipNumber,
+        attachments,
+        idempotencyKey,
+      });
       if (!res.ok) {
         setServerErr(mapServerError(res.code));
         return;
       }
-
-      const payerSummary =
-        kind === 'income'
-          ? selectedDonor
-            ? `${displayName({ name: selectedDonor.name, nameBn: selectedDonor.nameBn }, options.locale)} (${selectedDonor.donorCode})`
-            : res.data.entry.payerName
-          : null;
-
       setConfirmOpen(false);
-      setReceipt({
-        slug: options.slug,
-        locale: options.locale,
-        type: kind,
-        amount: res.data.entry.amount,
-        entryId: res.data.entry.id,
-        receiptId: res.data.receipt?.id ?? null,
-        receiptNo: res.data.receipt?.receiptNo ?? null,
-        entryDate: res.data.entry.entryDate,
-        fundLabel: displayName({ name: selectedFund.name, nameBn: selectedFund.nameBn }, options.locale),
-        headLabel: displayName({ name: selectedHead.name, nameBn: selectedHead.nameBn }, options.locale),
-        subtypeLabel: selectedSubtype
-          ? displayName({ name: selectedSubtype.name, nameBn: selectedSubtype.nameBn }, options.locale)
-          : null,
-        methodLabel: selectedMethod.label,
-        payerName: payerSummary,
-        replay: res.data.replay,
-      });
+      setReceipt(res.receipt);
     } catch {
       setServerErr(labels.ledgerErrors.SERVER_ERROR);
     } finally {
@@ -359,18 +231,19 @@ export function EntryForm({
   }
 
   function handleAnotherEntry() {
-    // Preserves mode, fundId, kind, headId, subtypeId, paymentMethodId, goodsUnitId; generates fresh key!
     setAmountRaw('');
     setGoodsDescription('');
     setGoodsQuantityRaw('');
     setGoodsEstimatedRaw('');
     setGoodsLocation('');
+    setValidatedReview({ amountPoisha: null, goodsEstimatedPoisha: null, goodsQtyMilli: null, goodsConfirmQtyDisplay: '' });
     setSelectedDonor(null);
     setPayerName('');
     setMemo('');
     setSlipNumber('');
     setAttachments([]);
     setFormErr(null);
+    setVoucherRequiredErr(false);
     setServerErr(null);
     setConfirmOpen(false);
     setIdempotencyKey(newIdempotencyKey());
@@ -379,24 +252,19 @@ export function EntryForm({
 
   const loading = <p role="status" className="text-sm text-slate-600">{labels.loading}</p>;
 
-  function localized(children: ReactNode) {
+  if (receipt) {
     return (
       <Suspense fallback={loading}>
-        <EntryLocale locale={options.locale} messages={labels.optionalMessages}>{children}</EntryLocale>
+        <EntrySecondaryView
+          view="receipt"
+          locale={options.locale}
+          messages={labels.optionalMessages}
+          summary={receipt}
+          onAnother={handleAnotherEntry}
+        />
       </Suspense>
     );
   }
-
-  if (receipt) {
-    return localized(<EntryReceiptCard summary={receipt} onAnother={handleAnotherEntry} />);
-  }
-  const goodsConfirmQtyDisplay =
-    goodsQtyMilli !== null && selectedUnit
-      ? `${formatQuantity(goodsQtyMilli, options.locale)} ${displayName(
-          { name: selectedUnit.name, nameBn: selectedUnit.nameBn },
-          options.locale,
-        )}`
-      : '';
 
   return (
     <div className="flex flex-col gap-5">
@@ -513,7 +381,8 @@ export function EntryForm({
 
         {mode === 'goods' ? (
           <Suspense fallback={loading}>
-            <GoodsFields
+            <EntrySecondaryView
+              view="goods"
               units={options.goodsUnits}
               locale={options.locale}
               goodsDescription={goodsDescription}
@@ -545,6 +414,7 @@ export function EntryForm({
                 onChange={(e) => {
                   setAmountRaw(e.target.value);
                   setFormErr(null);
+                  setVoucherRequiredErr(false);
                 }}
                 placeholder={t('amountPlaceholder')}
                 className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-lg font-semibold tabular-nums text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
@@ -558,6 +428,7 @@ export function EntryForm({
                     onClick={() => {
                       setAmountRaw(String(amount));
                       setFormErr(null);
+                      setVoucherRequiredErr(false);
                     }}
                     className="inline-flex min-h-11 items-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold tabular-nums text-slate-800 active:scale-[0.98] active:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                   >
@@ -569,7 +440,8 @@ export function EntryForm({
 
             {options.paymentMethods.length > 1 && (
               <Suspense fallback={loading}>
-                <EntryPaymentMethods
+                <EntrySecondaryView
+                  view="paymentMethods"
                   methods={options.paymentMethods}
                   label={t('paymentMethodLabel')}
                   paymentMethodId={paymentMethodId}
@@ -577,7 +449,6 @@ export function EntryForm({
                 />
               </Suspense>
             )}
-
           </>
         )}
       </section>
@@ -595,29 +466,34 @@ export function EntryForm({
         </label>
       )}
 
-      <Suspense fallback={loading}>
-        <EntryVoucher
-          title={kind === 'expense' && mode === 'money' ? t('voucherSection') : t('attachmentSection')}
-          threshold={kind === 'expense' && mode === 'money' ? labels.voucherThreshold : undefined}
-          required={needsVoucher && attachments.length === 0}
-        >
-          {localized(
-            <AttachmentPicker
-              key={`${kind}:${mode}:${idempotencyKey}`}
-              entryKey={idempotencyKey}
-              slug={options.slug}
-              maxFiles={1}
-              disabled={!options.writable}
-              onUploadingChange={setUploading}
-              onRemoved={(r2Key) => setAttachments((current) => current.filter((attachment) => attachment.r2Key !== r2Key))}
-              onUploaded={async (uploaded) => {
-                setAttachments((prev) => [...prev, ...uploaded]);
-                setFormErr(null);
-              }}
-            />
-          )}
-        </EntryVoucher>
-      </Suspense>
+      <div data-testid="entry-voucher-box" className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+        <span className="text-sm font-semibold text-slate-900">
+          {kind === 'expense' && mode === 'money' ? t('voucherSection') : t('attachmentSection')}
+        </span>
+        {kind === 'expense' && mode === 'money' && labels.voucherThreshold && (
+          <p
+            data-testid="voucher-threshold-hint"
+            className={voucherRequiredErr && attachments.length === 0 ? 'text-sm font-medium text-expense' : 'text-sm text-slate-600'}
+          >
+            {labels.voucherThreshold}
+          </p>
+        )}
+        <LocalizedAttachmentPicker
+          key={`${kind}:${mode}:${idempotencyKey}`}
+          entryKey={idempotencyKey}
+          slug={options.slug}
+          maxFiles={1}
+          disabled={!options.writable}
+          labels={labels.uploads}
+          onUploadingChange={setUploading}
+          onRemoved={(r2Key) => setAttachments((current) => current.filter((attachment) => attachment.r2Key !== r2Key))}
+          onUploaded={async (uploaded) => {
+            setAttachments((prev) => [...prev, ...uploaded]);
+            setFormErr(null);
+            setVoucherRequiredErr(false);
+          }}
+        />
+      </div>
 
       {/* Expandable extra details: date, payer name, memo */}
       <section className="rounded-2xl border border-slate-200 bg-white">
@@ -633,27 +509,32 @@ export function EntryForm({
         </button>
         {detailsOpen && (
           <Suspense fallback={loading}>
-            <EntryDetails options={options} entryDate={entryDate} memo={memo} setEntryDate={setEntryDate} setMemo={setMemo} t={t}>
-              {effectiveKind === 'income' && localized(
-                <DonorCombobox
-                  slug={options.slug}
-                  locale={options.locale}
-                  writable={options.writable}
-                  canIssuePin={options.canIssuePin}
-                  selectedDonor={selectedDonor}
-                  payerName={payerName}
-                  onSelectDonor={setSelectedDonor}
-                  onPayerNameChange={setPayerName}
-                />
-              )}
-            </EntryDetails>
+            <EntrySecondaryView
+              view="details"
+              locale={options.locale}
+              messages={labels.optionalMessages}
+              slug={options.slug}
+              writable={options.writable}
+              canIssuePin={options.canIssuePin}
+              showDonor={effectiveKind === 'income'}
+              options={options}
+              entryDate={entryDate}
+              memo={memo}
+              selectedDonor={selectedDonor}
+              payerName={payerName}
+              setEntryDate={setEntryDate}
+              setMemo={setMemo}
+              onSelectDonor={setSelectedDonor}
+              onPayerNameChange={setPayerName}
+              t={t}
+            />
           </Suspense>
         )}
       </section>
 
       {formErr && (
         <div role="alert" data-testid="error-state" className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-rose-900">
-          <AlertTriangle aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-expense" />
+          <span aria-hidden="true" className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-expense text-xs font-bold text-white">!</span>
           <p className="min-w-0 text-base font-semibold">{formErr}</p>
         </div>
       )}
@@ -670,29 +551,33 @@ export function EntryForm({
         </button>
       </StickyActionBar>
 
-      {confirmOpen && localized(
-        <EntryConfirmation
-          locale={options.locale}
-          mode={mode}
-          kind={kind}
-          amountPoisha={amountPoisha}
-          goodsDescription={goodsDescription}
-          goodsConfirmQtyDisplay={goodsConfirmQtyDisplay}
-          goodsEstimatedPoisha={goodsEstimatedPoisha}
-          goodsLocation={goodsLocation}
-          selectedFund={selectedFund}
-          selectedHead={selectedHead}
-          selectedSubtype={selectedSubtype}
-          selectedMethod={selectedMethod}
-          date={options.isCollector ? options.today : entryDate}
-          selectedDonor={selectedDonor}
-          payerName={payerName}
-          attachmentCount={attachments.length}
-          submitting={submitting}
-          serverErr={serverErr}
-          onClose={() => { if (!submitting) setConfirmOpen(false); }}
-          onConfirm={handleConfirmSubmit}
-        />
+      {confirmOpen && (
+        <Suspense fallback={loading}>
+          <EntrySecondaryView
+            view="confirm"
+            locale={options.locale}
+            messages={labels.optionalMessages}
+            mode={mode}
+            kind={kind}
+            amountPoisha={validatedReview.amountPoisha}
+            goodsDescription={goodsDescription}
+            goodsConfirmQtyDisplay={validatedReview.goodsConfirmQtyDisplay}
+            goodsEstimatedPoisha={validatedReview.goodsEstimatedPoisha}
+            goodsLocation={goodsLocation}
+            selectedFund={selectedFund}
+            selectedHead={selectedHead}
+            selectedSubtype={selectedSubtype}
+            selectedMethod={selectedMethod}
+            date={options.isCollector ? options.today : entryDate}
+            selectedDonor={selectedDonor}
+            payerName={payerName}
+            attachmentCount={attachments.length}
+            submitting={submitting}
+            serverErr={serverErr}
+            onClose={() => { if (!submitting) setConfirmOpen(false); }}
+            onConfirm={handleConfirmSubmit}
+          />
+        </Suspense>
       )}
     </div>
   );

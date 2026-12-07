@@ -6,8 +6,9 @@ import {
   CheckCircle2,
   Copy,
   KeyRound,
-  Share2,
   ListChecks,
+  MessageCircle,
+  Share2,
   Shield,
   UserPlus,
   UserX,
@@ -16,13 +17,15 @@ import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { BottomSheet } from '@/components/layout/bottom-sheet';
+import { BrandMark } from '@/components/layout/brand-mark';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { EmptyState } from '@/components/ui/states';
 import { displayName } from '@/lib/display-name';
-import { formatInviteMessage, resolveApkDownloadUrl } from '@/lib/invite-message';
+import { formatInviteMessage, resolveApkDownloadUrl, resolveLoginUrl } from '@/lib/invite-message';
 import { formatTaka } from '@/lib/money';
 import { cn } from '@/lib/utils';
+import { buildWhatsappLink, normalizeWhatsappPhone } from '@/lib/whatsapp';
 import {
   addMemberAction,
   cancelPendingTransferAction,
@@ -98,8 +101,16 @@ export function UsersView({
   const [resetTarget, setResetTarget] = useState<MemberDto | null>(null);
   const [resetPending, setResetPending] = useState(false);
   const [resetErr, setResetErr] = useState<string | null>(null);
-  const [tempPwInfo, setTempPwInfo] = useState<{ name: string; password: string; login?: string | null } | null>(null);
+  const [tempPwInfo, setTempPwInfo] = useState<{
+    name: string;
+    password: string;
+    login?: string | null;
+    waHref?: string;
+    waPhone?: string | null;
+    loginUrl?: string;
+  } | null>(null);
   const [inviteStatus, setInviteStatus] = useState<'inviteCopied' | 'inviteFailed' | null>(null);
+  const [waOpenedPhone, setWaOpenedPhone] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   const writable = initialData.writable;
@@ -120,6 +131,39 @@ export function UsersView({
     setAddErr(null);
     setAddFieldErrs(undefined);
     setAddOpen(true);
+  };
+
+  const buildInvitePayload = (info: { name: string; login: string; password?: string }) => {
+    const origin = window.location.origin;
+    const apk = resolveApkDownloadUrl(initialData.inviteSettings.apkDownloadUrl, origin);
+    const loginUrl = resolveLoginUrl(locale, origin);
+    let text: string;
+    if (info.password) {
+      const values = {
+        name: info.name,
+        login: info.login,
+        credential: info.password,
+        apk,
+        loginUrl,
+      };
+      const fallback = t('tempPasswordSheet.inviteMessage', values);
+      const template =
+        locale === 'bn'
+          ? initialData.inviteSettings.inviteMessageBn
+          : initialData.inviteSettings.inviteMessageEn;
+      text = formatInviteMessage({ template, fallback, values });
+      if (!text.includes(loginUrl)) {
+        text = `${loginUrl}\n\n${text}`;
+      }
+    } else {
+      text = t('tempPasswordSheet.existingInviteMessage', {
+        name: info.name,
+        loginUrl,
+        apk,
+      });
+    }
+    const wa = buildWhatsappLink({ phone: info.login, text, maxChars: 1000, maxEncodedLen: 3000 });
+    return { text, wa, loginUrl, apk };
   };
 
   const handleAddSubmit = async (e: React.FormEvent) => {
@@ -155,9 +199,31 @@ export function UsersView({
     if (res.data.mode === 'created') {
       setCopied(false);
       setInviteStatus(null);
-      setTempPwInfo({ name: member.name, password: res.data.tempPassword, login: member.mobile });
+      const payload = member.mobile
+        ? buildInvitePayload({ name: member.name, login: member.mobile, password: res.data.tempPassword })
+        : null;
+      if (payload?.wa.phone) {
+        window.open(payload.wa.href, '_blank', 'noopener,noreferrer');
+        setWaOpenedPhone(payload.wa.phone);
+      } else {
+        setWaOpenedPhone(null);
+      }
+      setTempPwInfo({
+        name: member.name,
+        password: res.data.tempPassword,
+        login: member.mobile,
+        waHref: payload?.wa.href,
+        waPhone: payload?.wa.phone ?? null,
+        loginUrl: payload?.loginUrl,
+      });
       setBanner({ kind: 'success', text: t('messages.created') });
     } else {
+      if (member.mobile && normalizeWhatsappPhone(member.mobile)) {
+        const payload = buildInvitePayload({ name: member.name, login: member.mobile });
+        if (payload.wa.phone) {
+          window.open(payload.wa.href, '_blank', 'noopener,noreferrer');
+        }
+      }
       setBanner({ kind: 'success', text: t('messages.invited') });
     }
   };
@@ -248,6 +314,7 @@ export function UsersView({
     const name = resetTarget.name;
     setResetTarget(null);
     setCopied(false);
+    setWaOpenedPhone(null);
     setTempPwInfo({ name, password: res.data.tempPassword });
     setBanner({ kind: 'success', text: t('messages.passwordReset') });
   };
@@ -282,19 +349,11 @@ export function UsersView({
   async function handleShareInvite(copyOnly = false) {
     if (!tempPwInfo?.login) return;
     setInviteStatus(null);
-    const apk = resolveApkDownloadUrl(initialData.inviteSettings.apkDownloadUrl, window.location.origin);
-    const values = {
+    const { text } = buildInvitePayload({
       name: tempPwInfo.name,
       login: tempPwInfo.login,
-      credential: tempPwInfo.password,
-      apk,
-    };
-    const fallback = t('tempPasswordSheet.inviteMessage', values);
-    const template =
-      locale === 'bn'
-        ? initialData.inviteSettings.inviteMessageBn
-        : initialData.inviteSettings.inviteMessageEn;
-    const text = formatInviteMessage({ template, fallback, values });
+      password: tempPwInfo.password,
+    });
     try {
       if (!copyOnly && navigator.share) {
         await navigator.share({ text });
@@ -783,6 +842,17 @@ export function UsersView({
       >
         {tempPwInfo && (
           <div data-testid="temp-password-sheet" className="flex flex-col gap-4 pb-2">
+            {tempPwInfo.loginUrl && (
+              <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-brand-soft/60 p-3">
+                <BrandMark testId="invite-brand-mark" className="size-10 shrink-0 rounded-xl" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-brand">{t('tempPasswordSheet.appLinkLabel')}</p>
+                  <p data-testid="invite-login-url" className="truncate font-mono text-xs text-slate-700">
+                    {tempPwInfo.loginUrl}
+                  </p>
+                </div>
+              </div>
+            )}
             <p className="text-sm text-slate-700">{t('tempPasswordSheet.desc', { name: tempPwInfo.name })}</p>
             <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3.5">
               <code data-testid="temp-password-value" className="font-mono text-lg font-bold tracking-wider text-slate-900">
@@ -793,8 +863,26 @@ export function UsersView({
                 <span>{copied ? t('tempPasswordSheet.copied') : t('tempPasswordSheet.copy')}</span>
               </Button>
             </div>
+            {waOpenedPhone && (
+              <p role="status" data-testid="invite-whatsapp-opened" className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900">
+                {t('tempPasswordSheet.whatsappOpened', { phone: waOpenedPhone })}
+              </p>
+            )}
             {tempPwInfo.login && (
               <>
+                {tempPwInfo.waHref && (
+                  <Button asChild size="lg" className="w-full">
+                    <a
+                      href={tempPwInfo.waHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="open-whatsapp-invite"
+                    >
+                      <MessageCircle aria-hidden="true" className="size-4" />
+                      <span>{t('tempPasswordSheet.openWhatsapp')}</span>
+                    </a>
+                  </Button>
+                )}
                 <Button type="button" variant="secondary" size="lg" data-testid="share-staff-invite"
                   onClick={() => void handleShareInvite()}>
                   <Share2 aria-hidden="true" className="size-4" />

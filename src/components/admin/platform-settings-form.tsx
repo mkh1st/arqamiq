@@ -45,7 +45,7 @@ export function PlatformSettingsForm({ initialSettings }: { initialSettings: Pla
       </div>
 
       <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700">
-        {t('placeholdersHelp', { placeholders: '{name}, {login}, {credential}, {apk}' })}
+        {t('placeholdersHelp', { placeholders: '{name}, {login}, {credential}, {apk}, {loginUrl}' })}
       </p>
 
       <div className="space-y-1.5">

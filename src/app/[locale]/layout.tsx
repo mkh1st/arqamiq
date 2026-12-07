@@ -9,10 +9,41 @@ import { hindBengali, hindLatin } from '../fonts';
 
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#134e35' };
 
+function resolveMetadataBase(): URL {
+  const raw = process.env.BETTER_AUTH_URL?.trim();
+  if (raw) {
+    try {
+      return new URL(raw);
+    } catch {
+      // ignore invalid env URL
+    }
+  }
+  return new URL('https://arqamiq.vercel.app');
+}
+
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'meta' });
-  return { title: t('title'), description: t('description') };
+  const title = t('title');
+  const description = t('description');
+  return {
+    metadataBase: resolveMetadataBase(),
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      siteName: 'ArqamiQ',
+      type: 'website',
+      images: [{ url: '/icons/icon-512.png', width: 512, height: 512, alt: 'ArqamiQ' }],
+    },
+    twitter: {
+      card: 'summary',
+      title,
+      description,
+      images: ['/icons/icon-512.png'],
+    },
+  };
 }
 
 export default async function LocaleLayout({ children, params }: { children: React.ReactNode; params: Promise<{ locale: string }> }) {

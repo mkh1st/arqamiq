@@ -85,7 +85,7 @@ export function createAuth({ db, secret, baseURL, nextCookies: useNextCookies = 
     },
     emailAndPassword: {
       enabled: true,
-      minPasswordLength: 8,
+      minPasswordLength: 6,
       maxPasswordLength: 128,
       autoSignIn: true,
       requireEmailVerification: false, // no e-mail delivery yet; invites must not trust unverified e-mails (P5-S02)

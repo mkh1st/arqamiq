@@ -462,7 +462,7 @@ describe('bKash checkout lifecycle, webhooks, idempotency & invariants', () => {
 
     const receipts = await rows('SELECT * FROM receipts WHERE entry_id = ?', [entries[0]?.id]);
     expect(receipts).toHaveLength(1);
-    expect(String(receipts[0]?.receipt_no)).toMatch(/^AQA-2026-\d{6}$/);
+    expect(String(receipts[0]?.receipt_no)).toMatch(/^AQA-\d{6}$/);
 
     const audits = await rows(
       "SELECT action FROM audit_logs WHERE entity_type = 'payment_intent' AND entity_id = ? ORDER BY created_at ASC",
@@ -1152,7 +1152,7 @@ describe('donor bKash checkout and confirmed-unposted recovery', () => {
     expect(recovered.data.replay).toBe(false);
     expect(recovered.data.entry?.amount).toBe(40_000);
     expect(recovered.data.feeEntry?.amount).toBe(700);
-    expect(recovered.data.receipt?.receiptNo).toMatch(/^AQA-2026-/);
+    expect(recovered.data.receipt?.receiptNo).toMatch(/^AQA-/);
     expect(executePayment).toHaveBeenCalledTimes(1);
 
     // Duplicate retry is a strict no-op.

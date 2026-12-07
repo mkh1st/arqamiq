@@ -147,7 +147,7 @@ afterAll(async () => {
 describe('reverseEntry(): mirroring, receipt voiding, audit & balances', () => {
   it('reverses a posted income: mirrors lines, nets balances to 0, voids receipt without gaps, writes audit', async () => {
     const inc = await postIncome(tA.adminCtx, tA, 120_000, NOW);
-    const seqBefore = Number((await rows("SELECT last_no FROM receipt_sequences WHERE tenant_id = ? AND year = 2026", [tA.tenantId]))[0]!.last_no);
+    const seqBefore = Number((await rows("SELECT last_no FROM receipt_sequences WHERE tenant_id = ? AND year = 0", [tA.tenantId]))[0]!.last_no);
 
     const res = await reverseEntry(
       tA.adminCtx,
@@ -181,7 +181,7 @@ describe('reverseEntry(): mirroring, receipt voiding, audit & balances', () => {
     expect(res.data.voidedReceipt?.id).toBe(inc.receipt!.id);
     expect(res.data.voidedReceipt?.voidedByEntryId).toBe(res.data.entry.id);
     expect(res.data.voidedReceipt?.receiptNo).toBe(inc.receipt!.receiptNo);
-    const seqAfter = Number((await rows("SELECT last_no FROM receipt_sequences WHERE tenant_id = ? AND year = 2026", [tA.tenantId]))[0]!.last_no);
+    const seqAfter = Number((await rows("SELECT last_no FROM receipt_sequences WHERE tenant_id = ? AND year = 0", [tA.tenantId]))[0]!.last_no);
     expect(seqAfter).toBe(seqBefore);
 
     // Audit written in same tx

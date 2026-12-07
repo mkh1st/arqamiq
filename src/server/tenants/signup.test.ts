@@ -69,6 +69,9 @@ describe('createInstitution: what a new institution gets', () => {
     const tid = String(t!.id);
 
     expect(await rows('SELECT user_id, role, status FROM memberships WHERE tenant_id = ?', [tid])).toEqual([{ user_id: u.id, role: 'inst_admin', status: 'active' }]);
+    expect(await rows('SELECT donor_code, name, email, is_active FROM donors WHERE tenant_id = ?', [tid])).toEqual([
+      { donor_code: 'D-0001', name: u.name, email: u.email, is_active: 1 },
+    ]);
 
     const funds = await rows('SELECT code, name, name_bn, is_default, is_restricted, is_system, is_active FROM funds WHERE tenant_id = ? ORDER BY sort_order', [tid]);
     expect(funds.map((f) => f.code)).toEqual(['GF', 'MF', 'FF']);

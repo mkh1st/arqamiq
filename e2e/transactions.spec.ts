@@ -68,7 +68,7 @@ async function setupInstitution(page: Page) {
 /** Seeds entries as draft -> lines -> posted through SQL triggers for fast >20 pagination E2E coverage. */
 async function seedPostedEntries(
   info: Awaited<ReturnType<typeof setupInstitution>>,
-  entries: { id: string; type: 'income' | 'expense'; fundId: string; headId: string; amount: number; date: string; createdBy: string; createdAtMs: number; receiptSeq?: number; payerName?: string }[],
+  entries: { id: string; type: 'income' | 'expense'; fundId: string; headId: string; amount: number; date: string; createdBy: string; createdAtMs: number; receiptSeq?: number; payerName?: string; slipNumber?: string }[],
 ) {
   await run(async (c) => {
     const ensureAcc = async (fundId: string, type: string, headId: string | null, key: string, name: string) => {
@@ -92,8 +92,8 @@ async function seedPostedEntries(
 
       const fy = Number(e.date.slice(0, 4));
       await c.execute({
-        sql: "INSERT INTO journal_entries (id,tenant_id,type,status,entry_date,fiscal_year,fund_id,head_id,payment_method_id,amount,is_in_kind,payer_name,idempotency_key,created_by,actor_user_id,created_at) VALUES (?,?,?,'draft',?,?,?,?,?,?,0,?,?,?,?,?)",
-        args: [e.id, info.tenantId, e.type, e.date, fy, e.fundId, e.headId, info.cashId, e.amount, e.payerName ?? null, `k-${e.id}`, e.createdBy, e.createdBy, e.createdAtMs] as never,
+        sql: "INSERT INTO journal_entries (id,tenant_id,type,status,entry_date,fiscal_year,fund_id,head_id,payment_method_id,amount,is_in_kind,payer_name,slip_number,idempotency_key,created_by,actor_user_id,created_at) VALUES (?,?,?,'draft',?,?,?,?,?,?,0,?,?,?,?,?,?)",
+        args: [e.id, info.tenantId, e.type, e.date, fy, e.fundId, e.headId, info.cashId, e.amount, e.payerName ?? null, e.slipNumber ?? null, `k-${e.id}`, e.createdBy, e.createdBy, e.createdAtMs] as never,
       });
       const drAcc = e.type === 'income' ? cashAccId : headAccId;
       const crAcc = e.type === 'income' ? headAccId : cashAccId;
@@ -112,7 +112,7 @@ async function seedPostedEntries(
       if (e.receiptSeq) {
         await c.execute({
           sql: 'INSERT INTO receipts (id,tenant_id,entry_id,year,seq,receipt_no,share_token,issued_at) VALUES (?,?,?,?,?,?,?,?)',
-          args: [`rc-${e.id}`, info.tenantId, e.id, fy, e.receiptSeq, `${info.prefix}-${fy}-${String(e.receiptSeq).padStart(6, '0')}`, `tok_${e.id}_${rnd(8)}`, e.createdAtMs] as never,
+          args: [`rc-${e.id}`, info.tenantId, e.id, fy, e.receiptSeq, `${info.prefix}-${String(e.receiptSeq).padStart(6, '0')}`, `tok_${e.id}_${rnd(8)}`, e.createdAtMs] as never,
         });
       }
     }
@@ -159,6 +159,7 @@ test('paginates >20 rows with load-more, filters cleanly, reverses entry into VO
     createdAtMs: baseTs + idx * 10,
     receiptSeq: idx === 0 ? undefined : idx + 2,
     payerName: idx === 1 ? 'MISKIN_DONOR_ROW' : undefined,
+    slipNumber: idx === 1 ? 'BK-77' : undefined,
   }));
   await seedPostedEntries(info, batch);
   const attachmentId = ulid();
@@ -211,22 +212,51 @@ test('paginates >20 rows with load-more, filters cleanly, reverses entry into VO
   await expect(loadMoreBtn).toHaveCount(0);
   expect(await rowLocator.count()).toBeGreaterThanOrEqual(23);
 
-  // Filter by Miskin Fund -> shows only the 1 seeded MF row
-  await page.getByTestId('tx-filters-toggle').click();
-  await page.getByTestId('filter-fund').selectOption(info.mfId);
-  await page.getByTestId('filter-apply-btn').click();
+  // Filter by Fund button -> shows only the 1 seeded MF row with minimal info + "/" receipt/slip
+  await page.getByTestId('tx-fund-MF').click();
   await expect(rowLocator).toHaveCount(1);
-  await expect(rowLocator.first()).toContainText('MISKIN_DONOR_ROW');
-  await rowLocator.first().getByRole('button', { name: 'সংযুক্তি' }).click();
-  await expect(sheet.getByRole('img', { name: 'সংযুক্তি' })).toHaveAttribute('src', new RegExp(`attachmentId=${attachmentId}$`));
-  await expect.poll(() => sheet.getByRole('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(48);
-  await sheet.getByTestId('bottom-sheet-close').click();
+  const mfRow = rowLocator.first();
+  const mfReceiptNo = `${info.prefix}-000003`;
+  await expect(mfRow).toContainText(`${mfReceiptNo} / BK-77`);
+  await expect(mfRow).not.toContainText('মিসকিন তহবিল');
+  await expect(mfRow.getByRole('button', { name: 'সংযুক্তি' })).toHaveCount(0);
+
+  if (!isDesktop) {
+    // Mobile row Line 2 stays on a single line (category badge, receipt/slip, reverse button aligned on same y band)
+    const badgeBox = (await mfRow.getByText('আয়', { exact: true }).boundingBox())!;
+    const receiptBox = (await mfRow.getByTestId('tx-receipt-link').boundingBox())!;
+    const mfRevBox = (await mfRow.getByTestId(`tx-reverse-btn-${batch[1]!.id}`).boundingBox())!;
+    expect(Math.abs(badgeBox.y + badgeBox.height / 2 - (receiptBox.y + receiptBox.height / 2))).toBeLessThanOrEqual(4);
+    expect(Math.abs(receiptBox.y + receiptBox.height / 2 - (mfRevBox.y + mfRevBox.height / 2))).toBeLessThanOrEqual(4);
+  }
+
+  // Open Transaction Details popup -> shows fund name, donor/payer, and attachment preview
+  await page.getByTestId(isDesktop ? `tx-table-detail-btn-${batch[1]!.id}` : `tx-detail-trigger-${batch[1]!.id}`).click();
+  const detailSheet = page.getByTestId('tx-details-sheet');
+  await expect(detailSheet).toBeVisible();
+  await expect(detailSheet).toContainText('মিসকিন তহবিল');
+  await expect(detailSheet).toContainText('MISKIN_DONOR_ROW');
+  await expect(detailSheet).toContainText(`${mfReceiptNo} / BK-77`);
+  await expect(detailSheet.getByRole('img', { name: 'সংযুক্তি' })).toHaveAttribute('src', new RegExp(`attachmentId=${attachmentId}$`));
+  await expect.poll(() => detailSheet.getByRole('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(48);
+  await page.getByTestId('bottom-sheet-close').click();
   await rm(fixturePath, { force: true });
+
+  // Type button (Income) + Date range filter (Custom)
+  await page.getByTestId('tx-type-income').click();
+  await expect(rowLocator).toHaveCount(1);
+  await page.getByTestId('tx-range-custom').click();
+  await page.getByTestId('filter-from').fill('2026-11-25');
+  await page.getByTestId('filter-to').fill('2026-11-25');
+  await page.getByTestId('filter-apply-btn').click();
+  await expect(page.getByTestId('tx-active-date-range')).toContainText('2026-11-25 — 2026-11-25');
+  await expect(rowLocator).toHaveCount(1);
+
+  // Search works alongside active filters
   await page.getByTestId('tx-search').fill('miskin_donor');
   await page.getByTestId('tx-search-submit').click();
   await expect(page).toHaveURL(/q=miskin_donor/);
   await expect(rowLocator).toHaveCount(1);
-  await expect(rowLocator.first()).toContainText('MISKIN_DONOR_ROW');
 
   // Switch user to a Collector -> sees ONLY own collection and ZERO reverse buttons
   await page.getByTestId('shell-trigger').click();
@@ -273,8 +303,10 @@ test('paginates >20 rows with load-more, filters cleanly, reverses entry into VO
   await page.goto(`/bn/t/${info.slug}/transactions`);
   await expect(page.getByTestId('tx-collector-scope-note')).toBeVisible();
   await expect(rowLocator).toHaveCount(1);
-  await expect(rowLocator.first()).toContainText('COLLECTOR_OWN_ROW');
-  await expect(page.getByTestId('filter-type').locator('option[value="expense"]')).toHaveCount(0);
+  await page.getByTestId(isDesktop ? `tx-table-detail-btn-col-own-${info.tenantId}` : `tx-detail-trigger-col-own-${info.tenantId}`).click();
+  await expect(page.getByTestId('tx-details-sheet')).toContainText('COLLECTOR_OWN_ROW');
+  await page.getByTestId('bottom-sheet-close').click();
+  await expect(page.getByTestId('tx-type-expense')).toHaveCount(0);
   expect(await page.locator('[data-testid*="reverse-btn"]').count()).toBe(0);
   await page.getByTestId('tx-search').fill('MISKIN_DONOR_ROW');
   await page.getByTestId('tx-search-submit').click();

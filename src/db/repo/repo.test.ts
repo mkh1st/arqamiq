@@ -330,23 +330,23 @@ describe('ledger-owned tables are read-only through tenantDb (AGENT_SKILLS rule 
     expect(await tA.get(tables.ledgerAccounts, b1.id)).toBeNull();
   });
 
-  it('ledgerWriter: nextReceiptSeq is gapless per (tenant, year), rolls back on throw, and isolates tenants', async () => {
+  it('ledgerWriter: nextReceiptSeq is gapless across years per tenant, rolls back on throw, and isolates tenants', async () => {
     const tA = createTenantDb(ctxA, { db, client }, { ledgerWriter: true });
     const tB = createTenantDb(ctxB, { db, client }, { ledgerWriter: true });
     expect(await tA.write((w) => w.nextReceiptSeq(2026))).toBe(1);
     expect(await tA.write((w) => w.nextReceiptSeq(2026))).toBe(2);
-    expect(await tA.write((w) => w.nextReceiptSeq(2027))).toBe(1);
+    expect(await tA.write((w) => w.nextReceiptSeq(2027))).toBe(3);
     expect(await tB.write((w) => w.nextReceiptSeq(2026))).toBe(1);
 
     await expect(
       tA.write(async (w) => {
-        expect(await w.nextReceiptSeq(2026)).toBe(3);
+        expect(await w.nextReceiptSeq(2026)).toBe(4);
         throw new Error('rollback sequence');
       }),
     ).rejects.toThrow('rollback sequence');
 
     // No gap left after rollback
-    expect(await tA.write((w) => w.nextReceiptSeq(2026))).toBe(3);
+    expect(await tA.write((w) => w.nextReceiptSeq(2026))).toBe(4);
   });
 
   it('tenantMeta returns fresh status, receiptPrefix and frozen settings inside write()', async () => {

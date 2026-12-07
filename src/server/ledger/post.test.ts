@@ -209,7 +209,7 @@ describe('income & expense recipes, auto-accounts, Dhaka dates, receipts, audit'
 
     const receipt = res.data.receipt!;
     expect(receipt).not.toBeNull();
-    expect(receipt.receiptNo).toBe('AM-2026-000001');
+    expect(receipt.receiptNo).toBe('AM-000001');
     expect(receipt.seq).toBe(1);
     expect(receipt.year).toBe(2026);
     expect(receipt.donorId).toBe(tA.donorId);
@@ -258,7 +258,7 @@ describe('income & expense recipes, auto-accounts, Dhaka dates, receipts, audit'
       },
       { now: NOW },
     );
-    expect(r2.ok && r2.data.receipt?.receiptNo).toBe('AM-2026-000002');
+    expect(r2.ok && r2.data.receipt?.receiptNo).toBe('AM-000002');
 
     const rBank = await postEntry(
       tA.adminCtx,
@@ -300,7 +300,7 @@ describe('income & expense recipes, auto-accounts, Dhaka dates, receipts, audit'
     expect(bkashAcc[0]).toEqual({ type: 'asset_mobile', payment_method_id: tA.bkashId, balance: 15_000 });
   });
 
-  it('uses Asia/Dhaka date at 20:00 UTC and maintains separate receipt sequences per year', async () => {
+  it('uses Asia/Dhaka date at 20:00 UTC and maintains continuous receipt sequence across years', async () => {
     const utcEvening = new Date('2026-11-24T20:00:00Z'); // already 2026-11-25 02:00 in Dhaka
     const r = await postEntry(
       tA.adminCtx,
@@ -336,7 +336,7 @@ describe('income & expense recipes, auto-accounts, Dhaka dates, receipts, audit'
     );
     expect(r2027.ok).toBe(true);
     if (!r2027.ok) return;
-    expect(r2027.data.receipt?.receiptNo).toBe('AM-2027-000001');
+    expect(r2027.data.receipt?.receiptNo).toBe('AM-000006');
   });
 
   it('enforces backdateDays (7 allowed, 8 rejected) and rejects future dates', async () => {
@@ -390,7 +390,7 @@ describe('income & expense recipes, auto-accounts, Dhaka dates, receipts, audit'
   });
 
   it('posts expense below threshold without voucher, requires voucher at/above threshold, and stores attachment row', async () => {
-    const beforeSeq = (await rows("SELECT last_no FROM receipt_sequences WHERE tenant_id = ? AND year = 2026", [tA.tenantId]))[0]!.last_no;
+    const beforeSeq = (await rows("SELECT last_no FROM receipt_sequences WHERE tenant_id = ? AND year = 0", [tA.tenantId]))[0]!.last_no;
 
     const smallExp = await postEntry(
       tA.cashierCtx,
@@ -408,7 +408,7 @@ describe('income & expense recipes, auto-accounts, Dhaka dates, receipts, audit'
     expect(smallExp.ok).toBe(true);
     if (!smallExp.ok) return;
     expect(smallExp.data.receipt).toBeNull();
-    expect((await rows("SELECT last_no FROM receipt_sequences WHERE tenant_id = ? AND year = 2026", [tA.tenantId]))[0]!.last_no).toBe(beforeSeq);
+    expect((await rows("SELECT last_no FROM receipt_sequences WHERE tenant_id = ? AND year = 0", [tA.tenantId]))[0]!.last_no).toBe(beforeSeq);
 
     const missingVoucher = await postEntry(
       tA.cashierCtx,
@@ -697,7 +697,7 @@ describe('idempotency & gapless receipts', () => {
   });
 
   it('leaves zero receipt-number gap when a failure occurs AFTER nextReceiptSeq (audit rollback)', async () => {
-    const seqBefore = Number((await rows("SELECT last_no FROM receipt_sequences WHERE tenant_id = ? AND year = 2026", [tB.tenantId]))[0]!.last_no);
+    const seqBefore = Number((await rows("SELECT last_no FROM receipt_sequences WHERE tenant_id = ? AND year = 0", [tB.tenantId]))[0]!.last_no);
 
     await exec("CREATE TRIGGER zz_fail_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT, 'boom'); END");
     try {
@@ -712,7 +712,7 @@ describe('idempotency & gapless receipts', () => {
       await exec('DROP TRIGGER zz_fail_audit');
     }
 
-    const seqMid = Number((await rows("SELECT last_no FROM receipt_sequences WHERE tenant_id = ? AND year = 2026", [tB.tenantId]))[0]!.last_no);
+    const seqMid = Number((await rows("SELECT last_no FROM receipt_sequences WHERE tenant_id = ? AND year = 0", [tB.tenantId]))[0]!.last_no);
     expect(seqMid).toBe(seqBefore);
 
     const nextOk = await postEntry(
@@ -931,7 +931,7 @@ describe('beginWrite() and INSERT OR REPLACE protection through postEntry()', ()
     expect(first.ok).toBe(true);
     if (!first.ok) return;
     const [existingAudit] = await rows("SELECT id, action FROM audit_logs WHERE entity_id = ? AND action = 'entry.post'", [first.data.entry.id]);
-    const seqBefore = Number((await rows("SELECT last_no FROM receipt_sequences WHERE tenant_id = ? AND year = 2026", [tB.tenantId]))[0]!.last_no);
+    const seqBefore = Number((await rows("SELECT last_no FROM receipt_sequences WHERE tenant_id = ? AND year = 0", [tB.tenantId]))[0]!.last_no);
 
     const executed: string[] = [];
     let txCount = 0;
@@ -988,6 +988,6 @@ describe('beginWrite() and INSERT OR REPLACE protection through postEntry()', ()
     const [afterAudit] = await rows('SELECT action FROM audit_logs WHERE id = ?', [existingAudit!.id]);
     expect(afterAudit!.action).toBe('entry.post');
     expect(await rows('SELECT id FROM journal_entries WHERE tenant_id = ? AND idempotency_key = ?', [tB.tenantId, badKey])).toHaveLength(0);
-    expect(Number((await rows("SELECT last_no FROM receipt_sequences WHERE tenant_id = ? AND year = 2026", [tB.tenantId]))[0]!.last_no)).toBe(seqBefore);
+    expect(Number((await rows("SELECT last_no FROM receipt_sequences WHERE tenant_id = ? AND year = 0", [tB.tenantId]))[0]!.last_no)).toBe(seqBefore);
   });
 });

@@ -91,6 +91,10 @@ async function setupOrgDonorAndPledge(page: Page) {
   await page.goto(`/bn/t/${slug}/pledges`);
   const curYm = dhakaToday().slice(0, 7);
   await page.getByTestId('add-pledge-btn').click();
+  const donorPicker = page.getByTestId('pledge-create-donor');
+  await donorPicker.fill(donorCode);
+  await expect(page.getByRole('option', { name: new RegExp(donorCode) })).toBeVisible();
+  await donorPicker.press('Enter');
   await page.getByTestId('pledge-create-amount').fill('500');
   await page.getByTestId('pledge-create-start').fill(curYm);
   await page.getByTestId('pledge-create-submit').click();

@@ -9,6 +9,8 @@ export { TenantError } from './types';
 export type { Ctx, CtxUser, Role, TenantMeta, TenantErrorCode } from './types';
 export { insertAuditRow } from './audit';
 export type { AuditRow } from './audit';
+export { ensureMemberDonorTx } from './member-donor';
+export type { EnsureMemberDonorInput } from './member-donor';
 export type { Db } from '../write';
 export { findSlugOwner, readPublishedLogo } from './institution';
 export type { InstitutionProfile } from './institution';

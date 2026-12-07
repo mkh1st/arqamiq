@@ -187,10 +187,15 @@ export async function listReceiptYearSnapshotsForTenants(
   tenantIds: readonly string[],
 ): Promise<ReceiptYearSnapshotRow[]> {
   if (tenantIds.length === 0) return [];
+  const bucketYearExpr = sql<number>`CASE WHEN EXISTS (
+    SELECT 1 FROM ${s.receiptSequences} rs0
+    WHERE rs0.tenant_id = ${s.receipts.tenantId} AND rs0.year = 0
+  ) THEN 0 ELSE ${s.receipts.year} END`;
+
   const aggregates = db
     .select({
       tenantId: s.receipts.tenantId,
-      year: s.receipts.year,
+      year: bucketYearExpr.mapWith(Number).as('agg_year'),
       rowCount: sql<number>`COUNT(*)`.as('row_count'),
       distinctSeqCount: sql<number>`COUNT(DISTINCT ${s.receipts.seq})`.as('distinct_seq_count'),
       minSeq: sql<number | null>`MIN(${s.receipts.seq})`.as('min_seq'),
@@ -198,7 +203,7 @@ export async function listReceiptYearSnapshotsForTenants(
     })
     .from(s.receipts)
     .where(inArray(s.receipts.tenantId, [...tenantIds]))
-    .groupBy(s.receipts.tenantId, s.receipts.year)
+    .groupBy(s.receipts.tenantId, bucketYearExpr)
     .as('receipt_aggregates');
   const sequences = db
     .select({
@@ -207,7 +212,15 @@ export async function listReceiptYearSnapshotsForTenants(
       lastNo: s.receiptSequences.lastNo,
     })
     .from(s.receiptSequences)
-    .where(inArray(s.receiptSequences.tenantId, [...tenantIds]))
+    .where(
+      and(
+        inArray(s.receiptSequences.tenantId, [...tenantIds]),
+        sql`(${s.receiptSequences.year} = 0 OR NOT EXISTS (
+          SELECT 1 FROM ${s.receiptSequences} rs0
+          WHERE rs0.tenant_id = ${s.receiptSequences.tenantId} AND rs0.year = 0
+        ))`,
+      ),
+    )
     .as('receipt_counters');
 
   const tenantId = sql<string>`COALESCE(${aggregates.tenantId}, ${sequences.tenantId})`;

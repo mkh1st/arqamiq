@@ -441,8 +441,8 @@ export async function receiveGoods(
         });
       }
 
-      const seq = await w.nextReceiptSeq(fy);
-      const receiptNo = formatReceiptNo(tenantMeta.receiptPrefix, fy, seq);
+      const seq = await w.nextReceiptSeq();
+      const receiptNo = formatReceiptNo(tenantMeta.receiptPrefix, seq);
       const shareToken = randomBytes(24).toString('base64url');
       const receipt = await w.insert(tables.receipts, {
         id: ulid(),

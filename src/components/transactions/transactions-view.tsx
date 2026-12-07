@@ -1,22 +1,28 @@
 'use client';
 
-import { FileText, Filter, Loader2, Paperclip, RotateCcw, Search } from 'lucide-react';
+import { Calendar, Eye, FileText, Loader2, Paperclip, RotateCcw, Search } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, useTransition } from 'react';
 import { BottomSheet } from '@/components/layout/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { Money, type MoneyKind } from '@/components/ui/money';
-import { EmptyState, ErrorState } from '@/components/ui/states';
+import { EmptyState, ErrorState, SkeletonList } from '@/components/ui/states';
 import { newIdempotencyKey } from '@/components/entry/entry-helpers';
 import { Link, useRouter } from '@/i18n/navigation';
 import { attachmentUrl } from '@/lib/attachment-url';
+import { isEntryDate } from '@/lib/date';
 import { displayName } from '@/lib/display-name';
+import { trimText } from '@/lib/text';
+import { cn } from '@/lib/utils';
 import { loadMoreTransactionsAction, reverseEntryAction } from '@/server/ledger/actions';
 import { LEDGER_ERROR_CODES, type LedgerErrorCode } from '@/server/ledger/error-codes';
-import { trimText } from '@/lib/text';
 import type { TransactionFilterOptions, TransactionItemDto, TransactionsPageDto } from '@/server/ledger/transactions';
 
 const KNOWN_ERRORS: ReadonlySet<string> = new Set(LEDGER_ERROR_CODES);
+
+export type TxDateRangePreset = 'all' | 'today' | 'month' | 'year' | 'custom';
+
+const DATE_PRESETS: readonly TxDateRangePreset[] = ['all', 'today', 'month', 'year', 'custom'];
 
 function moneyKindForType(type: TransactionItemDto['type']): MoneyKind {
   if (type === 'income') return 'income';
@@ -26,11 +32,29 @@ function moneyKindForType(type: TransactionItemDto['type']): MoneyKind {
   return 'neutral';
 }
 
+function typeBadgeClass(type: TransactionItemDto['type']): string {
+  if (type === 'income' || type === 'goods_receipt' || type === 'goods_sale') {
+    return 'bg-emerald-50 text-emerald-900 border border-emerald-200';
+  }
+  if (type === 'expense' || type === 'reversal') {
+    return 'bg-rose-50 text-rose-900 border border-rose-200';
+  }
+  return 'bg-slate-100 text-slate-700 border border-slate-200';
+}
+
+function formatReceiptSlip(it: Pick<TransactionItemDto, 'receiptNo' | 'slipNumber'>): string | null {
+  if (it.receiptNo && it.slipNumber) return `${it.receiptNo} / ${it.slipNumber}`;
+  if (it.receiptNo) return it.receiptNo;
+  if (it.slipNumber) return it.slipNumber;
+  return null;
+}
+
 export interface AppliedFilters {
   search: string;
   fundId: string;
   headId: string;
   type: 'all' | 'income' | 'expense' | 'reversal';
+  range: TxDateRangePreset;
   dateFrom: string;
   dateTo: string;
 }
@@ -38,12 +62,14 @@ export interface AppliedFilters {
 export function TransactionsView({
   slug,
   locale,
+  today,
   options,
   initialFilters,
   initialPage,
 }: {
   slug: string;
   locale: 'bn' | 'en';
+  today: string;
   options: TransactionFilterOptions;
   initialFilters: AppliedFilters;
   initialPage: TransactionsPageDto;
@@ -52,10 +78,9 @@ export function TransactionsView({
   const tLedgerErr = useTranslations('errors.ledger');
   const tUi = useTranslations('ui');
   const router = useRouter();
+  const [filtering, startFilterTransition] = useTransition();
 
-  const fundSelectId = useId();
   const headSelectId = useId();
-  const typeSelectId = useId();
   const fromDateId = useId();
   const toDateId = useId();
   const reasonId = useId();
@@ -67,12 +92,13 @@ export function TransactionsView({
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadErr, setLoadErr] = useState<string | null>(null);
 
-  const [filtersOpen, setFiltersOpen] = useState(
-    Boolean(initialFilters.fundId || initialFilters.headId || initialFilters.type !== 'all' || initialFilters.dateFrom || initialFilters.dateTo),
-  );
-  const [draft, setDraft] = useState<AppliedFilters>(initialFilters);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [searchDraft, setSearchDraft] = useState(initialFilters.search);
+  const [customOpen, setCustomOpen] = useState(initialFilters.range === 'custom');
+  const [customFrom, setCustomFrom] = useState(initialFilters.dateFrom);
+  const [customTo, setCustomTo] = useState(initialFilters.dateTo);
+  const [rangeError, setRangeError] = useState<string | null>(null);
 
+  const [detailTarget, setDetailTarget] = useState<TransactionItemDto | null>(null);
   const [revTarget, setRevTarget] = useState<TransactionItemDto | null>(null);
   const [revReason, setRevReason] = useState('');
   const [revIdemKey, setRevIdemKey] = useState('');
@@ -114,7 +140,6 @@ export function TransactionsView({
     }
   }, [loadingMore, hasMore, nextCursor, slug, initialFilters, tLedgerErr]);
 
-  // Infinite scroll trigger when bottom sentinel approaches viewport
   useEffect(() => {
     const el = sentinelRef.current;
     if (!el || !hasMore || typeof IntersectionObserver === 'undefined') return;
@@ -136,19 +161,76 @@ export function TransactionsView({
     if (next.fundId) params.set('fund', next.fundId);
     if (next.headId) params.set('head', next.headId);
     if (next.type !== 'all') params.set('type', next.type);
-    if (next.dateFrom) params.set('from', next.dateFrom);
-    if (next.dateTo) params.set('to', next.dateTo);
+    if (next.range !== 'all') params.set('range', next.range);
+    if (next.range === 'custom') {
+      if (next.dateFrom) params.set('from', next.dateFrom);
+      if (next.dateTo) params.set('to', next.dateTo);
+    }
     const qs = params.toString();
-    router.replace(qs ? `/t/${slug}/transactions?${qs}` : `/t/${slug}/transactions`);
+    startFilterTransition(() => {
+      router.replace(qs ? `/t/${slug}/transactions?${qs}` : `/t/${slug}/transactions`);
+    });
+  }
+
+  function handleSelectRange(preset: TxDateRangePreset) {
+    setRangeError(null);
+    if (preset === 'custom') {
+      setCustomOpen(true);
+      return;
+    }
+    setCustomOpen(false);
+    let dateFrom = '';
+    let dateTo = '';
+    if (preset === 'today') {
+      dateFrom = today;
+      dateTo = today;
+    } else if (preset === 'month') {
+      dateFrom = `${today.slice(0, 7)}-01`;
+      dateTo = today;
+    } else if (preset === 'year') {
+      dateFrom = `${today.slice(0, 4)}-01-01`;
+      dateTo = today;
+    }
+    applyFilterUrl({ ...initialFilters, range: preset, dateFrom, dateTo });
+  }
+
+  function handleApplyCustomRange(e: React.FormEvent) {
+    e.preventDefault();
+    if ((customFrom && !isEntryDate(customFrom)) || (customTo && !isEntryDate(customTo))) {
+      setRangeError(t('ranges.invalidRange'));
+      return;
+    }
+    if (customFrom && customTo && customFrom > customTo) {
+      setRangeError(t('ranges.invalidRange'));
+      return;
+    }
+    if (!customFrom && !customTo) {
+      setRangeError(t('ranges.invalidRange'));
+      return;
+    }
+    setRangeError(null);
+    applyFilterUrl({ ...initialFilters, range: 'custom', dateFrom: customFrom, dateTo: customTo });
   }
 
   function handleClearFilters() {
-    const clean: AppliedFilters = { search: '', fundId: '', headId: '', type: 'all', dateFrom: '', dateTo: '' };
-    setDraft(clean);
-    applyFilterUrl(clean);
+    setSearchDraft('');
+    setCustomOpen(false);
+    setCustomFrom('');
+    setCustomTo('');
+    setRangeError(null);
+    applyFilterUrl({
+      search: '',
+      fundId: '',
+      headId: '',
+      type: 'all',
+      range: 'all',
+      dateFrom: '',
+      dateTo: '',
+    });
   }
 
   function openReverseSheet(item: TransactionItemDto) {
+    setDetailTarget(null);
     setRevTarget(item);
     setRevReason('');
     setRevErr(null);
@@ -232,18 +314,17 @@ export function TransactionsView({
   const payerLabelForItem = (it: TransactionItemDto) =>
     it.donorName ? displayName({ name: it.donorName, nameBn: it.donorNameBn }, locale) : it.payerName;
 
-  function attachmentLinks(item: TransactionItemDto) {
-    return item.attachments.map((attachment) => {
-      const url = attachmentUrl(slug, attachment.id);
-      const className = 'inline-flex min-h-11 items-center gap-1 rounded-lg border border-slate-200 px-2 text-xs font-medium text-brand hover:bg-brand-soft';
-      const content = <><Paperclip aria-hidden="true" className="size-3.5" />{t('attachment')}</>;
-      return attachment.mime.startsWith('image/') ? (
-        <button key={attachment.id} type="button" className={className} onClick={() => setPreview(url)}>{content}</button>
-      ) : (
-        <a key={attachment.id} href={url} target="_blank" rel="noopener noreferrer" className={className}>{content}</a>
-      );
-    });
-  }
+  const hasAnyFilter = Boolean(
+    initialFilters.search ||
+      initialFilters.fundId ||
+      initialFilters.headId ||
+      initialFilters.type !== 'all' ||
+      initialFilters.range !== 'all',
+  );
+
+  const typeOptions: readonly AppliedFilters['type'][] = options.isCollector
+    ? ['all', 'income', 'reversal']
+    : ['all', 'income', 'expense', 'reversal'];
 
   return (
     <div className="flex flex-col gap-4">
@@ -253,142 +334,225 @@ export function TransactionsView({
         </div>
       )}
 
-      <form role="search" className="flex gap-2" onSubmit={(event) => {
-        event.preventDefault();
-        applyFilterUrl({ ...initialFilters, search: trimText(draft.search) });
-      }}>
-        <label htmlFor={searchId} className="sr-only">{t('searchPlaceholder')}</label>
-        <input id={searchId} type="search" maxLength={100} data-testid="tx-search"
-          value={draft.search} onChange={(event) => setDraft({ ...draft, search: event.target.value })}
-          placeholder={t('searchPlaceholder')}
-          className="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-base" />
-        <Button type="submit" data-testid="tx-search-submit" className="min-h-11" aria-label={t('search')}>
-          <Search aria-hidden="true" className="size-4" /><span className="hidden sm:inline">{t('search')}</span>
-        </Button>
-      </form>
-
-      {/* Filter panel toggle & controls */}
-      <section className="rounded-2xl border border-slate-200 bg-white">
-        <button
-          type="button"
-          aria-expanded={filtersOpen}
-          data-testid="tx-filters-toggle"
-          onClick={() => setFiltersOpen((o) => !o)}
-          className="flex min-h-12 w-full items-center justify-between px-4 text-sm font-medium text-slate-800 active:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+      {/* Search + Always-visible Fund, Income/Expense & Date Range filter buttons */}
+      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4">
+        <form
+          role="search"
+          className="flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            applyFilterUrl({ ...initialFilters, search: trimText(searchDraft) });
+          }}
         >
-          <span className="inline-flex items-center gap-2">
-            <Filter aria-hidden="true" className="size-4 text-brand" />
-            <span>{t('filters.toggle')}</span>
-          </span>
-        </button>
+          <label htmlFor={searchId} className="sr-only">{t('searchPlaceholder')}</label>
+          <input
+            id={searchId}
+            type="search"
+            maxLength={100}
+            data-testid="tx-search"
+            value={searchDraft}
+            onChange={(event) => setSearchDraft(event.target.value)}
+            placeholder={t('searchPlaceholder')}
+            className="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-base"
+          />
+          <Button type="submit" data-testid="tx-search-submit" className="min-h-11" aria-label={t('search')}>
+            <Search aria-hidden="true" className="size-4" />
+            <span className="hidden sm:inline">{t('search')}</span>
+          </Button>
+        </form>
 
-        {filtersOpen && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              applyFilterUrl(draft);
-            }}
-            className="grid grid-cols-1 gap-3 border-t border-slate-100 p-4 sm:grid-cols-2 lg:grid-cols-5"
+        {/* Fund buttons */}
+        <div role="group" aria-label={t('filters.fund')} className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            aria-pressed={!initialFilters.fundId}
+            data-testid="tx-fund-all"
+            onClick={() => applyFilterUrl({ ...initialFilters, fundId: '' })}
+            className={cn(
+              'inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-semibold transition-colors active:scale-[0.98]',
+              !initialFilters.fundId
+                ? 'border-brand bg-brand text-white shadow-xs'
+                : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100',
+            )}
           >
-            <div className="flex flex-col gap-1">
-              <label htmlFor={fundSelectId} className="text-xs font-medium text-slate-600">
-                {t('filters.fund')}
-              </label>
-              <select
-                id={fundSelectId}
-                data-testid="filter-fund"
-                value={draft.fundId}
-                onChange={(e) => setDraft((d) => ({ ...d, fundId: e.target.value }))}
-                className="min-h-12 rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900"
+            {t('filters.allFunds')}
+          </button>
+          {options.funds.map((f) => {
+            const active = initialFilters.fundId === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                aria-pressed={active}
+                data-testid={`tx-fund-${f.code}`}
+                onClick={() => applyFilterUrl({ ...initialFilters, fundId: f.id })}
+                className={cn(
+                  'inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-semibold transition-colors active:scale-[0.98]',
+                  active
+                    ? 'border-brand bg-brand text-white shadow-xs'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100',
+                )}
               >
-                <option value="">{t('filters.allFunds')}</option>
-                {options.funds.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {displayName({ name: f.name, nameBn: f.nameBn }, locale)}
-                  </option>
-                ))}
-              </select>
-            </div>
+                {displayName({ name: f.name, nameBn: f.nameBn }, locale)}
+              </button>
+            );
+          })}
+        </div>
 
-            <div className="flex flex-col gap-1">
-              <label htmlFor={headSelectId} className="text-xs font-medium text-slate-600">
-                {t('filters.head')}
-              </label>
-              <select
-                id={headSelectId}
-                data-testid="filter-head"
-                value={draft.headId}
-                onChange={(e) => setDraft((d) => ({ ...d, headId: e.target.value }))}
-                className="min-h-12 rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900"
+        {/* Income / Expense / Reversal buttons */}
+        <div role="group" aria-label={t('filters.type')} className="flex flex-wrap gap-1.5">
+          {typeOptions.map((opt) => {
+            const active = initialFilters.type === opt;
+            const label =
+              opt === 'all'
+                ? t('filters.allTypes')
+                : opt === 'income'
+                  ? t('filters.income')
+                  : opt === 'expense'
+                    ? t('filters.expense')
+                    : t('filters.reversal');
+            const activeColors =
+              opt === 'income'
+                ? 'border-income bg-income text-white'
+                : opt === 'expense' || opt === 'reversal'
+                  ? 'border-expense bg-expense text-white'
+                  : 'border-brand bg-brand-soft text-brand';
+            return (
+              <button
+                key={opt}
+                type="button"
+                aria-pressed={active}
+                data-testid={`tx-type-${opt}`}
+                onClick={() => applyFilterUrl({ ...initialFilters, type: opt })}
+                className={cn(
+                  'inline-flex min-h-11 items-center rounded-xl border px-3 text-xs font-semibold transition-colors active:scale-[0.98]',
+                  active ? activeColors : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100',
+                )}
               >
-                <option value="">{t('filters.allHeads')}</option>
-                {options.heads.map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {displayName({ name: h.name, nameBn: h.nameBn }, locale)}
-                  </option>
-                ))}
-              </select>
+                {label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Date range filter (like Reports) */}
+        <div className="flex flex-col gap-2.5 border-t border-slate-100 pt-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div role="group" aria-label={t('ranges.custom')} className="flex flex-wrap gap-1.5">
+              {DATE_PRESETS.map((preset) => {
+                const active = customOpen ? preset === 'custom' : initialFilters.range === preset;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    aria-pressed={active}
+                    data-testid={`tx-range-${preset}`}
+                    onClick={() => handleSelectRange(preset)}
+                    className={cn(
+                      'inline-flex min-h-11 items-center rounded-xl border px-3 text-xs font-medium transition-colors active:scale-[0.98]',
+                      active
+                        ? 'border-brand bg-brand-soft font-semibold text-brand'
+                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100',
+                    )}
+                  >
+                    {t(`ranges.${preset}`)}
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="flex flex-col gap-1">
-              <label htmlFor={typeSelectId} className="text-xs font-medium text-slate-600">
-                {t('filters.type')}
-              </label>
-              <select
-                id={typeSelectId}
-                data-testid="filter-type"
-                value={draft.type}
-                onChange={(e) => setDraft((d) => ({ ...d, type: e.target.value as AppliedFilters['type'] }))}
-                className="min-h-12 rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900"
+            {(initialFilters.dateFrom || initialFilters.dateTo) && (
+              <span
+                data-testid="tx-active-date-range"
+                className="inline-flex items-center gap-1.5 text-xs font-medium tabular-nums text-slate-600"
               >
-                <option value="all">{t('filters.allTypes')}</option>
-                <option value="income">{t('filters.income')}</option>
-                {!options.isCollector && <option value="expense">{t('filters.expense')}</option>}
-                <option value="reversal">{t('filters.reversal')}</option>
-              </select>
-            </div>
+                <Calendar aria-hidden="true" className="size-3.5 text-slate-400" />
+                <span>
+                  {t('ranges.activeRange', {
+                    from: initialFilters.dateFrom || '…',
+                    to: initialFilters.dateTo || '…',
+                  })}
+                </span>
+              </span>
+            )}
+          </div>
 
-            <div className="flex flex-col gap-1">
-              <label htmlFor={fromDateId} className="text-xs font-medium text-slate-600">
-                {t('filters.dateFrom')}
-              </label>
-              <input
-                id={fromDateId}
-                data-testid="filter-from"
-                type="date"
-                value={draft.dateFrom}
-                onChange={(e) => setDraft((d) => ({ ...d, dateFrom: e.target.value }))}
-                className="min-h-12 rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900"
-              />
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label htmlFor={toDateId} className="text-xs font-medium text-slate-600">
-                {t('filters.dateTo')}
-              </label>
-              <input
-                id={toDateId}
-                data-testid="filter-to"
-                type="date"
-                value={draft.dateTo}
-                onChange={(e) => setDraft((d) => ({ ...d, dateTo: e.target.value }))}
-                className="min-h-12 rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900"
-              />
-            </div>
-
-            <div className="flex gap-2 sm:col-span-2 lg:col-span-5">
-              <Button type="submit" size="lg" data-testid="filter-apply-btn" className="flex-1 sm:flex-none">
+          {customOpen && (
+            <form onSubmit={handleApplyCustomRange} className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:items-end">
+              <div className="flex flex-col gap-1">
+                <label htmlFor={fromDateId} className="text-xs font-medium text-slate-600">
+                  {t('filters.dateFrom')}
+                </label>
+                <input
+                  id={fromDateId}
+                  data-testid="filter-from"
+                  type="date"
+                  value={customFrom}
+                  onChange={(e) => {
+                    setCustomFrom(e.target.value);
+                    setRangeError(null);
+                  }}
+                  className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900"
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <label htmlFor={toDateId} className="text-xs font-medium text-slate-600">
+                  {t('filters.dateTo')}
+                </label>
+                <input
+                  id={toDateId}
+                  data-testid="filter-to"
+                  type="date"
+                  value={customTo}
+                  onChange={(e) => {
+                    setCustomTo(e.target.value);
+                    setRangeError(null);
+                  }}
+                  className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900"
+                />
+              </div>
+              <Button type="submit" size="lg" data-testid="filter-apply-btn" className="w-full">
                 {t('filters.apply')}
               </Button>
-              <Button type="button" variant="outline" size="lg" data-testid="filter-clear-btn" onClick={handleClearFilters}>
+              {rangeError && (
+                <p role="alert" className="text-xs font-medium text-expense sm:col-span-3">
+                  {rangeError}
+                </p>
+              )}
+            </form>
+          )}
+
+          {/* Optional head selector + clear */}
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor={headSelectId} className="sr-only">
+              {t('filters.head')}
+            </label>
+            <select
+              id={headSelectId}
+              data-testid="filter-head"
+              value={initialFilters.headId}
+              onChange={(e) => applyFilterUrl({ ...initialFilters, headId: e.target.value })}
+              className="min-h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 sm:max-w-xs"
+            >
+              <option value="">{t('filters.allHeads')}</option>
+              {options.heads.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {displayName({ name: h.name, nameBn: h.nameBn }, locale)}
+                </option>
+              ))}
+            </select>
+            {hasAnyFilter && (
+              <Button type="button" variant="outline" data-testid="filter-clear-btn" onClick={handleClearFilters}>
                 {t('filters.clear')}
               </Button>
-            </div>
-          </form>
-        )}
+            )}
+          </div>
+        </div>
       </section>
 
-      {items.length === 0 ? (
+      {filtering ? (
+        <SkeletonList count={5} label={tUi('loading')} />
+      ) : items.length === 0 ? (
         <EmptyState
           title={t('empty')}
           action={
@@ -399,68 +563,79 @@ export function TransactionsView({
         />
       ) : (
         <>
-          {/* Mobile card list (< 1024px) */}
-          <ul data-testid="tx-mobile-list" className="flex flex-col gap-2.5 lg:hidden">
+          {/* Mobile card list (< 1024px): strictly max 2 lines per row */}
+          <ul data-testid="tx-mobile-list" className="flex flex-col gap-2 lg:hidden">
             {items.map((it) => {
               const mKind = moneyKindForType(it.type);
+              const receiptSlip = formatReceiptSlip(it);
               return (
                 <li
                   key={it.id}
                   data-testid="tx-row"
                   data-tx-id={it.id}
-                  className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4"
+                  className="flex flex-col gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2"
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-semibold text-slate-900">{labelForItem(it)}</p>
-                      <p className="mt-0.5 text-xs text-slate-600">
-                        {fundLabelForItem(it)}
-                        {it.paymentMethodLabel ? ` · ${it.paymentMethodLabel}` : ''}
-                        {' · '}
-                        <span className="tabular-nums">{it.entryDate}</span>
-                      </p>
-                    </div>
-                    <Money value={it.amount} locale={locale} kind={mKind} kindLabel={tUi(`moneyKind.${mKind}`)} />
-                  </div>
+                  {/* Line 1: Head/Subtype (opens details) + Amount */}
+                  <button
+                    type="button"
+                    data-testid={`tx-detail-trigger-${it.id}`}
+                    onClick={() => setDetailTarget(it)}
+                    className="flex min-h-11 w-full min-w-0 items-center justify-between gap-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                  >
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">
+                      {labelForItem(it)}
+                    </span>
+                    <Money
+                      value={it.amount}
+                      locale={locale}
+                      kind={mKind}
+                      kindLabel={tUi(`moneyKind.${mKind}`)}
+                      className="shrink-0 whitespace-nowrap text-sm"
+                    />
+                  </button>
 
-                  {(it.donorName || it.payerName || it.reversalReason) && (
-                    <p className="text-xs text-slate-600">
-                      {payerLabelForItem(it) ?? it.reversalReason}
-                    </p>
-                  )}
-
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+                  {/* Line 2 (single line): Category badge, Receipt/Slip (/), Reverse */}
+                  <div className="flex flex-nowrap items-center gap-1.5 overflow-hidden">
+                    <span
+                      className={cn(
+                        'shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium',
+                        typeBadgeClass(it.type),
+                      )}
+                    >
                       {t(`types.${it.type}`)}
                     </span>
                     {it.isReversed && (
-                      <span data-testid="tx-reversed-badge" className="rounded-full bg-rose-100 px-2.5 py-1 text-xs font-semibold text-expense">
+                      <span
+                        data-testid="tx-reversed-badge"
+                        className="shrink-0 whitespace-nowrap rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-expense"
+                      >
                         {t('reversedBadge')}
                       </span>
                     )}
-                    {it.receiptId && (
+                    {it.receiptId ? (
                       <Link
                         href={`/t/${slug}/receipts/${it.receiptId}`}
                         data-testid="tx-receipt-link"
-                        className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-slate-200 px-3 text-xs font-medium text-brand hover:bg-brand-soft"
+                        className="inline-flex min-h-11 min-w-0 shrink items-center gap-1 truncate rounded-md border border-slate-200 px-2 text-[11px] font-medium tabular-nums text-brand hover:bg-brand-soft"
                       >
-                        <FileText aria-hidden="true" className="size-3.5" />
-                        <span>{it.receiptNo ?? t('openReceipt')}</span>
+                        <FileText aria-hidden="true" className="size-3 shrink-0" />
+                        <span className="truncate">{receiptSlip ?? t('openReceipt')}</span>
                       </Link>
-                    )}
-                    {it.slipNumber && <span className="break-all text-xs text-slate-600">{t('slipNumber', { number: it.slipNumber })}</span>}
-                    {attachmentLinks(it)}
+                    ) : receiptSlip ? (
+                      <span data-testid="tx-slip-text" className="min-w-0 truncate text-[11px] font-medium tabular-nums text-slate-600">
+                        {receiptSlip}
+                      </span>
+                    ) : null}
                     {it.canReverse && (
-                      <Button
+                      <button
                         type="button"
-                        variant="outline"
                         data-testid={`tx-reverse-btn-${it.id}`}
                         onClick={() => openReverseSheet(it)}
-                        className="ml-auto border-rose-200 text-expense hover:bg-rose-50"
+                        className="ml-auto inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-rose-200 px-2.5 text-[11px] font-medium text-expense hover:bg-rose-50 active:scale-[0.98]"
                       >
-                        <RotateCcw aria-hidden="true" className="size-3.5" />
+                        <RotateCcw aria-hidden="true" className="size-3 shrink-0" />
                         <span>{t('reverseBtn')}</span>
-                      </Button>
+                      </button>
                     )}
                   </div>
                 </li>
@@ -468,40 +643,42 @@ export function TransactionsView({
             })}
           </ul>
 
-          {/* Desktop table (>= 1024px) */}
+          {/* Desktop table (>= 1024px): minimal rows (fund & attachments live in details popup) */}
           <div data-testid="tx-desktop-table" className="hidden overflow-x-auto rounded-2xl border border-slate-200 bg-white lg:block">
             <table className="w-full border-collapse text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wide text-slate-600">
                 <tr>
-                  <th className="px-4 py-3">{t('columns.date')}</th>
                   <th className="px-4 py-3">{t('columns.details')}</th>
-                  <th className="px-4 py-3">{t('columns.method')}</th>
+                  <th className="px-4 py-3">{t('columns.categorySlip')}</th>
                   <th className="px-4 py-3 text-right">{t('columns.amount')}</th>
-                  <th className="px-4 py-3">{t('columns.status')}</th>
                   <th className="px-4 py-3 text-right">{t('columns.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {items.map((it) => {
                   const mKind = moneyKindForType(it.type);
+                  const receiptSlip = formatReceiptSlip(it);
+                  const payer = payerLabelForItem(it);
                   return (
                     <tr key={it.id} data-testid="tx-table-row" data-tx-id={it.id} className="hover:bg-slate-50/60">
-                      <td className="whitespace-nowrap px-4 py-3 tabular-nums text-slate-700">{it.entryDate}</td>
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-slate-900">{labelForItem(it)}</p>
-                        <p className="text-xs text-slate-500">
-                          {fundLabelForItem(it)}
-                          {payerLabelForItem(it) ? ` · ${payerLabelForItem(it)}` : ''}
-                        </p>
-                        {it.slipNumber && <p className="break-all text-xs text-slate-600">{t('slipNumber', { number: it.slipNumber })}</p>}
+                      <td className="px-4 py-2.5">
+                        <button
+                          type="button"
+                          data-testid={`tx-table-detail-trigger-${it.id}`}
+                          onClick={() => setDetailTarget(it)}
+                          className="text-left hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                        >
+                          <p className="font-medium text-slate-900">{labelForItem(it)}</p>
+                          <p className="text-[11px] tabular-nums text-slate-500">
+                            {it.entryDate}
+                            {payer ? ` · ${payer}` : ''}
+                            {it.paymentMethodLabel ? ` · ${it.paymentMethodLabel}` : ''}
+                          </p>
+                        </button>
                       </td>
-                      <td className="px-4 py-3 text-slate-700">{it.paymentMethodLabel ?? '—'}</td>
-                      <td className="px-4 py-3 text-right">
-                        <Money value={it.amount} locale={locale} kind={mKind} kindLabel={tUi(`moneyKind.${mKind}`)} />
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-1.5">
-                          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                      <td className="px-4 py-2.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-medium', typeBadgeClass(it.type))}>
                             {t(`types.${it.type}`)}
                           </span>
                           {it.isReversed && (
@@ -509,21 +686,34 @@ export function TransactionsView({
                               {t('reversedBadge')}
                             </span>
                           )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex flex-wrap items-center justify-end gap-2">
-                          {it.receiptId && (
+                          {it.receiptId ? (
                             <Link
                               href={`/t/${slug}/receipts/${it.receiptId}`}
                               data-testid="tx-table-receipt-link"
-                              className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-slate-200 px-3 text-xs font-medium text-brand hover:bg-brand-soft"
+                              className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-medium tabular-nums text-brand hover:bg-brand-soft"
                             >
                               <FileText aria-hidden="true" className="size-3.5" />
-                              <span>{it.receiptNo ?? t('openReceipt')}</span>
+                              <span>{receiptSlip ?? t('openReceipt')}</span>
                             </Link>
-                          )}
-                          {attachmentLinks(it)}
+                          ) : receiptSlip ? (
+                            <span className="text-xs font-medium tabular-nums text-slate-600">{receiptSlip}</span>
+                          ) : null}
+                        </div>
+                      </td>
+                      <td className="px-4 py-2.5 text-right">
+                        <Money value={it.amount} locale={locale} kind={mKind} kindLabel={tUi(`moneyKind.${mKind}`)} />
+                      </td>
+                      <td className="px-4 py-2.5 text-right">
+                        <div className="inline-flex items-center justify-end gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            data-testid={`tx-table-detail-btn-${it.id}`}
+                            onClick={() => setDetailTarget(it)}
+                          >
+                            <Eye aria-hidden="true" className="size-3.5" />
+                            <span>{t('details.openBtn')}</span>
+                          </Button>
                           {it.canReverse && (
                             <Button
                               type="button"
@@ -549,13 +739,6 @@ export function TransactionsView({
 
       {loadErr && <ErrorState title={loadErr} retryLabel={tUi('retry')} onRetry={handleLoadMore} />}
 
-      <BottomSheet open={Boolean(preview)} onClose={() => setPreview(null)} title={t('attachment')} closeLabel={t('closeAttachment')}>
-        {preview && (
-          // eslint-disable-next-line @next/next/no-img-element -- The attached image is already compressed.
-          <img src={preview} alt={t('attachment')} className="mx-auto max-h-[65dvh] max-w-full rounded-lg object-contain" />
-        )}
-      </BottomSheet>
-
       {hasMore && (
         <div className="flex flex-col items-center gap-2 pt-1">
           <div ref={sentinelRef} aria-hidden="true" className="h-1 w-full" />
@@ -573,6 +756,148 @@ export function TransactionsView({
           </Button>
         </div>
       )}
+
+      {/* Transaction Details Popup */}
+      <BottomSheet
+        open={detailTarget !== null}
+        onClose={() => setDetailTarget(null)}
+        title={t('details.title')}
+        closeLabel={t('details.close')}
+      >
+        {detailTarget && (
+          <div data-testid="tx-details-sheet" className="flex flex-col gap-4 pb-2">
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-medium', typeBadgeClass(detailTarget.type))}>
+                  {t(`types.${detailTarget.type}`)}
+                </span>
+                {detailTarget.isReversed && (
+                  <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-expense">
+                    {t('reversedBadge')}
+                  </span>
+                )}
+              </div>
+              <Money
+                value={detailTarget.amount}
+                locale={locale}
+                kind={moneyKindForType(detailTarget.type)}
+                kindLabel={tUi(`moneyKind.${moneyKindForType(detailTarget.type)}`)}
+                className="text-lg"
+              />
+            </div>
+
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+              <dt className="text-slate-500">{t('details.date')}</dt>
+              <dd className="text-right font-medium tabular-nums text-slate-900">{detailTarget.entryDate}</dd>
+
+              <dt className="text-slate-500">{t('details.fund')}</dt>
+              <dd className="text-right font-medium text-slate-900">{fundLabelForItem(detailTarget)}</dd>
+
+              <dt className="text-slate-500">{t('details.head')}</dt>
+              <dd className="text-right font-medium text-slate-900">{labelForItem(detailTarget)}</dd>
+
+              {detailTarget.paymentMethodLabel && (
+                <>
+                  <dt className="text-slate-500">{t('details.method')}</dt>
+                  <dd className="text-right font-medium text-slate-900">{detailTarget.paymentMethodLabel}</dd>
+                </>
+              )}
+
+              {payerLabelForItem(detailTarget) && (
+                <>
+                  <dt className="text-slate-500">{t('details.payer')}</dt>
+                  <dd className="text-right font-medium text-slate-900">{payerLabelForItem(detailTarget)}</dd>
+                </>
+              )}
+
+              {formatReceiptSlip(detailTarget) && (
+                <>
+                  <dt className="text-slate-500">{t('details.receiptSlip')}</dt>
+                  <dd className="break-all text-right font-medium tabular-nums text-slate-900">
+                    {formatReceiptSlip(detailTarget)}
+                  </dd>
+                </>
+              )}
+
+              {detailTarget.creatorName && (
+                <>
+                  <dt className="text-slate-500">{t('details.recordedBy')}</dt>
+                  <dd className="text-right font-medium text-slate-900">{detailTarget.creatorName}</dd>
+                </>
+              )}
+
+              {detailTarget.memo && (
+                <>
+                  <dt className="text-slate-500">{t('details.memo')}</dt>
+                  <dd className="break-words text-right text-slate-800">{detailTarget.memo}</dd>
+                </>
+              )}
+
+              {detailTarget.reversalReason && (
+                <>
+                  <dt className="text-slate-500">{t('details.reversalReason')}</dt>
+                  <dd className="break-words text-right text-rose-800">{detailTarget.reversalReason}</dd>
+                </>
+              )}
+            </dl>
+
+            {detailTarget.attachments.length > 0 && (
+              <div className="flex flex-col gap-2 border-t border-slate-100 pt-3">
+                <span className="text-xs font-semibold text-slate-600">{t('details.attachments')}</span>
+                <div className="flex flex-col gap-2">
+                  {detailTarget.attachments.map((att) => {
+                    const url = attachmentUrl(slug, att.id);
+                    return att.mime.startsWith('image/') ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- The attached image is already compressed.
+                      <img
+                        key={att.id}
+                        src={url}
+                        alt={t('attachment')}
+                        className="mx-auto max-h-[50dvh] max-w-full rounded-lg border border-slate-200 object-contain"
+                      />
+                    ) : (
+                      <a
+                        key={att.id}
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-medium text-brand hover:bg-brand-soft"
+                      >
+                        <Paperclip aria-hidden="true" className="size-4" />
+                        <span>{t('attachment')}</span>
+                      </a>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2 pt-1">
+              {detailTarget.receiptId && (
+                <Button asChild variant="secondary" size="lg" className="flex-1">
+                  <Link href={`/t/${slug}/receipts/${detailTarget.receiptId}`} data-testid="tx-detail-receipt-link">
+                    <FileText aria-hidden="true" className="size-4" />
+                    <span>{t('openReceipt')}</span>
+                  </Link>
+                </Button>
+              )}
+              {detailTarget.canReverse && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  data-testid="tx-detail-reverse-btn"
+                  onClick={() => openReverseSheet(detailTarget)}
+                  className="flex-1 border-rose-200 text-expense hover:bg-rose-50"
+                >
+                  <RotateCcw aria-hidden="true" className="size-4" />
+                  <span>{t('reverseBtn')}</span>
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+      </BottomSheet>
 
       <BottomSheet
         open={revTarget !== null}

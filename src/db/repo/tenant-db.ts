@@ -7,6 +7,7 @@ import { withWrite, type Db } from '../write';
 import { insertAuditRow, listTenantAudit, listTenantAuditActions, type AuditRow, type AuditFilters, type TenantAuditEvent } from './audit';
 import { readProfile, writeProfile, type InstitutionProfile } from './institution';
 import { insertFeedbackVote, listTenantFeedback } from './feedback';
+import { ensureMemberDonorTx } from './member-donor';
 import { LEDGER_OWNED, tables, type TenantTable } from './tables';
 import { TenantError, type Ctx, type TenantMeta } from './types';
 
@@ -84,10 +85,12 @@ export interface TenantWriter extends TenantReader {
   voteForFeedback(id: string): Promise<boolean>;
   /** Appends an audit row IN THIS transaction (tenant_id forced), so it commits or rolls back with the mutation. */
   audit(row: Omit<AuditRow, 'tenantId'>): Promise<void>;
+  /** Ensures an active staff/role-holder user also has a donor profile in THIS tenant. */
+  ensureMemberDonor(userId: string, meta?: { ipAddress?: string | null; userAgent?: string | null }): Promise<void>;
   /** Resolves or creates a ledger account by (tenant_id, key). Ledger-writer only. */
   ensureLedgerAccount(spec: LedgerAccountSpec): Promise<Row<typeof tables.ledgerAccounts>>;
-  /** Atomically increments and returns the next gapless receipt sequence number for (tenant_id, year). Ledger-writer only. */
-  nextReceiptSeq(year: number): Promise<number>;
+  /** Atomically increments and returns the next continuous gapless receipt sequence number for the tenant. Ledger-writer only. */
+  nextReceiptSeq(year?: number): Promise<number>;
 }
 
 export interface TenantDb extends TenantReader {
@@ -383,6 +386,23 @@ export function createTenantDb(ctx: Ctx, { db, client }: TenantDbDeps, opts: { l
       if (!ctx.writable) throw new TenantError('TENANT_SUSPENDED');
       await insertAuditRow(d, { ...row, tenantId });
     },
+    async ensureMemberDonor(userId, meta) {
+      if (!ctx.writable) throw new TenantError('TENANT_SUSPENDED');
+      const [u] = await d
+        .select({ id: users.id, name: users.name, mobile: users.mobile, email: users.email })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
+      if (!u) return;
+      await ensureMemberDonorTx(d, {
+        tenantId,
+        user: u,
+        actorUserId: ctx.actor.id,
+        effectiveUserId: ctx.user.id,
+        impersonationSessionId: ctx.impersonation?.id ?? null,
+        meta,
+      });
+    },
     async ensureLedgerAccount(spec) {
       guardWrite(tables.ledgerAccounts);
       const cond = and(eq(tables.ledgerAccounts.tenantId, tenantId), eq(tables.ledgerAccounts.key, spec.key));
@@ -398,14 +418,19 @@ export function createTenantDb(ctx: Ctx, { db, client }: TenantDbDeps, opts: { l
       if (!created) throw new TenantError('NOT_FOUND');
       return created;
     },
-    async nextReceiptSeq(year) {
+    async nextReceiptSeq(_year) {
       guardWrite(tables.receiptSequences);
-      if (!Number.isInteger(year) || year < 2000 || year > 2999) {
-        throw new RangeError(`invalid receipt year: ${year}`);
+      if (_year !== undefined && (!Number.isInteger(_year) || _year < 2000 || _year > 2999)) {
+        throw new RangeError(`invalid receipt year: ${_year}`);
       }
+      const CONTINUOUS_RECEIPT_YEAR = 0;
       const [row] = await d
         .insert(tables.receiptSequences)
-        .values({ tenantId, year, lastNo: 1 })
+        .values({
+          tenantId,
+          year: CONTINUOUS_RECEIPT_YEAR,
+          lastNo: sql`COALESCE((SELECT MAX(${tables.receipts.seq}) FROM ${tables.receipts} WHERE ${tables.receipts.tenantId} = ${tenantId}), 0) + 1`,
+        })
         .onConflictDoUpdate({
           target: [tables.receiptSequences.tenantId, tables.receiptSequences.year],
           set: { lastNo: sql`${tables.receiptSequences.lastNo} + 1` },

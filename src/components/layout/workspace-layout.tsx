@@ -8,6 +8,7 @@ import { currentAccess, resolveRequestCtx } from '@/server/auth/request-scope';
 import { currentUser } from '@/server/auth/session';
 import { listMyInstitutions } from '@/server/tenants/signup';
 import { AppBar } from './app-bar';
+import { NavLoadingProvider } from './nav-progress';
 
 export async function WorkspaceLayout({ children, params }: {
   children: React.ReactNode;
@@ -34,7 +35,7 @@ export async function WorkspaceLayout({ children, params }: {
 
   const messages = access ? await getMessages() : null;
   return (
-    <>
+    <NavLoadingProvider loadingLabel={t('ui.loading')}>
       {access && messages && <LocalizedImpersonationBanner locale={lang}
         messages={{ adminAccess: messages.adminAccess! }} target={access.access?.target.name} mode={access.access?.access.mode} />}
       <AppBar institutions={institutions} userName={viewUser.name} locale={lang} labels={{
@@ -48,6 +49,6 @@ export async function WorkspaceLayout({ children, params }: {
         logout: t('me.logout'),
       }} />
       {children}
-    </>
+    </NavLoadingProvider>
   );
 }

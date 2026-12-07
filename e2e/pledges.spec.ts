@@ -140,12 +140,12 @@ test('pledge creation, 12-cell matrix, partial + advance payment + receipt link,
   await page.getByTestId('add-pledge-btn').click();
   await expect(page.getByTestId('bottom-sheet')).toBeVisible();
   const donorPicker = page.getByTestId('pledge-create-donor');
-  await donorPicker.fill('D-0001');
-  await expect(page.getByRole('option', { name: /D-0001/ })).toBeVisible();
+  await donorPicker.fill('D-0002');
+  await expect(page.getByRole('option', { name: /D-0002/ })).toBeVisible();
   await donorPicker.fill(donorMobile);
   await expect(page.getByRole('option', { name: /হাজী আব্দুল করিম/ })).toBeVisible();
   await donorPicker.press('Enter');
-  await expect(donorPicker).toHaveValue(/হাজী আব্দুল করিম.*D-0001/);
+  await expect(donorPicker).toHaveValue(/হাজী আব্দুল করিম.*D-0002/);
   await expect(donorPicker).toHaveAttribute('aria-expanded', 'false');
   await page.getByTestId('pledge-create-amount').fill('500');
   await page.getByTestId('pledge-create-start').fill(curYm);

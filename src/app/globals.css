@@ -26,10 +26,18 @@ body {
   .skeleton-placeholder {
     animation: skeleton-breathe 3s ease-in-out infinite;
   }
+  .nav-progress-bar {
+    animation: nav-progress-slide 1.2s ease-in-out infinite;
+  }
 }
 
 @keyframes skeleton-breathe {
   50% { opacity: 0.88; }
+}
+
+@keyframes nav-progress-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
 }
 
 @media (prefers-reduced-motion: reduce) {

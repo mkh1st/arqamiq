@@ -205,7 +205,7 @@ describe('receiveGoods (valued & unvalued memo) + storeGoodsItem', () => {
     expect(res.data.item.estimatedValue).toBe(350_000);
     expect(res.data.item.bookValue).toBe(350_000);
     expect(res.data.item.status).toBe('received');
-    expect(res.data.receipt.receiptNo).toMatch(/-2026-000001$/);
+    expect(res.data.receipt.receiptNo).toMatch(/-000001$/);
     valuedItemId = res.data.item.id;
 
     // 2 balanced lines: Dr asset_inventory, Cr income:<head>
@@ -266,7 +266,7 @@ describe('receiveGoods (valued & unvalued memo) + storeGoodsItem', () => {
     expect(res.data.item.bookValue).toBe(0);
     expect(res.data.item.status).toBe('stored');
     expect(res.data.item.location).toBe('মৌজা: মিরপুর');
-    expect(res.data.receipt.receiptNo).toMatch(/-2026-000002$/);
+    expect(res.data.receipt.receiptNo).toMatch(/-000002$/);
     unvaluedItemId = res.data.item.id;
     unvaluedShareToken = res.data.receipt.shareToken;
 

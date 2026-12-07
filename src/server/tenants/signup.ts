@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import type { Client } from '@libsql/client';
 import { z } from 'zod';
-import { findSlugOwner, insertAuditRow } from '@/db/repo';
+import { ensureMemberDonorTx, findSlugOwner, insertAuditRow } from '@/db/repo';
 import * as schema from '@/db/schema';
 import { seedTenant } from '@/db/seed';
 import { withWrite, type Db } from '@/db/write';
@@ -120,6 +120,19 @@ export async function createInstitution(
         createdBy: user.id,
       });
       await tx.insert(schema.memberships).values({ tenantId: id, userId: user.id, role: 'inst_admin', status: 'active' });
+      const [founder] = await tx
+        .select({ id: schema.users.id, name: schema.users.name, mobile: schema.users.mobile, email: schema.users.email })
+        .from(schema.users)
+        .where(eq(schema.users.id, user.id))
+        .limit(1);
+      if (founder) {
+        await ensureMemberDonorTx(tx, {
+          tenantId: id,
+          user: founder,
+          actorUserId: user.id,
+          effectiveUserId: user.id,
+        });
+      }
       await seedTenant(tx, id, v.type);
       await insertAuditRow(tx, {
         tenantId: id,

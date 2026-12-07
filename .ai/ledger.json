@@ -417,6 +417,14 @@
       "title": "Share staff invitations and limit new payment attachments",
       "detail": "Share a one-time staff sign-in invitation through the Android share sheet or clipboard and serve the signed APK over HTTPS. Keep one document per new entry, pledge and loan payment, with smaller WebP photos.",
       "raised_by_step": "P13-S11"
+    },
+    {
+      "id": "CR12",
+      "date": "2026-12-08",
+      "status": "done",
+      "title": "Staff auto-donor, 6-digit WhatsApp invites, instant skeletons, password reset, and minimal transactions",
+      "detail": "Automatically enroll active role holders as donors, switch staff temporary passwords to 6-digit numbers with ArqamiQ logo/link previews and WhatsApp auto-open, show instant navigation skeletons, allow profile password change on /me, keep the 3 default fund buttons in one row on mobile /entry, remove the year from auto receipt numbers, and overhaul /transactions with fund/type/range filters, 2-line mobile rows with combined receipt/slip number, and a details popup.",
+      "raised_by_step": "P13-S12"
     }
   ],
   "open_questions_ref": "No open-questions file yet. Ask the human; record each answer as a new decisions[] entry.",
@@ -3645,8 +3653,86 @@
         "2026-12-04: df1c311 is live at dpl_HmCt2c5mBLsp25XoQxjkAczB1jqS (bom1). Vitest 35/35, ledger 128/128 and targeted Chrome 28/28 passed. Dashboard 141179 B and entry 149560 B gzip. 375 px live Bangla login and APK returned 200. Downloaded 2193452 bytes, SHA-256 b12a8a7b98833d53e28af51e403f6ccf4e4f3a16084030e8dbb0a5f77d81ad94 matched original signed APK and its Android association matched production asset links. No migration. Internal bank moves retain their separate attachment policy."
       ],
       "completed_at": "2026-12-04T16:54:03.622Z"
+    },
+    {
+      "id": "P13-S12",
+      "phase": "P13",
+      "title": "Staff auto-donor, 6-digit WhatsApp invites, instant skeletons, profile password change, single-row entry funds, year-less receipts, and minimal transactions (CR12)",
+      "done": true,
+      "next": false,
+      "status": "done",
+      "depends_on": [
+        "P13-S01"
+      ],
+      "refs": [
+        ".ai/LEDGER_RULES.md",
+        ".ai/CONTEXT.md"
+      ],
+      "goal": "Implement 7 product updates (CR12): active staff auto-donor enrollment, 6-digit temp passwords with logo link previews and WhatsApp auto-open, instant nav skeletons, /me password reset, single-row 3 default funds on mobile /entry, year-less continuous receipt numbers, and minimal 2-line /transactions rows with fund/type/range filters and details popup.",
+      "actions": [
+        "Enroll active staff in donors atomically via ensureMemberDonorTx and exclude synthetic @phone.arqamiq.app emails.",
+        "Issue 6-digit numeric temp passwords for staff creation/reset, include /locale/login + OG logo metadata, and auto-open WhatsApp on member add.",
+        "Add NavLoadingProvider + NavLoadingContent skeletons, ChangeOwnPassword on /me, compact 3-col entry fund grid, continuous year=0 receipt sequencing, and transactions filter/details overhaul while keeping /entry under 150 KB gzip."
+      ],
+      "files": [
+        "src/db/repo/member-donor.ts",
+        "src/server/auth/staff.ts",
+        "src/components/settings/users-view.tsx",
+        "src/components/layout/nav-progress.tsx",
+        "src/components/auth/change-own-password.tsx",
+        "src/components/fund/fund-pills-controls.tsx",
+        "src/components/entry/entry-submit.ts",
+        "src/components/entry/entry-secondary-views.tsx",
+        "src/components/upload/attachment-picker-core.tsx",
+        "src/components/transactions/transactions-view.tsx"
+      ],
+      "acceptance": [
+        "Active staff automatically receive donor codes without duplicating existing phone/email donors.",
+        "6-digit temp passwords and WhatsApp invite links with logo preview work on member creation/invitation.",
+        "Navigation shows immediate skeleton; /me allows non-impersonated password change; /entry shows 3 funds on one mobile row under 150 KB gzip; receipts omit year continuously; /transactions rows are 2 lines on mobile with popup details."
+      ],
+      "security": [
+        "Preserve strict >= 8 char self-service password validation, block impersonation password change, keep secret credentials out of audit logs, and keep ledger/receipt triggers untouched."
+      ],
+      "risk": "critical",
+      "review": "required",
+      "review_state": "passed",
+      "pitfalls": [
+        "Staff auto-donor runs inside the same tenant write transaction via ensureMemberDonorTx and strips synthetic @phone.arqamiq.app addresses before deduplicating by mobile or real email.",
+        "Better Auth global minPasswordLength=6 only permits 6-digit issued temporary passwords; signup and profile password change keep strict >= 8 character Zod validation and block impersonated sessions.",
+        "Year-less continuous receipt sequences use year=0 on receipt_sequences initialized from MAX(seq) per tenant without touching src/db/triggers.sql rc_identity_immutable.",
+        "/entry initial JS stays under the 150,000 B gzip launch budget by loading LocalizedAttachmentPicker intl-free and deferring compress/presign, entry validation/submit, and secondary overlays."
+      ],
+      "review_focus": [
+        "Verify ensureMemberDonorTx atomicity on signup, invite accept, staff create, and member re-activation.",
+        "Verify continuous year=0 receipt sequencing and integrity year snapshots.",
+        "Verify /entry (< 150 KB gzip), instant skeleton navigation, 3-fund single row at 360px/375px, and 2-line mobile /transactions rows with details bottom sheet."
+      ],
+      "refs": [
+        ".ai/LEDGER_RULES.md",
+        ".ai/CONTEXT.md"
+      ],
+      "deliverables": [
+        "src/db/repo/member-donor.ts",
+        "src/server/auth/staff.ts",
+        "src/components/settings/users-view.tsx",
+        "src/components/layout/nav-progress.tsx",
+        "src/components/auth/change-own-password.tsx",
+        "src/components/fund/fund-pills-controls.tsx",
+        "src/components/entry/entry-submit.ts",
+        "src/components/entry/entry-secondary-views.tsx",
+        "src/components/upload/attachment-picker-core.tsx",
+        "src/components/transactions/transactions-view.tsx"
+      ],
+      "verify": [
+        "npm run typecheck, lint, i18n:check, test:ledger (128/128), full Vitest (54 files, 735/735), and full production Chrome Playwright suite (328/328 across 360/375/1280px and launch-journey)."
+      ],
+      "notes": [
+        "2026-12-08: All CR12 deliverables implemented and verified locally (no push per AGENTS.md §3b). typecheck, lint, i18n:check passed; ledger smoke 128/128 passed; Vitest 54 files / 735 tests passed; full production Chrome Playwright 328/328 passed (dashboard 142007 B gzip / 716 ms LCP; entry 149256 B gzip / 552 ms LCP). No schema migration."
+      ],
+      "completed_at": "2026-12-07T18:25:00.000Z"
     }
   ],
-  "last_saved": "2026-12-04T16:54:04Z",
+  "last_saved": "2026-12-07T18:25:00Z",
   "last_full_progress_save": "2026-12-01T00:34:44Z"
 }

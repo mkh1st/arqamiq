@@ -62,8 +62,15 @@ test('entry fund and mode controls fit in Bangla and English', async ({ page }) 
   for (const locale of ['bn', 'en']) {
     await page.goto(`/${locale}/t/${slug}/entry`);
     const funds = page.getByTestId('fund-pills');
-    await expect(funds.getByRole('radio')).toHaveCount(3);
+    const radios = funds.getByRole('radio');
+    await expect(radios).toHaveCount(3);
     expect(await funds.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(await funds.evaluate((el) => el.clientWidth));
+    const firstFundBox = (await radios.nth(0).boundingBox())!;
+    for (let idx = 0; idx < 3; idx++) {
+      const box = (await radios.nth(idx).boundingBox())!;
+      expect(Math.abs(box.y - firstFundBox.y), `fund pill ${idx} on single row (${locale})`).toBeLessThanOrEqual(2);
+      expect(box.height, `fund pill ${idx} height >= 44 (${locale})`).toBeGreaterThanOrEqual(44);
+    }
     const restricted = funds.getByTestId('fund-pill-MF');
     await expect(restricted.locator('svg.lucide-lock')).toBeVisible();
     await expect(restricted).toHaveAccessibleName(locale === 'en' ? /Restricted/ : /সংরক্ষিত/);

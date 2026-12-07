@@ -97,8 +97,16 @@ test('admin creates collector with temp password (forced change), invites existi
     expect(box.height, `${tid} height >= 44`).toBeGreaterThanOrEqual(44);
   }
 
-  // 1. Admin creates a brand-new collector with temp password & DONATION scope
+  // 1. Admin creates a brand-new collector with 6-digit temp password & DONATION scope -> auto-opens WhatsApp
   const collectorMobile = mobile();
+  await page.evaluate(() => {
+    const opened: string[] = [];
+    (window as unknown as { __waOpened: string[] }).__waOpened = opened;
+    window.open = ((url?: string | URL) => {
+      if (url) opened.push(String(url));
+      return null;
+    }) as typeof window.open;
+  });
   await page.getByTestId('add-member-btn').click();
   await page.locator('input[name=mobile]').fill(collectorMobile);
   await page.locator('input[name=name]').fill('নতুন আদায়কারী');
@@ -107,8 +115,21 @@ test('admin creates collector with temp password (forced change), invites existi
   await page.getByTestId('add-member-submit').click();
 
   await expect(page.getByTestId('temp-password-sheet')).toBeVisible();
+  await expect(page.getByTestId('invite-brand-mark')).toBeVisible();
+  await expect(page.getByTestId('invite-login-url')).toContainText('/bn/login');
   const tempPassword = (await page.getByTestId('temp-password-value').innerText()).trim();
-  expect(tempPassword.length).toBeGreaterThanOrEqual(8);
+  expect(tempPassword).toMatch(/^\d{6}$/);
+
+  const autoOpenedUrls = await page.evaluate(() => (window as unknown as { __waOpened: string[] }).__waOpened);
+  expect(autoOpenedUrls).toHaveLength(1);
+  const waHref = autoOpenedUrls[0]!;
+  expect(waHref).toMatch(new RegExp(`^https://wa\\.me/880${collectorMobile.slice(1)}\\?text=`));
+  const waText = decodeURIComponent(waHref.split('?text=')[1]!);
+  expect(waText).toContain('/bn/login');
+  expect(waText).toContain(tempPassword);
+  expect(waText).toContain(e164(collectorMobile));
+  await expect(page.getByTestId('open-whatsapp-invite')).toHaveAttribute('href', waHref);
+
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'share', {
       configurable: true,
@@ -116,19 +137,23 @@ test('admin creates collector with temp password (forced change), invites existi
     });
   });
   await page.getByTestId('share-staff-invite').click();
-  await expect(page.locator('body')).toHaveAttribute('data-invite-text', /downloads\/ArqamiQ\.apk/);
+  await expect(page.locator('body')).toHaveAttribute('data-invite-text', /https?:\/\//);
   expect(await page.locator('body').getAttribute('data-invite-text')).toContain(tempPassword);
   expect(await page.locator('body').getAttribute('data-invite-text')).toContain(e164(collectorMobile));
   expect((await page.request.get('/downloads/ArqamiQ.apk')).ok()).toBe(true);
   await page.getByTestId('temp-password-done-btn').click();
   await expect(page.getByTestId('temp-password-sheet')).toHaveCount(0);
 
-  // 2. Admin invites the existing user as inst_admin
+  // 2. Admin invites the existing user as inst_admin -> auto-opens WhatsApp too
   await page.getByTestId('add-member-btn').click();
   await page.locator('input[name=mobile]').fill(existingMobile);
   await page.getByTestId('add-role-inst_admin').click();
   await page.getByTestId('add-member-submit').click();
-  await expect(page.getByTestId('users-status-banner')).toBeVisible();
+  await expect(page.getByTestId('users-status-banner')).toContainText('আমন্ত্রণ পাঠানো হয়েছে');
+  const afterInviteUrls = await page.evaluate(() => (window as unknown as { __waOpened: string[] }).__waOpened);
+  expect(afterInviteUrls).toHaveLength(2);
+  expect(afterInviteUrls[1]).toMatch(new RegExp(`^https://wa\\.me/880${existingMobile.slice(1)}\\?text=`));
+  expect(decodeURIComponent(afterInviteUrls[1]!.split('?text=')[1]!)).toContain('/bn/login');
 
   // 3. New collector logs in -> forced to /bn/change-password -> cannot bypass to /t/[slug] -> sets new password -> sees only DONATION head on /entry
   await page.getByTestId('shell-trigger').click();

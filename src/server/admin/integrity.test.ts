@@ -515,10 +515,10 @@ describe('Nightly integrity checks (runIntegrityChecks)', () => {
       });
       // Corrupt r2 receipt seq from 2 -> 3 in test setup (drop rc_identity_immutable only on throw-away test DB)
       await h.exec('DROP TRIGGER IF EXISTS rc_identity_immutable');
-      await h.exec("UPDATE receipts SET seq = 3, receipt_no = 'AQ-2026-000003' WHERE id = ?", [
+      await h.exec("UPDATE receipts SET seq = 3, receipt_no = 'AQ-000003' WHERE id = ?", [
         r2.receipt!.id,
       ]);
-      await h.exec("UPDATE receipt_sequences SET last_no = 3 WHERE tenant_id = 't-rc-gap' AND year = 2026");
+      await h.exec("UPDATE receipt_sequences SET last_no = 3 WHERE tenant_id = 't-rc-gap' AND year = 0");
       expect(r1.receipt!.seq).toBe(1);
 
       // 2) t-rc-seq: receipt seq 1 exists, but receipt_sequences.last_no = 4
@@ -529,7 +529,7 @@ describe('Nightly integrity checks (runIntegrityChecks)', () => {
         paymentMethodId: tSeqMismatch.cashId,
         amount: 1000,
       });
-      await h.exec("UPDATE receipt_sequences SET last_no = 4 WHERE tenant_id = 't-rc-seq' AND year = 2026");
+      await h.exec("UPDATE receipt_sequences SET last_no = 4 WHERE tenant_id = 't-rc-seq' AND year = 0");
 
       // 3) t-rc-orphan: receipt_sequences has last_no = 2 with 0 receipts in 2025
       await h.exec("INSERT INTO receipt_sequences (tenant_id, year, last_no) VALUES ('t-rc-orphan', 2025, 2)");
@@ -564,7 +564,7 @@ describe('Nightly integrity checks (runIntegrityChecks)', () => {
         gapCount: 1,
         years: [
           {
-            year: 2026,
+            year: 0,
             rowCount: 2,
             distinctSeqCount: 2,
             minSeq: 1,
@@ -577,7 +577,7 @@ describe('Nightly integrity checks (runIntegrityChecks)', () => {
         gapCount: 1,
         years: [
           {
-            year: 2026,
+            year: 0,
             rowCount: 1,
             distinctSeqCount: 1,
             minSeq: 1,
@@ -599,6 +599,41 @@ describe('Nightly integrity checks (runIntegrityChecks)', () => {
           },
         ],
       });
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('passes receipt_gap cleanly when continuous year=0 receipts span multiple fiscal years', async () => {
+    const h = await createTempDb();
+    try {
+      const tCross = await seedTenantWithAdmin(h, 't-rc-cross', 'rc-cross');
+      const r2026 = await mustPost(h, tCross.ctx, {
+        type: 'income',
+        fundId: tCross.gfId,
+        headId: tCross.donHeadId,
+        paymentMethodId: tCross.cashId,
+        amount: 1000,
+      });
+      const r2027 = await postEntry(
+        tCross.ctx,
+        { db: h.db, client: h.client },
+        {
+          type: 'income',
+          fundId: tCross.gfId,
+          headId: tCross.donHeadId,
+          paymentMethodId: tCross.cashId,
+          amount: 2000,
+          idempotencyKey: 'cross-2027-idem-key',
+        },
+        { now: new Date('2027-01-05T06:00:00Z') },
+      );
+      expect(r2026.receipt?.receiptNo).toBe('AQ-000001');
+      expect(r2027.ok && r2027.data.receipt?.receiptNo).toBe('AQ-000002');
+
+      const summary = await runIntegrityChecks({ db: h.db, client: h.client }, { now: NOW });
+      expect(summary.alertsCreated).toBe(0);
+      expect(summary.checksFailedByType.receipt_gap).toBe(0);
     } finally {
       await h.close();
     }

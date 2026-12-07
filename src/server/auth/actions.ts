@@ -124,6 +124,32 @@ export async function changePasswordAction(
   return null;
 }
 
+export type OwnPasswordState =
+  | { ok: true }
+  | { ok: false; code: 'INVALID_INPUT' | 'INVALID_CREDENTIALS' | 'PASSWORD_MISMATCH' | 'FORBIDDEN' | 'SERVER_ERROR' }
+  | null;
+
+export async function changeOwnPasswordAction(
+  _prev: OwnPasswordState,
+  formData: FormData,
+): Promise<OwnPasswordState> {
+  const user = await currentUser();
+  if (!user || user.mustChangePassword || (await cookies()).has(accessCookie)) {
+    return { ok: false, code: 'FORBIDDEN' };
+  }
+  const currentPassword = text(formData, 'currentPassword');
+  const newPassword = text(formData, 'newPassword');
+  const confirmPassword = text(formData, 'confirmPassword');
+  if (newPassword !== confirmPassword) {
+    return { ok: false, code: 'PASSWORD_MISMATCH' };
+  }
+  const d = deps();
+  if (!d) return { ok: false, code: 'SERVER_ERROR' };
+  const r = await changePassword({ ...d, headers: await headers() }, user.id, { currentPassword, newPassword });
+  if (!r.ok) return { ok: false, code: r.code };
+  return { ok: true };
+}
+
 export async function respondInvitationAction(
   membershipId: string,
   decision: 'accept' | 'decline',

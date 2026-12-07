@@ -225,6 +225,7 @@ test('admin edits a profile, keeps old URLs working, and sees only allowed audit
     context.fillRect(0, 0, 64, 64);
     return canvas.toDataURL().split(',')[1]!;
   }, color), 'base64');
+  const initialVersion = await page.locator('input[name=version]').inputValue();
   await logo.setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: await samplePng('#123456') });
   await expect(page.getByText('Institution logo updated.')).toBeVisible();
   const first = await (await page.request.get(`/api/institution-logo/${oldSlug}`)).body();
@@ -233,6 +234,7 @@ test('admin edits a profile, keeps old URLs working, and sees only allowed audit
   const [stored] = await rows('SELECT logo_key FROM tenants WHERE id = ?', [id]);
   expect(stored?.logo_key).toBe(`${id}/branding/logo.webp`);
   await expect.poll(() => page.getByTestId('institution-logo-preview').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(64);
+  await expect(page.locator('input[name=version]')).not.toHaveValue(initialVersion);
   await page.locator('input[name=name]').fill('Corrected institution');
   await page.locator('input[name=address]').fill('Corrected address');
   await page.locator('input[name=slug]').fill(newSlug);

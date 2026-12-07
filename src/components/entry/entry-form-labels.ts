@@ -1,4 +1,5 @@
 import type { AbstractIntlMessages } from 'next-intl';
+import type { UploadPickerLabels } from '@/components/upload/attachment-picker-core';
 import type { LedgerErrorCode } from '@/server/ledger/error-codes';
 
 export const QUICK_AMOUNTS = [100, 500, 1000, 5000] as const;
@@ -66,5 +67,6 @@ export interface EntryFormLabels {
   loading: string;
   voucherThreshold: string;
   quickAmounts: { amount: number; label: string }[];
+  uploads: UploadPickerLabels;
   optionalMessages: AbstractIntlMessages;
 }

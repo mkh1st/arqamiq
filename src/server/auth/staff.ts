@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto';
 import { and, eq, or } from 'drizzle-orm';
 import type { Client } from '@libsql/client';
 import type { LibSQLDatabase } from 'drizzle-orm/libsql';
-import { assertTenantWriteAccess, insertAuditRow, isPlatformAdminSession, type Ctx, type Role } from '@/db/repo';
+import { assertTenantWriteAccess, ensureMemberDonorTx, insertAuditRow, isPlatformAdminSession, type Ctx, type Role } from '@/db/repo';
 import * as schema from '@/db/schema';
 import { withWrite } from '@/db/write';
 import { ulid } from '@/lib/ulid';
@@ -19,6 +19,11 @@ const TEMP_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export function generateTempPassword(): string {
   const seg = () => Array.from({ length: 4 }, () => TEMP_ALPHABET[randomInt(TEMP_ALPHABET.length)]!).join('');
   return `${seg()}-${seg()}-${seg()}`;
+}
+
+/** Generates a simple 6-digit numeric temporary password for newly added/reset staff members. */
+export function generateSixDigitTempPassword(): string {
+  return String(randomInt(100_000, 1_000_000));
 }
 
 export async function checkTenantInviteLimit(
@@ -58,7 +63,7 @@ export async function createStaffUserAndMembership(
   },
 ): Promise<{ ok: true; membershipId: string; userId: string; tempPassword: string } | { ok: false; code: 'USER_EXISTS' }> {
   const authCtx = await deps.auth.$context;
-  const tempPassword = generateTempPassword();
+  const tempPassword = generateSixDigitTempPassword();
   const passwordHash = await authCtx.password.hash(tempPassword);
   const syntheticEmail = `${input.mobile}@phone.arqamiq.app`;
 
@@ -116,6 +121,14 @@ export async function createStaffUserAndMembership(
       );
     }
 
+    await ensureMemberDonorTx(tx, {
+      tenantId: ctx.tenant.id,
+      user: { id: userId, name: input.name, mobile: input.mobile, email: syntheticEmail },
+      actorUserId: ctx.actor.id,
+      effectiveUserId: ctx.user.id,
+      meta: input.meta,
+    });
+
     // Never log tempPassword in clear — record only that one was issued.
     await insertAuditRow(tx, {
       tenantId: ctx.tenant.id,
@@ -152,7 +165,7 @@ export async function resetMemberTempPassword(
   },
 ): Promise<{ ok: true; tempPassword: string } | { ok: false; code: 'FORBIDDEN' | 'NOT_FOUND' }> {
   const authCtx = await deps.auth.$context;
-  const tempPassword = generateTempPassword();
+  const tempPassword = generateSixDigitTempPassword();
   const passwordHash = await authCtx.password.hash(tempPassword);
 
   return withWrite(deps.client, async (tx) => {
@@ -268,6 +281,23 @@ export async function respondToInvitation(
       .update(schema.memberships)
       .set({ status: nextStatus, updatedAt: new Date() })
       .where(eq(schema.memberships.id, row.id));
+
+    if (decision === 'accept') {
+      const [acceptingUser] = await tx
+        .select({ id: schema.users.id, name: schema.users.name, mobile: schema.users.mobile, email: schema.users.email })
+        .from(schema.users)
+        .where(eq(schema.users.id, userId))
+        .limit(1);
+      if (acceptingUser) {
+        await ensureMemberDonorTx(tx, {
+          tenantId: row.tenantId,
+          user: acceptingUser,
+          actorUserId: userId,
+          effectiveUserId: userId,
+          meta,
+        });
+      }
+    }
 
     await insertAuditRow(tx, {
       tenantId: row.tenantId,

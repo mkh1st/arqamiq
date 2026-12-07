@@ -199,7 +199,7 @@ test('WhatsApp share: wa.me link normalization, editable templates, Web Share fa
   const popup = await popupPromise.catch(() => null);
   await popup?.close().catch(() => {});
 
-  await expect(page.getByTestId('share-bulk-progress')).toContainText('1 / 2');
+  await expect(page.getByTestId('share-bulk-progress')).toContainText('1 / 3');
   await expect(page.getByTestId(`bulk-undo-${donor1Id}`)).toBeVisible();
 
   // Verify share audit row exists and NEVER stores the edited custom message body or PIN

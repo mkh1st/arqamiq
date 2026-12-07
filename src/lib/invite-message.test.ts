@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatInviteMessage, resolveApkDownloadUrl } from './invite-message';
+import { formatInviteMessage, resolveApkDownloadUrl, resolveLoginUrl } from './invite-message';
 
 describe('resolveApkDownloadUrl', () => {
   const origin = 'https://arqamiq.vercel.app';
@@ -24,9 +24,15 @@ describe('formatInviteMessage', () => {
   const values = {
     name: 'Karim {admin}',
     login: '+8801712345678',
-    credential: 'TEMP-{apk}-1234',
+    credential: '123456',
     apk: 'https://drive.google.com/file/d/xyz/view',
+    loginUrl: 'https://arqamiq.vercel.app/bn/login',
   };
+
+  it('resolves localized login URL on the given origin', () => {
+    expect(resolveLoginUrl('bn', 'https://arqamiq.vercel.app')).toBe('https://arqamiq.vercel.app/bn/login');
+    expect(resolveLoginUrl('en', 'https://arqamiq.vercel.app')).toBe('https://arqamiq.vercel.app/en/login');
+  });
 
   it('falls back when template is null, undefined, or whitespace', () => {
     expect(formatInviteMessage({ template: null, fallback: 'DEFAULT', values })).toBe('DEFAULT');
@@ -34,10 +40,10 @@ describe('formatInviteMessage', () => {
     expect(formatInviteMessage({ template: '   \n  ', fallback: 'DEFAULT', values })).toBe('DEFAULT');
   });
 
-  it('replaces {name}, {login}, {credential}, {apk} in a single pass without re-interpolating values', () => {
-    const template = 'Welcome {name}!\nID: {login}\nPass: {credential}\nAPK: {apk}';
+  it('replaces {name}, {login}, {credential}, {apk}, {loginUrl} in a single pass without re-interpolating values', () => {
+    const template = '{loginUrl}\nWelcome {name}!\nID: {login}\nPass: {credential}\nAPK: {apk}';
     expect(formatInviteMessage({ template, fallback: 'DEFAULT', values })).toBe(
-      'Welcome Karim {admin}!\nID: +8801712345678\nPass: TEMP-{apk}-1234\nAPK: https://drive.google.com/file/d/xyz/view',
+      'https://arqamiq.vercel.app/bn/login\nWelcome Karim {admin}!\nID: +8801712345678\nPass: 123456\nAPK: https://drive.google.com/file/d/xyz/view',
     );
   });
 });

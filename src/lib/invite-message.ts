@@ -3,6 +3,14 @@ export interface InviteTemplateValues {
   login: string;
   credential: string;
   apk: string;
+  loginUrl?: string;
+}
+
+/**
+ * Resolves the localized sign-in URL used as the invitation link so link previews show ArqamiQ branding.
+ */
+export function resolveLoginUrl(locale: 'bn' | 'en', origin: string): string {
+  return new URL(`/${locale}/login`, origin).href;
 }
 
 /**
@@ -37,5 +45,8 @@ export function formatInviteMessage(opts: {
   if (!trimmed) {
     return opts.fallback;
   }
-  return trimmed.replace(/\{(name|login|credential|apk)\}/g, (_, key: keyof InviteTemplateValues) => opts.values[key]);
+  return trimmed.replace(
+    /\{(name|login|credential|apk|loginUrl)\}/g,
+    (_, key: keyof InviteTemplateValues) => opts.values[key] ?? '',
+  );
 }

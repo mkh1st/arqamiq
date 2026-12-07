@@ -143,7 +143,7 @@ describe('Public & Tenant receipt queries', () => {
     const pub = await getPublicReceiptByToken(db, shareTokenA);
     expect(pub).not.toBeNull();
     expect(pub).toMatchObject({
-      receiptNo: expect.stringMatching(/-2026-000001$/),
+      receiptNo: expect.stringMatching(/-000001$/),
       amount: 125_050,
       donorName: 'হাজী জালাল উদ্দিন',
       donorCode: 'D7K3M9QX',

@@ -67,8 +67,8 @@ export function liquidAccountType(pmType: 'cash' | 'bank' | 'bkash' | 'nagad' | 
   return 'asset_mobile';
 }
 
-export function formatReceiptNo(prefix: string, year: number, seq: number): string {
-  return `${prefix}-${year}-${String(seq).padStart(6, '0')}`;
+export function formatReceiptNo(prefix: string, seq: number): string {
+  return `${prefix}-${String(seq).padStart(6, '0')}`;
 }
 
 export function isValidTenantR2Key(tenantId: string, r2Key: string): boolean {
@@ -335,8 +335,8 @@ export async function postEntryTx(
   // Step 8: Gapless receipt number (income only)
   let receipt: ReceiptRow | null = null;
   if (input.type === 'income') {
-    const seq = await w.nextReceiptSeq(fy);
-    const receiptNo = formatReceiptNo(tenantMeta.receiptPrefix, fy, seq);
+    const seq = await w.nextReceiptSeq();
+    const receiptNo = formatReceiptNo(tenantMeta.receiptPrefix, seq);
     const shareToken = randomBytes(24).toString('base64url');
     receipt = await w.insert(tables.receipts, {
       id: ulid(),

@@ -50,7 +50,7 @@ Helpers live in `src/lib/money.ts`: `toPoisha('1,250.50') → 125050` and `forma
 | **I8** | Each line is one-sided: `(debit>0) XOR (credit>0)`, both ≥ 0 | CHECK `jl_one_side_ck` |
 | **I9** | No posting into a month listed in `period_locks` | `je_before_post` |
 | **I10** | A correction is a `reversal` entry pointing to a posted, non-reversal entry of the same tenant with the same amount. Each entry can be reversed **at most once** | `je_before_post` + unique `je_reverses_uq` |
-| **I11** | Receipt numbers are gapless per (tenant, year), permanent, and never deleted. Receipts are *voided*, not removed | unique indexes, `rc_*` triggers |
+| **I11** | Receipt numbers are gapless per tenant, permanent, and never deleted. Receipts are *voided*, not removed | unique indexes, `rc_*` triggers |
 | **I12** | Pledge allocations are append-only. `pledge_periods.paid_amount` = Σ allocations, with 0 ≤ paid ≤ due | `pa_*` triggers + CHECK |
 | **I13** | A transfer *out of* a restricted fund needs a Tamleek/Hilla note (≥ 10 chars) and an approval whose mode matches the tenant's active `inst_admin` count: ≥ 2 admins → `maker_checker` (approver ≠ requester); exactly 1 → `solo_admin` (self-confirmation allowed, count snapshot stored); unrestricted source → `direct`. The approver must be an active `inst_admin`. A transfer is created only as `pending_approval` (no approval field pre-filled); its tenant, funds, accounts, amount and requester never change; the posted entry must be this transfer (type `transfer`, amount = 2 × transfer, debits the destination account and credits the source account) and settles at most one transfer. While such a transfer is pending, no active inst_admin of the tenant can be demoted, disabled, re-assigned or removed (cancel or reject the request first). Posted, rejected and cancelled transfers are final | `ift_tamleek_required`, `ift_insert_pending_only`, `ift_tenant_consistency`, `ift_fields_immutable`, `mem_admin_change_blocked`, `mem_admin_delete_blocked`, `ift_approval_rules`, `ift_final_immutable`, unique `ift_entry_uq`, CHECKs `ift_posted_ck`, `ift_tamleek_len_ck`, `ift_reason_ck` |
 | **I14** | Audit log is append-only | `audit_no_update/delete` |
@@ -74,9 +74,9 @@ db.transaction('write'):
   6. UPDATE journal_entries SET status='posted', posted_at=now   ← triggers check I1, I5, I6, I9, I10
   7. Side tables: receipt (step 8), pledge_allocations, inventory rows, payment_intent link.
   8. Receipt number:
-       INSERT INTO receipt_sequences(tenant_id, year, last_no) VALUES (?, ?, 1)
+       INSERT INTO receipt_sequences(tenant_id, year, last_no) VALUES (?, 0, COALESCE(MAX(seq), 0) + 1)
        ON CONFLICT DO UPDATE SET last_no = last_no + 1 RETURNING last_no
-       receipt_no = `${tenant.receipt_prefix}-${year}-${pad6(last_no)}`
+       receipt_no = `${tenant.receipt_prefix}-${pad6(last_no)}`
   9. INSERT audit_logs (action='entry.post', after=spec, actor/effective/impersonation ids).
 commit  → any LEDGER:* error rolls back everything, including the receipt number (stays gapless).
 ```

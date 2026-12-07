@@ -1,4 +1,5 @@
 import { BottomNav } from '@/components/layout/bottom-nav';
+import { NavLoadingContent } from '@/components/layout/nav-progress';
 import { getCtx } from '@/server/auth/ctx';
 
 export default async function TenantLayout({ children, params }: {
@@ -11,7 +12,7 @@ export default async function TenantLayout({ children, params }: {
   return (
     <div className="mx-auto flex w-full max-w-5xl pb-20 lg:pb-6">
       <BottomNav slug={ctx.tenant.slug} role={ctx.role} modules={ctx.tenant.modules} locale={locale === 'en' ? 'en' : 'bn'} />
-      <div className="min-w-0 flex-1">{children}</div>
+      <div className="min-w-0 flex-1"><NavLoadingContent>{children}</NavLoadingContent></div>
     </div>
   );
 }

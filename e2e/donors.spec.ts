@@ -86,7 +86,10 @@ test('donor directory CRUD, PIN reset (no plain PIN in DB/audit), quick-add in /
   const searchFont = await page.getByTestId('donor-search-input').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   expect(searchFont).toBeGreaterThanOrEqual(16);
 
-  // 1. Create donor D-0001 with initial PIN
+  // Founder is automatically registered as donor D-0001
+  await expect(page.getByTestId('donor-code-D-0001')).toBeVisible();
+
+  // 1. Create donor D-0002 with initial PIN
   const donorMobile1 = mobile();
   await page.getByTestId('add-donor-btn').click();
   await expect(page.getByTestId('bottom-sheet')).toBeVisible();
@@ -101,37 +104,37 @@ test('donor directory CRUD, PIN reset (no plain PIN in DB/audit), quick-add in /
   await page.getByTestId('donor-form-submit').click();
 
   await expect(page.getByTestId('donor-pin-sheet')).toBeVisible();
-  await expect(page.getByTestId('donor-pin-code')).toHaveText('D-0001');
+  await expect(page.getByTestId('donor-pin-code')).toHaveText('D-0002');
   const initialPin = (await page.getByTestId('donor-pin-value').innerText()).trim();
   expect(initialPin).toMatch(/^\d{6}$/);
   await page.getByTestId('donor-pin-done-btn').click();
   await expect(page.getByTestId('donor-pin-sheet')).toHaveCount(0);
 
-  await expect(page.getByTestId('donor-code-D-0001')).toBeVisible();
-  await expect(page.getByTestId('donor-reset-pin-D-0001')).toHaveCount(0);
-  await expect(page.getByTestId('donor-toggle-D-0001')).toHaveCount(0);
-  for (const tid of ['donor-edit-D-0001']) {
+  await expect(page.getByTestId('donor-code-D-0002')).toBeVisible();
+  await expect(page.getByTestId('donor-reset-pin-D-0002')).toHaveCount(0);
+  await expect(page.getByTestId('donor-toggle-D-0002')).toHaveCount(0);
+  for (const tid of ['donor-edit-D-0002']) {
     const b = (await page.getByTestId(tid).boundingBox())!;
     expect(b.height, `${tid} height >= 44px`).toBeGreaterThanOrEqual(44);
   }
 
   // 2. Edit donor
-  await page.getByTestId('donor-edit-D-0001').click();
+  await page.getByTestId('donor-edit-D-0002').click();
   await page.getByTestId('donor-form-address').fill('Uttara, Dhaka');
   await page.getByTestId('donor-form-submit').click();
   await expect(page.getByTestId('bottom-sheet')).toHaveCount(0);
   await expect(page.getByTestId('donor-list')).toContainText('Uttara, Dhaka');
 
   // 3. Reset PIN -> verify new PIN is generated and never stored in clear in DB or audit_logs
-  await page.getByTestId('donor-code-D-0001').click();
-  await page.getByTestId('donor-reset-pin-D-0001').click();
+  await page.getByTestId('donor-code-D-0002').click();
+  await page.getByTestId('donor-reset-pin-D-0002').click();
   await page.getByTestId('confirm-reset-pin-btn').click();
   await expect(page.getByTestId('donor-pin-sheet')).toBeVisible();
   const resetPin = (await page.getByTestId('donor-pin-value').innerText()).trim();
   expect(resetPin).toMatch(/^\d{6}$/);
   await page.getByTestId('donor-pin-done-btn').click();
 
-  const [d1Row] = await rows("SELECT id, pin_hash FROM donors WHERE tenant_id = ? AND donor_code = 'D-0001'", [tenantId]);
+  const [d1Row] = await rows("SELECT id, pin_hash FROM donors WHERE tenant_id = ? AND donor_code = 'D-0002'", [tenantId]);
   expect(String(d1Row!.pin_hash)).toMatch(/^scrypt\$[0-9a-f]+\$[0-9a-f]+$/);
   expect(String(d1Row!.pin_hash)).not.toContain(resetPin);
 
@@ -144,21 +147,21 @@ test('donor directory CRUD, PIN reset (no plain PIN in DB/audit), quick-add in /
   expect(String(resetAudits[0]!.after)).not.toContain(resetPin);
 
   // 4. Soft-deactivate & reactivate donor
-  await page.getByTestId('donor-toggle-D-0001').click();
+  await page.getByTestId('donor-toggle-D-0002').click();
   await page.goto(`/bn/t/${slug}/donors`);
-  await expect(page.getByTestId('donor-code-D-0001')).toHaveCount(0);
+  await expect(page.getByTestId('donor-code-D-0002')).toHaveCount(0);
   await page.getByTestId('donor-show-inactive').check();
-  await expect(page.getByTestId('donor-code-D-0001')).toBeVisible();
-  await page.getByTestId('donor-code-D-0001').click();
-  await page.getByTestId('donor-toggle-D-0001').click();
+  await expect(page.getByTestId('donor-code-D-0002')).toBeVisible();
+  await page.getByTestId('donor-code-D-0002').click();
+  await page.getByTestId('donor-toggle-D-0002').click();
 
   // 5. Search by Bangla name
   await page.goto(`/bn/t/${slug}/donors`);
   await page.getByTestId('donor-search-input').fill('করিম');
-  await expect(page.getByTestId('donor-code-D-0001')).toBeVisible();
+  await expect(page.getByTestId('donor-code-D-0002')).toBeVisible();
   await page.getByTestId('donor-search-input').fill('');
 
-  // 6. Navigate to /entry, quick-add donor D-0002 inside EntryForm, and post income linked to donor
+  // 6. Navigate to /entry, quick-add donor D-0003 inside EntryForm, and post income linked to donor
   await page.goto(`/bn/t/${slug}/entry`);
   expect(await page.evaluate(() => document.documentElement.scrollWidth), 'entry no horizontal scroll').toBeLessThanOrEqual(vw);
 
@@ -175,25 +178,25 @@ test('donor directory CRUD, PIN reset (no plain PIN in DB/audit), quick-add in /
   await page.getByTestId('qa-donor-submit').click();
 
   await expect(page.getByTestId('selected-donor-chip')).toBeVisible();
-  await expect(page.getByTestId('selected-donor-chip')).toContainText('D-0002');
+  await expect(page.getByTestId('selected-donor-chip')).toContainText('D-0003');
 
   await page.locator('input[name=slipNumber]').fill('SLIP-321');
   await page.getByTestId('entry-review-btn').click();
-  await expect(page.getByTestId('bottom-sheet')).toContainText('মাওলানা জালাল (D-0002)');
+  await expect(page.getByTestId('bottom-sheet')).toContainText('মাওলানা জালাল (D-0003)');
   await page.getByTestId('entry-confirm-btn').click();
 
   await expect(page.getByTestId('entry-receipt-card')).toBeVisible();
-  await expect(page.getByTestId('entry-receipt-card')).toContainText('মাওলানা জালাল (D-0002)');
+  await expect(page.getByTestId('entry-receipt-card')).toContainText('মাওলানা জালাল (D-0003)');
 
-  const [d2Row] = await rows("SELECT id FROM donors WHERE tenant_id = ? AND donor_code = 'D-0002'", [tenantId]);
+  const [d2Row] = await rows("SELECT id FROM donors WHERE tenant_id = ? AND donor_code = 'D-0003'", [tenantId]);
   const [jeRow] = await rows('SELECT donor_id, payer_name FROM journal_entries WHERE tenant_id = ?', [tenantId]);
   expect(String(jeRow!.donor_id)).toBe(String(d2Row!.id));
   expect(jeRow!.payer_name).toBeNull();
 
-  // Full receipt also displays Donor ID D-0002
+  // Full receipt also displays Donor ID D-0003
   await page.getByTestId('entry-view-receipt-link').click();
   await expect(page.getByTestId('receipt-no')).toBeVisible();
-  await expect(page.locator('main')).toContainText('D-0002');
+  await expect(page.locator('main')).toContainText('D-0003');
 
   await page.goto(`/bn/t/${slug}/donors`);
   await page.getByRole('link', { name: 'মাওলানা জালাল' }).click();

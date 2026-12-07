@@ -119,3 +119,75 @@ test('AppShell responsive nav: BottomNav (<1024px) & sidebar (>=1024px), Money +
 
   expect(await violations(), 'no CSP violations across shell, bottom sheet, and transaction navigation').toEqual([]);
 });
+
+test('instant loading skeleton appears immediately on menu click before server responds', async ({ page }) => {
+  const slug = await signUpAndCreate(page);
+  const vw = page.viewportSize()!.width;
+  const isDesktop = vw >= 1024;
+
+  let releaseNav!: () => void;
+  const navGate = new Promise<void>((resolve) => {
+    releaseNav = resolve;
+  });
+  let intercepted = false;
+  await page.route(`**/t/${slug}/transactions**`, async (route) => {
+    if (!intercepted && route.request().headers().rsc === '1') {
+      intercepted = true;
+      await navGate;
+    }
+    await route.continue();
+  });
+
+  await page.getByTestId(isDesktop ? 'side-transactions' : 'nav-transactions').click();
+  await expect(page.getByTestId('instant-nav-bar')).toBeVisible();
+  await expect(page.getByTestId('instant-nav-skeleton')).toBeVisible();
+
+  releaseNav();
+  await expect(page).toHaveURL(new RegExp(`/bn/t/${slug}/transactions$`));
+  await expect(page.getByTestId('tx-page-title')).toBeVisible();
+  await expect(page.getByTestId('instant-nav-skeleton')).toHaveCount(0);
+});
+
+test('user can change password from /me profile and old password is rejected afterwards', async ({ page }) => {
+  const m = mobile();
+  await page.goto('/bn/signup');
+  await page.locator('input[name=name]').fill('পাসওয়ার্ড ব্যবহারকারী');
+  await page.locator('input[name=identifier]').fill(m);
+  await page.locator('input[name=password]').fill(PW);
+  await page.getByRole('button', { name: 'অ্যাকাউন্ট খুলুন', exact: true }).click();
+  await expect(page).toHaveURL(/\/bn\/institution\/new$/);
+
+  await page.goto('/bn/me');
+  await page.getByTestId('me-change-password-btn').click();
+
+  // Wrong current password rejected
+  await page.getByTestId('me-pw-current').fill('wrong-current-pw');
+  await page.getByTestId('me-pw-new').fill('new-secure-pw-99');
+  await page.getByTestId('me-pw-confirm').fill('new-secure-pw-99');
+  await page.getByTestId('me-pw-save').click();
+  await expect(page.getByTestId('me-change-password-status')).toContainText('সঠিক নয়');
+
+  // Correct current password updates successfully
+  const nextPw = 'new-secure-pw-99';
+  await page.getByTestId('me-pw-current').fill(PW);
+  await page.getByTestId('me-pw-new').fill(nextPw);
+  await page.getByTestId('me-pw-confirm').fill(nextPw);
+  await page.getByTestId('me-pw-save').click();
+  await expect(page.getByTestId('me-change-password-status')).toContainText('হালনাগাদ হয়েছে');
+
+  // Sign out and verify old password fails while new password signs in
+  await page.getByTestId('shell-trigger').click();
+  await page.getByTestId('shell-signout').click();
+  await expect(page).toHaveURL(/\/bn\/login$/);
+
+  await page.locator('input[name=identifier]').fill(m);
+  await page.locator('input[name=password]').fill(PW);
+  await page.getByRole('button', { name: 'লগইন', exact: true }).click();
+  await expect(page.getByTestId('form-alert')).toBeVisible();
+  await expect(page).toHaveURL(/\/bn\/login$/);
+
+  await page.locator('input[name=identifier]').fill(m);
+  await page.locator('input[name=password]').fill(nextPw);
+  await page.getByRole('button', { name: 'লগইন', exact: true }).click();
+  await expect(page).toHaveURL(/\/bn\/institution\/new$/);
+});

@@ -151,7 +151,7 @@ Implemented as `requireRole(ctx, 'cashier')` plus capability helpers (`can(ctx, 
 - **PWA**: manifest, maskable icons, an offline fallback page ("ইন্টারনেট সংযোগ নেই"), install prompt after the 3rd visit.
 
 ## 9. Receipts
-- Number format: `${prefix}-${year}-${000123}` (gapless per tenant per year).
+- Number format: `${prefix}-${000123}` (continuous gapless per tenant).
 - Contents: institution logo/name/address, receipt no, date (Bangla + English), donor name + Donor ID, fund, head → sub-type, amount in digits **and in Bangla words** ("এক হাজার দুইশত টাকা মাত্র", standard Bangla Academy spellings signed off in CR04) or goods quantity, collector name, QR code linking to `/receipt/[shareToken]` for verification.
 - Public link policy (CR08 / D19): `/receipt/[token]` exposes only verification/display fields (`receiptNo`, `entryDate`, `institution`, `fund`/`head`/`subtype`, `amount`, `payerName`, `donorName`, `donorCode`, `partyName`, `collectorName`, `isVoided`, goods summary) and never internal ULIDs, donor mobile, or staff memo. An `inst_admin` can rotate/revoke the `share_token` (audited `receipt.share_token_rotated`; previous URL returns 404 while receipt identity and void state stay immutable).
 - Share: WhatsApp deep link `https://wa.me/?text=` with the public link. PDF is generated client-side (`pdfmake` + Noto Sans Bengali). Print uses an 80 mm thermal CSS layout via `window.print()`.

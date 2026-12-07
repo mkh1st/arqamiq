@@ -45,12 +45,20 @@ export function LocalizedFundPills({ funds, value, onChange, locale, label, clas
     siblings?.[next]?.focus();
   }
 
+  const compactCols =
+    funds.length <= 1 ? 'grid-cols-1' : funds.length === 2 ? 'grid-cols-2' : 'grid-cols-3';
+
   return (
     <div
       role="radiogroup"
       aria-label={label ?? fundLabel}
       data-testid="fund-pills"
-      className={[compact ? 'flex flex-wrap gap-1.5' : 'flex gap-2 overflow-x-auto pb-1', className].join(' ').trimEnd()}
+      className={[
+        compact ? `grid ${compactCols} gap-1.5 sm:flex sm:flex-wrap sm:gap-2` : 'flex gap-2 overflow-x-auto pb-1',
+        className,
+      ]
+        .join(' ')
+        .trimEnd()}
     >
       {funds.map((fund, i) => {
         const selected = fund.id === value;
@@ -67,19 +75,21 @@ export function LocalizedFundPills({ funds, value, onChange, locale, label, clas
             onClick={() => onChange(fund.id)}
             onKeyDown={(e) => onKeyDown(e, i)}
             className={[
-              'inline-flex min-h-11 items-center rounded-full border font-medium transition-colors active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
-              compact ? 'max-w-full gap-1 px-2.5 py-1 text-[13px]' : 'shrink-0 gap-2 px-4 py-2 text-sm',
+              'inline-flex min-h-11 items-center justify-center border font-medium transition-colors active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+              compact
+                ? 'w-full min-w-0 gap-1 rounded-xl px-1.5 py-1 text-center text-[11px] leading-tight sm:w-auto sm:rounded-full sm:px-3 sm:text-[13px]'
+                : 'shrink-0 gap-2 rounded-full px-4 py-2 text-sm',
               selected
                 ? 'border-brand bg-brand text-white shadow-xs'
                 : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50',
             ].join(' ')}
           >
             {selected && !compact && <Check aria-hidden="true" className="size-4 shrink-0" />}
-            <span className={compact ? 'min-w-0 wrap-anywhere' : undefined}>{name}</span>
+            <span className={compact ? 'min-w-0 truncate' : undefined}>{name}</span>
             {fund.isRestricted && (
               <span
                 className={[
-                  compact ? 'inline-flex shrink-0 items-center rounded-full p-1' : 'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium',
+                  compact ? 'inline-flex shrink-0 items-center rounded-full p-0.5' : 'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium',
                   selected ? 'bg-white/20 text-white' : 'bg-accent-soft text-amber-900',
                 ].join(' ')}
               >

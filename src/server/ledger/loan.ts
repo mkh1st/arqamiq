@@ -265,8 +265,8 @@ async function issueReceipt(
   entryId: string,
   now: Date,
 ): Promise<ReceiptRow> {
-  const seq = await w.nextReceiptSeq(fy);
-  const receiptNo = formatReceiptNo(receiptPrefix, fy, seq);
+  const seq = await w.nextReceiptSeq();
+  const receiptNo = formatReceiptNo(receiptPrefix, seq);
   const shareToken = randomBytes(24).toString('base64url');
   return w.insert(tables.receipts, {
     id: ulid(),

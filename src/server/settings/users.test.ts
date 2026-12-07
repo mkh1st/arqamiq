@@ -154,7 +154,7 @@ describe('P5-S02 CR06: new account temp password, claim attack block, forced cha
     if (!res.ok || res.data.mode !== 'created') throw new Error('expected created');
 
     const { member, tempPassword } = res.data;
-    expect(tempPassword).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    expect(tempPassword).toMatch(/^\d{6}$/);
     expect(member.headIds).toEqual([donHeadAId]);
 
     // Temp password never stored in audit_logs
@@ -164,6 +164,10 @@ describe('P5-S02 CR06: new account temp password, claim attack block, forced cha
     );
     expect(String(auditRow!.after)).not.toContain(tempPassword);
     expect(JSON.parse(String(auditRow!.after))).toMatchObject({ tempPasswordIssued: true });
+
+    // Auto-donor created for newly created staff user (never copies synthetic phone email)
+    const staffDonors = await rows('SELECT donor_code, name, mobile, email, is_active FROM donors WHERE tenant_id = ? AND mobile = ?', [tenantAId, member.mobile]);
+    expect(staffDonors).toEqual([{ donor_code: 'D-0001', name: 'New Collector', mobile: member.mobile, email: null, is_active: 1 }]);
 
     // Claim-by-signup attack on the same mobile fails with ACCOUNT_EXISTS
     const claimAttempt = await signUp(authDeps(), { name: 'Attacker', identifier: mobile, password: 'attacker-password-123' });
@@ -287,6 +291,16 @@ describe('P5-S02 CR06: inviting existing user & explicit accept/decline consent'
       ok: true,
       decision: 'accept',
     });
+
+    // Accepting invitation auto-creates donor record (with real email null for mobile-only user), and re-enabling does not duplicate
+    const normalizedMobile = su.user.mobile;
+    const invitedDonors = await rows('SELECT id, name, mobile, email FROM donors WHERE tenant_id = ? AND mobile = ?', [tenantAId, normalizedMobile]);
+    expect(invitedDonors).toHaveLength(1);
+    expect(invitedDonors[0]).toMatchObject({ name: 'Existing Staff', mobile: normalizedMobile, email: null });
+
+    await setMemberActive(adminA, { db, client }, { membershipId, active: false });
+    await setMemberActive(adminA, { db, client }, { membershipId, active: true });
+    expect(await rows('SELECT id FROM donors WHERE tenant_id = ? AND mobile = ?', [tenantAId, normalizedMobile])).toHaveLength(1);
 
     const ctxAfter = await resolveCtx(db, su.user, 'usr-a');
     expect(ctxAfter?.role).toBe('collector');

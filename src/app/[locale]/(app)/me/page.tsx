@@ -1,5 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 import { InvitationsList } from '@/components/auth/invitations-list';
+import { ChangeOwnPassword } from '@/components/auth/change-own-password';
 import { EditProfile } from '@/components/auth/edit-profile';
 import { BrandMark } from '@/components/layout/brand-mark';
 import { Button } from '@/components/ui/button';
@@ -41,6 +42,7 @@ export default async function MePage({ params }: { params: Promise<{ locale: str
         {user!.email && (<><dt className="text-slate-500">{t('email')}</dt><dd data-testid="me-email" className="font-medium break-all">{user!.email}</dd></>)}
       </dl>
         {!access && <EditProfile name={user!.name} />}
+        {!access && <ChangeOwnPassword />}
       </section>
       <InvitationsList locale={lang} initialInvitations={invitations} />
       <section>

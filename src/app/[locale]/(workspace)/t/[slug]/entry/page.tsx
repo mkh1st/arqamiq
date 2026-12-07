@@ -1,6 +1,7 @@
 import { getMessages, getTranslations } from 'next-intl/server';
 import { EntryForm } from '@/components/entry/entry-form';
 import { ENTRY_LABEL_KEYS, QUICK_AMOUNTS, type EntryFormLabels } from '@/components/entry/entry-form-labels';
+import { UPLOAD_ERROR_CODES, type UploadErrorCode } from '@/components/upload/upload-client';
 import { formatTaka } from '@/lib/money';
 import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
@@ -21,14 +22,18 @@ export default async function TenantEntryPage({
   const ctx = await getCtx(slug);
   const lang = locale === 'en' ? 'en' : 'bn';
   const { db, client } = getAuth();
-  const [t, tUi, tLedger, messages, options] = await Promise.all([
+  const [t, tUi, tLedger, tUploads, messages, options] = await Promise.all([
     getTranslations('entry'),
     getTranslations('ui'),
     getTranslations('errors.ledger'),
+    getTranslations('uploads'),
     getMessages(),
     getEntryFormOptions(ctx, { db, client }, lang),
   ]);
   const ledgerErrors = Object.fromEntries(LEDGER_ERROR_CODES.map((code) => [code, tLedger(code)])) as EntryFormLabels['ledgerErrors'];
+  const uploadErrors = Object.fromEntries(
+    UPLOAD_ERROR_CODES.map((code) => [code, tUploads(`errors.${code}`)]),
+  ) as Record<UploadErrorCode, string>;
   const labels: EntryFormLabels = {
     text: Object.fromEntries(ENTRY_LABEL_KEYS.map((key) => [key, t(key)])) as EntryFormLabels['text'],
     ledgerErrors,
@@ -43,6 +48,16 @@ export default async function TenantEntryPage({
       amount,
       label: formatTaka(amount * 100, lang).replace(/\.00$|\.০০$/, ''),
     })),
+    uploads: {
+      pickLabel: tUploads('pickLabel'),
+      takePhoto: tUploads('takePhoto'),
+      cameraHint: tUploads('cameraHint'),
+      compressing: tUploads('compressing'),
+      uploading: tUploads('uploading'),
+      remove: tUploads('remove'),
+      tooManyFiles: tUploads('errors.TOO_MANY_FILES', { max: 1 }),
+      errors: uploadErrors,
+    },
     optionalMessages: {
       entry: messages.entry ?? {},
       ui: messages.ui ?? {},
