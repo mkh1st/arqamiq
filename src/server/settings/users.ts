@@ -1,6 +1,15 @@
 import { eq } from 'drizzle-orm';
 import { z, type ZodError } from 'zod';
-import { createTenantDb, tables, type Ctx, type Role, type TenantDbDeps, type TenantMemberRow } from '@/db/repo';
+import {
+  createTenantDb,
+  readPlatformSettings,
+  tables,
+  type Ctx,
+  type PlatformSettingsDto,
+  type Role,
+  type TenantDbDeps,
+  type TenantMemberRow,
+} from '@/db/repo';
 import { normalizeBdMobile } from '@/lib/mobile';
 import { trimText } from '@/lib/text';
 import { audit } from '@/server/audit';
@@ -78,6 +87,7 @@ export interface UsersSettingsDataDto {
   members: MemberDto[];
   incomeHeads: IncomeHeadOptionDto[];
   pendingRestrictedTransfers: PendingRestrictedTransferDto[];
+  inviteSettings: PlatformSettingsDto;
 }
 
 export type AddMemberResultData =
@@ -190,12 +200,13 @@ export async function getUsersSettingsData(ctx: Ctx, deps: TenantDbDeps): Promis
   requireCan(ctx, 'user.manage');
   const tdb = createTenantDb(ctx, deps);
 
-  const [rawMembers, rawScopes, rawHeads, rawFunds, rawTransfers] = await Promise.all([
+  const [rawMembers, rawScopes, rawHeads, rawFunds, rawTransfers, inviteSettings] = await Promise.all([
     tdb.listTenantMembers(),
     tdb.select(tables.memberHeadScopes),
     tdb.select(tables.heads),
     tdb.select(tables.funds),
     tdb.select(tables.interfundTransfers, eq(tables.interfundTransfers.status, 'pending_approval')),
+    readPlatformSettings(deps.db),
   ]);
 
   const scopeMap = new Map<string, string[]>();
@@ -233,6 +244,7 @@ export async function getUsersSettingsData(ctx: Ctx, deps: TenantDbDeps): Promis
     members,
     incomeHeads,
     pendingRestrictedTransfers,
+    inviteSettings,
   };
 }
 

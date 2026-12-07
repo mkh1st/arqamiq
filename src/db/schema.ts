@@ -1099,6 +1099,16 @@ export const integrityRuns = sqliteTable(
   (t) => [index('ir_started_idx').on(t.startedAt)],
 );
 
+/** Singleton global platform settings managed by Super Admin (custom APK URL and invite templates). */
+export const platformSettings = sqliteTable('platform_settings', {
+  id: id(),
+  inviteMessageBn: text('invite_message_bn'),
+  inviteMessageEn: text('invite_message_en'),
+  apkDownloadUrl: text('apk_download_url'),
+  updatedBy: text('updated_by').references(() => users.id),
+  updatedAt: updatedAt(),
+});
+
 // ═════════════════════════ VIEWS ═════════════════════════
 /** Per-fund balances derived from the trigger-maintained account balances. */
 export const vFundBalances = sqliteView('v_fund_balances', {

@@ -17,10 +17,12 @@ export {
   changePlatformTenantStatus,
   isPlatformAdminSession,
   readPlatformHealth,
+  readPlatformSettings,
   readPlatformTenantAdmins,
   readPlatformTenants,
+  updatePlatformSettings,
 } from './admin-console';
-export type { PlatformTenantAdminSummary } from './admin-console';
+export type { PlatformSettingsDto, PlatformTenantAdminSummary } from './admin-console';
 export { listPlatformFeedback, updatePlatformFeedback } from './feedback';
 export { AUDIT_PAGE_SIZE } from './audit';
 export {

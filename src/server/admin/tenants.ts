@@ -2,8 +2,11 @@ import {
   changePlatformTenantStatus,
   readLatestIntegrityRuns,
   readPlatformHealth,
+  readPlatformSettings,
   readPlatformTenantAdmins,
   readPlatformTenants,
+  updatePlatformSettings,
+  type PlatformSettingsDto,
   type PlatformTenantAdminSummary,
 } from '@/db/repo';
 import { getAuth } from '@/server/auth/auth';
@@ -62,4 +65,16 @@ export async function resetAdminTenantAdminPassword(
     actorPassword: input.password,
     meta: input.meta,
   });
+}
+
+export async function loadAdminPlatformSettings(): Promise<PlatformSettingsDto> {
+  await requireSuperAdmin();
+  return readPlatformSettings(getAuth().db);
+}
+
+export async function saveAdminPlatformSettings(input: PlatformSettingsDto): Promise<PlatformSettingsDto> {
+  const admin = await requireSuperAdmin();
+  const saved = await updatePlatformSettings(getAuth(), admin.id, admin.sessionId, input);
+  if (saved === null) throw new AuthzError('FORBIDDEN');
+  return saved;
 }

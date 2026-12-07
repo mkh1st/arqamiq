@@ -20,6 +20,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
               <Link href="/admin/health" prefetch={false} className={linkClass}>{t('health')}</Link>
               <Link href="/admin/feedback" prefetch={false} className={linkClass}>{feedback('title')}</Link>
               <Link href="/admin/access" className={linkClass}>{access('title')}</Link>
+              <Link href="/admin/settings" prefetch={false} className={linkClass}>{t('settings')}</Link>
               <Link href="/me" className={linkClass}>{t('account')}</Link>
             </nav>
           </div>

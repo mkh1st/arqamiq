@@ -41,6 +41,8 @@ test('platform admin can read audited alerts and suspend posting while tenant re
   await expect(staff.getByText(`Console Org ${tag}`)).toHaveCount(0);
   const healthDenied = await staff.goto('/en/admin/health');
   expect(healthDenied?.status()).toBe(404);
+  const settingsDenied = await staff.goto('/en/admin/settings');
+  expect(settingsDenied?.status()).toBe(404);
 
   const viewport = staff.viewportSize()!;
   const mobile = viewport.width < 768;
@@ -96,6 +98,21 @@ test('platform admin can read audited alerts and suspend posting while tenant re
     await platform.getByRole('link', { name: 'Institutions' }).click();
     await card.getByRole('button', { name: 'Restore institution' }).click();
     await expect(card.getByText('Active', { exact: true })).toBeVisible();
+
+    await platform.getByRole('link', { name: 'Platform settings' }).click();
+    await expect(platform).toHaveURL(/\/en\/admin\/settings$/);
+    expect(await platform.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(staff.viewportSize()!.width);
+    const driveUrl = 'https://drive.google.com/file/d/example123/view';
+    await platform.getByTestId('platform-settings-apk-url').fill(driveUrl);
+    await platform.getByTestId('platform-settings-invite-bn').fill(`স্বাগতম {name} - {login} - {credential} - {apk}`);
+    await platform.getByTestId('platform-settings-invite-en').fill(`Welcome {name} - {login} - {credential} - {apk}`);
+    await platform.getByTestId('platform-settings-submit').click();
+    await expect(platform.getByTestId('platform-settings-status')).toHaveText('Platform settings saved.');
+    await platform.reload();
+    await expect(platform.getByTestId('platform-settings-apk-url')).toHaveValue(driveUrl);
+    await expect(platform.getByTestId('platform-settings-invite-bn')).toHaveValue(`স্বাগতম {name} - {login} - {credential} - {apk}`);
+    await expect(platform.getByTestId('platform-settings-invite-en')).toHaveValue(`Welcome {name} - {login} - {credential} - {apk}`);
+    await platform.getByRole('link', { name: 'Institutions' }).click();
     await expect.poll(async () => (await execute(
       "SELECT action FROM audit_logs WHERE actor_user_id = ? AND tenant_id = ? AND action IN ('admin.tenant.suspend', 'admin.tenant.unsuspend')",
       [String(admin!.id), String(tenant!.id)],

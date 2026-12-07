@@ -12,8 +12,16 @@ import * as schema from '@/db/schema';
 import { createAuth } from '@/server/auth/auth';
 import { AuthzError } from '@/server/auth/rbac';
 import { signIn } from '@/server/auth/service';
-import { resetInstAdminPasswordSchema } from './schemas';
-import { listAdminTenantAdmins, listAdminTenants, loadAdminHealth, resetAdminTenantAdminPassword, setAdminTenantStatus } from './tenants';
+import { platformSettingsSchema, resetInstAdminPasswordSchema } from './schemas';
+import {
+  listAdminTenantAdmins,
+  listAdminTenants,
+  loadAdminHealth,
+  loadAdminPlatformSettings,
+  resetAdminTenantAdminPassword,
+  saveAdminPlatformSettings,
+  setAdminTenantStatus,
+} from './tenants';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'aq-console-'));
 const client = createClient({ url: pathToFileURL(path.join(dir, 'test.db')).href });
@@ -203,4 +211,101 @@ it('lists active inst_admin targets and performs audited sole-admin password rec
     password: 'super-secret-pass',
   });
   expect(limited).toEqual({ ok: false, code: 'RATE_LIMITED' });
+});
+
+it('loads and updates platform invite/APK settings with audit and HTTPS validation', async () => {
+  authorize.mockRejectedValue(new AuthzError('FORBIDDEN'));
+  await expect(loadAdminPlatformSettings()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  await expect(
+    saveAdminPlatformSettings({
+      apkDownloadUrl: 'https://drive.google.com/file/d/abc/view',
+      inviteMessageBn: 'স্বাগতম {name} {apk}',
+      inviteMessageEn: 'Welcome {name} {apk}',
+    }),
+  ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+
+  expect(
+    platformSettingsSchema.safeParse({
+      apkDownloadUrl: 'http://drive.google.com/file/d/abc/view',
+      inviteMessageBn: '',
+      inviteMessageEn: '',
+    }).success,
+  ).toBe(false);
+  expect(
+    platformSettingsSchema.safeParse({
+      apkDownloadUrl: 'javascript:alert(1)',
+      inviteMessageBn: '',
+      inviteMessageEn: '',
+    }).success,
+  ).toBe(false);
+
+  authorize.mockResolvedValue({ id: 'platform', sessionId: 'platform-session' });
+  expect(await loadAdminPlatformSettings()).toEqual({
+    apkDownloadUrl: null,
+    inviteMessageBn: null,
+    inviteMessageEn: null,
+  });
+
+  const saved = await saveAdminPlatformSettings({
+    apkDownloadUrl: 'https://drive.google.com/file/d/abc/view',
+    inviteMessageBn: 'স্বাগতম {name} {login} {credential} {apk}',
+    inviteMessageEn: 'Welcome {name} {login} {credential} {apk}',
+  });
+  expect(saved).toEqual({
+    apkDownloadUrl: 'https://drive.google.com/file/d/abc/view',
+    inviteMessageBn: 'স্বাগতম {name} {login} {credential} {apk}',
+    inviteMessageEn: 'Welcome {name} {login} {credential} {apk}',
+  });
+  expect(await loadAdminPlatformSettings()).toEqual(saved);
+
+  const cleared = await saveAdminPlatformSettings({
+    apkDownloadUrl: null,
+    inviteMessageBn: null,
+    inviteMessageEn: null,
+  });
+  expect(cleared).toEqual({
+    apkDownloadUrl: null,
+    inviteMessageBn: null,
+    inviteMessageEn: null,
+  });
+
+  const audits = await db
+    .select()
+    .from(schema.auditLogs)
+    .where(eq(schema.auditLogs.action, 'admin.platform_settings.update'));
+  expect(audits).toHaveLength(2);
+  expect(audits[0]).toMatchObject({
+    tenantId: null,
+    actorUserId: 'platform',
+    entityType: 'platform_settings',
+    entityId: 'default',
+    before: { apkDownloadUrl: null, inviteMessageBn: null, inviteMessageEn: null },
+    after: {
+      apkDownloadUrl: 'https://drive.google.com/file/d/abc/view',
+      inviteMessageBn: 'স্বাগতম {name} {login} {credential} {apk}',
+      inviteMessageEn: 'Welcome {name} {login} {credential} {apk}',
+    },
+  });
+});
+
+it('seeds mkamrulh1st@gmail.com as a Super Admin via one-time migration and supports signIn', async () => {
+  const [seeded] = await db
+    .select()
+    .from(schema.users)
+    .where(eq(schema.users.email, 'mkamrulh1st@gmail.com'));
+  expect(seeded).toMatchObject({
+    email: 'mkamrulh1st@gmail.com',
+    isSuperAdmin: true,
+    isActive: true,
+    mustChangePassword: true,
+  });
+
+  const login = await signIn(
+    { auth, db, headers: new Headers({ 'x-forwarded-for': '10.9.9.10' }) },
+    { identifier: 'mkamrulh1st@gmail.com', password: 'password' },
+  );
+  expect(login.ok).toBe(true);
+  if (login.ok) {
+    expect(login.user.mustChangePassword).toBe(true);
+  }
 });

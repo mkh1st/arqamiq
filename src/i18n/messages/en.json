@@ -77,6 +77,7 @@
     "account": "My account",
     "tenants": "Institutions",
     "health": "Ledger health",
+    "settings": "Platform settings",
     "suspensionHelp": "Suspended institutions can view their records but cannot post entries or make changes.",
     "emptyTenants": "No institutions yet.",
     "status": { "active": "Active", "suspended": "Suspended" },
@@ -128,6 +129,27 @@
         "invalidPassword": "Your Super Admin password did not match.",
         "rateLimited": "Too many attempts. Wait 15 minutes and try again.",
         "failed": "Password reset failed. Try again."
+      }
+    },
+    "platformSettings": {
+      "title": "Platform settings",
+      "subtitle": "Configure the new staff invitation message and custom Android APK download URL (e.g. Google Drive). Leave blank to use defaults.",
+      "apkUrlLabel": "Custom APK download URL (HTTPS)",
+      "apkUrlPlaceholder": "https://drive.google.com/file/d/.../view",
+      "apkUrlHelp": "Leave blank to use the default /downloads/ArqamiQ.apk path. Only HTTPS URLs are allowed.",
+      "inviteBnLabel": "Invitation message (Bangla)",
+      "inviteBnHelp": "Custom Bangla text for staff invite sharing. Leave blank for the default Bangla message.",
+      "inviteEnLabel": "Invitation message (English)",
+      "inviteEnHelp": "Custom English text for staff invite sharing. Leave blank for the default English message.",
+      "placeholdersHelp": "Supported placeholders: {placeholders}",
+      "save": "Save settings",
+      "saving": "Saving...",
+      "saved": "Platform settings saved.",
+      "errors": {
+        "invalid": "Invalid input. Check all fields (max 1,000 characters each).",
+        "invalidUrl": "Enter a valid HTTPS URL (for example https://drive.google.com/...).",
+        "forbidden": "You do not have permission to update platform settings.",
+        "failed": "Could not save platform settings. Try again."
       }
     }
   },

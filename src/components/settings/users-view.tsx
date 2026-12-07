@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { EmptyState } from '@/components/ui/states';
 import { displayName } from '@/lib/display-name';
+import { formatInviteMessage, resolveApkDownloadUrl } from '@/lib/invite-message';
 import { formatTaka } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import {
@@ -281,12 +282,19 @@ export function UsersView({
   async function handleShareInvite(copyOnly = false) {
     if (!tempPwInfo?.login) return;
     setInviteStatus(null);
-    const text = t('tempPasswordSheet.inviteMessage', {
+    const apk = resolveApkDownloadUrl(initialData.inviteSettings.apkDownloadUrl, window.location.origin);
+    const values = {
       name: tempPwInfo.name,
       login: tempPwInfo.login,
       credential: tempPwInfo.password,
-      apk: new URL('/downloads/ArqamiQ.apk', window.location.origin).href,
-    });
+      apk,
+    };
+    const fallback = t('tempPasswordSheet.inviteMessage', values);
+    const template =
+      locale === 'bn'
+        ? initialData.inviteSettings.inviteMessageBn
+        : initialData.inviteSettings.inviteMessageEn;
+    const text = formatInviteMessage({ template, fallback, values });
     try {
       if (!copyOnly && navigator.share) {
         await navigator.share({ text });

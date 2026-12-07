@@ -1,5 +1,5 @@
 import { and, desc, eq, gt, isNull } from 'drizzle-orm';
-import { integrityAlerts, memberships, sessions, tenants, users } from '../schema';
+import { integrityAlerts, memberships, platformSettings, sessions, tenants, users } from '../schema';
 import { withWrite, type Db } from '../write';
 import { insertAuditRow } from './audit';
 import type { TenantDbDeps } from './tenant-db';
@@ -103,5 +103,80 @@ export async function changePlatformTenantStatus(
       before: { status: expected }, after: { status },
     });
     return true;
+  });
+}
+
+const DEFAULT_PLATFORM_SETTINGS_ID = 'default';
+
+export interface PlatformSettingsDto {
+  inviteMessageBn: string | null;
+  inviteMessageEn: string | null;
+  apkDownloadUrl: string | null;
+}
+
+const EMPTY_PLATFORM_SETTINGS: PlatformSettingsDto = {
+  inviteMessageBn: null,
+  inviteMessageEn: null,
+  apkDownloadUrl: null,
+};
+
+export async function readPlatformSettings(db: Db): Promise<PlatformSettingsDto> {
+  const [row] = await db
+    .select({
+      inviteMessageBn: platformSettings.inviteMessageBn,
+      inviteMessageEn: platformSettings.inviteMessageEn,
+      apkDownloadUrl: platformSettings.apkDownloadUrl,
+    })
+    .from(platformSettings)
+    .where(eq(platformSettings.id, DEFAULT_PLATFORM_SETTINGS_ID))
+    .limit(1);
+  return row ?? EMPTY_PLATFORM_SETTINGS;
+}
+
+export async function updatePlatformSettings(
+  deps: TenantDbDeps,
+  actorId: string,
+  sessionId: string,
+  next: PlatformSettingsDto,
+): Promise<PlatformSettingsDto | null> {
+  return withWrite(deps.client, async (tx) => {
+    if (!(await isPlatformAdminSession(tx, sessionId, actorId))) return null;
+    const [existing] = await tx
+      .select({
+        inviteMessageBn: platformSettings.inviteMessageBn,
+        inviteMessageEn: platformSettings.inviteMessageEn,
+        apkDownloadUrl: platformSettings.apkDownloadUrl,
+      })
+      .from(platformSettings)
+      .where(eq(platformSettings.id, DEFAULT_PLATFORM_SETTINGS_ID))
+      .limit(1);
+    const before = existing ?? EMPTY_PLATFORM_SETTINGS;
+    const now = new Date();
+    await tx
+      .insert(platformSettings)
+      .values({
+        id: DEFAULT_PLATFORM_SETTINGS_ID,
+        ...next,
+        updatedBy: actorId,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: platformSettings.id,
+        set: {
+          ...next,
+          updatedBy: actorId,
+          updatedAt: now,
+        },
+      });
+    await insertAuditRow(tx, {
+      ...auditActor(actorId),
+      tenantId: null,
+      action: 'admin.platform_settings.update',
+      entityType: 'platform_settings',
+      entityId: DEFAULT_PLATFORM_SETTINGS_ID,
+      before: { ...before },
+      after: { ...next },
+    });
+    return next;
   });
 }
