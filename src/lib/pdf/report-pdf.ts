@@ -1,3 +1,4 @@
+import { loadPdfImage } from './pdf-image';
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
 import { displayName } from '@/lib/display-name';
 import { formatQuantity } from '@/lib/goods';
@@ -776,7 +777,7 @@ function buildGenericFallbackContent(
  */
 export function buildReportPdfDocDefinition(
   data: ReportsWorkspaceDto,
-  opts: { locale: Locale; institutionName: string },
+  opts: { locale: Locale; institutionName: string; logoImage?: string },
 ): TDocumentDefinitions {
   const { locale, institutionName } = opts;
   const dict = getReportExportDict(locale);
@@ -828,6 +829,7 @@ export function buildReportPdfDocDefinition(
     pageMargins: [24, 24, 24, 28],
     defaultStyle: { font: 'NotoSansBengali', fontSize: 9 },
     content: [
+      ...(opts.logoImage ? [{ image: opts.logoImage, fit: [46, 46] as [number, number], margin: [0, 0, 0, 6] as [number, number, number, number] }] : []),
       { text: institutionName, fontSize: 14, bold: true, color: '#134e35', margin: [0, 0, 0, 2] },
       { text: title, fontSize: 11, bold: true, color: '#0f172a', margin: [0, 0, 0, 4] },
       {
@@ -870,11 +872,12 @@ async function loadBengaliFontBase64(): Promise<string> {
  */
 export async function generateReportPdfBlob(
   data: ReportsWorkspaceDto,
-  opts: { locale: Locale; institutionName: string },
+  opts: { locale: Locale; institutionName: string; logoSrc?: string },
 ): Promise<Blob> {
-  const [pdfMakeMod, fontBase64] = await Promise.all([
+  const [pdfMakeMod, fontBase64, logoImage] = await Promise.all([
     import('pdfmake/build/pdfmake'),
     loadBengaliFontBase64(),
+    opts.logoSrc ? loadPdfImage(opts.logoSrc).catch(() => undefined) : undefined,
   ]);
 
   const pdfMake = (pdfMakeMod.default ?? pdfMakeMod) as typeof import('pdfmake');
@@ -888,14 +891,14 @@ export async function generateReportPdfBlob(
     },
   });
 
-  const def = buildReportPdfDocDefinition(data, opts);
+  const def = buildReportPdfDocDefinition(data, { ...opts, logoImage });
   return pdfMake.createPdf(def).getBlob();
 }
 
 /** Generates the report PDF and triggers a browser file download. */
 export async function downloadReportPdf(
   data: ReportsWorkspaceDto,
-  opts: { locale: Locale; institutionName: string; slug: string },
+  opts: { locale: Locale; institutionName: string; slug: string; logoSrc?: string },
 ): Promise<Blob> {
   const blob = await generateReportPdfBlob(data, opts);
   const dateTag =

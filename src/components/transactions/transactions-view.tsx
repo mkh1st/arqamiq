@@ -1,6 +1,6 @@
 'use client';
 
-import { FileText, Filter, Loader2, RotateCcw } from 'lucide-react';
+import { FileText, Filter, Loader2, Paperclip, RotateCcw, Search } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { BottomSheet } from '@/components/layout/bottom-sheet';
@@ -9,6 +9,7 @@ import { Money, type MoneyKind } from '@/components/ui/money';
 import { EmptyState, ErrorState } from '@/components/ui/states';
 import { newIdempotencyKey } from '@/components/entry/entry-helpers';
 import { Link, useRouter } from '@/i18n/navigation';
+import { attachmentUrl } from '@/lib/attachment-url';
 import { displayName } from '@/lib/display-name';
 import { loadMoreTransactionsAction, reverseEntryAction } from '@/server/ledger/actions';
 import { LEDGER_ERROR_CODES, type LedgerErrorCode } from '@/server/ledger/error-codes';
@@ -26,6 +27,7 @@ function moneyKindForType(type: TransactionItemDto['type']): MoneyKind {
 }
 
 export interface AppliedFilters {
+  search: string;
   fundId: string;
   headId: string;
   type: 'all' | 'income' | 'expense' | 'reversal';
@@ -57,6 +59,7 @@ export function TransactionsView({
   const fromDateId = useId();
   const toDateId = useId();
   const reasonId = useId();
+  const searchId = useId();
 
   const [items, setItems] = useState<TransactionItemDto[]>(initialPage.items);
   const [hasMore, setHasMore] = useState(initialPage.hasMore);
@@ -68,6 +71,7 @@ export function TransactionsView({
     Boolean(initialFilters.fundId || initialFilters.headId || initialFilters.type !== 'all' || initialFilters.dateFrom || initialFilters.dateTo),
   );
   const [draft, setDraft] = useState<AppliedFilters>(initialFilters);
+  const [preview, setPreview] = useState<string | null>(null);
 
   const [revTarget, setRevTarget] = useState<TransactionItemDto | null>(null);
   const [revReason, setRevReason] = useState('');
@@ -84,6 +88,7 @@ export function TransactionsView({
     setLoadErr(null);
     try {
       const res = await loadMoreTransactionsAction(slug, {
+        search: initialFilters.search || null,
         fundId: initialFilters.fundId || null,
         headId: initialFilters.headId || null,
         type: initialFilters.type,
@@ -127,6 +132,7 @@ export function TransactionsView({
 
   function applyFilterUrl(next: AppliedFilters) {
     const params = new URLSearchParams();
+    if (next.search) params.set('q', next.search);
     if (next.fundId) params.set('fund', next.fundId);
     if (next.headId) params.set('head', next.headId);
     if (next.type !== 'all') params.set('type', next.type);
@@ -137,7 +143,7 @@ export function TransactionsView({
   }
 
   function handleClearFilters() {
-    const clean: AppliedFilters = { fundId: '', headId: '', type: 'all', dateFrom: '', dateTo: '' };
+    const clean: AppliedFilters = { search: '', fundId: '', headId: '', type: 'all', dateFrom: '', dateTo: '' };
     setDraft(clean);
     applyFilterUrl(clean);
   }
@@ -192,14 +198,17 @@ export function TransactionsView({
           subtypeNameBn: revTarget.subtypeNameBn,
           paymentMethodLabel: revTarget.paymentMethodLabel,
           donorName: revTarget.donorName,
+          donorNameBn: revTarget.donorNameBn,
           creatorName: revTarget.creatorName,
           receiptId: null,
           receiptNo: null,
+          slipNumber: null,
+          attachments: [],
           isReversed: false,
           canReverse: false,
         };
         const updated = prev.map((row) => (row.id === revTarget.id ? { ...row, isReversed: true, canReverse: false } : row));
-        return [revRow, ...updated.filter((r) => r.id !== revRow.id)];
+        return initialFilters.search ? updated : [revRow, ...updated.filter((r) => r.id !== revRow.id)];
       });
       setRevTarget(null);
       setSuccessNotice(t('reverse.success'));
@@ -220,6 +229,22 @@ export function TransactionsView({
   const fundLabelForItem = (it: TransactionItemDto) =>
     it.fundName ? displayName({ name: it.fundName, nameBn: it.fundNameBn }, locale) : '—';
 
+  const payerLabelForItem = (it: TransactionItemDto) =>
+    it.donorName ? displayName({ name: it.donorName, nameBn: it.donorNameBn }, locale) : it.payerName;
+
+  function attachmentLinks(item: TransactionItemDto) {
+    return item.attachments.map((attachment) => {
+      const url = attachmentUrl(slug, attachment.id);
+      const className = 'inline-flex min-h-11 items-center gap-1 rounded-lg border border-slate-200 px-2 text-xs font-medium text-brand hover:bg-brand-soft';
+      const content = <><Paperclip aria-hidden="true" className="size-3.5" />{t('attachment')}</>;
+      return attachment.mime.startsWith('image/') ? (
+        <button key={attachment.id} type="button" className={className} onClick={() => setPreview(url)}>{content}</button>
+      ) : (
+        <a key={attachment.id} href={url} target="_blank" rel="noopener noreferrer" className={className}>{content}</a>
+      );
+    });
+  }
+
   return (
     <div className="flex flex-col gap-4">
       {successNotice && (
@@ -227,6 +252,20 @@ export function TransactionsView({
           {successNotice}
         </div>
       )}
+
+      <form role="search" className="flex gap-2" onSubmit={(event) => {
+        event.preventDefault();
+        applyFilterUrl({ ...initialFilters, search: trimText(draft.search) });
+      }}>
+        <label htmlFor={searchId} className="sr-only">{t('searchPlaceholder')}</label>
+        <input id={searchId} type="search" maxLength={100} data-testid="tx-search"
+          value={draft.search} onChange={(event) => setDraft({ ...draft, search: event.target.value })}
+          placeholder={t('searchPlaceholder')}
+          className="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-base" />
+        <Button type="submit" data-testid="tx-search-submit" className="min-h-11" aria-label={t('search')}>
+          <Search aria-hidden="true" className="size-4" /><span className="hidden sm:inline">{t('search')}</span>
+        </Button>
+      </form>
 
       {/* Filter panel toggle & controls */}
       <section className="rounded-2xl border border-slate-200 bg-white">
@@ -386,7 +425,7 @@ export function TransactionsView({
 
                   {(it.donorName || it.payerName || it.reversalReason) && (
                     <p className="text-xs text-slate-600">
-                      {it.donorName ?? it.payerName ?? it.reversalReason}
+                      {payerLabelForItem(it) ?? it.reversalReason}
                     </p>
                   )}
 
@@ -409,6 +448,8 @@ export function TransactionsView({
                         <span>{it.receiptNo ?? t('openReceipt')}</span>
                       </Link>
                     )}
+                    {it.slipNumber && <span className="break-all text-xs text-slate-600">{t('slipNumber', { number: it.slipNumber })}</span>}
+                    {attachmentLinks(it)}
                     {it.canReverse && (
                       <Button
                         type="button"
@@ -450,8 +491,9 @@ export function TransactionsView({
                         <p className="font-medium text-slate-900">{labelForItem(it)}</p>
                         <p className="text-xs text-slate-500">
                           {fundLabelForItem(it)}
-                          {it.donorName || it.payerName ? ` · ${it.donorName ?? it.payerName}` : ''}
+                          {payerLabelForItem(it) ? ` · ${payerLabelForItem(it)}` : ''}
                         </p>
+                        {it.slipNumber && <p className="break-all text-xs text-slate-600">{t('slipNumber', { number: it.slipNumber })}</p>}
                       </td>
                       <td className="px-4 py-3 text-slate-700">{it.paymentMethodLabel ?? '—'}</td>
                       <td className="px-4 py-3 text-right">
@@ -470,7 +512,7 @@ export function TransactionsView({
                         </div>
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center justify-end gap-2">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-2">
                           {it.receiptId && (
                             <Link
                               href={`/t/${slug}/receipts/${it.receiptId}`}
@@ -481,6 +523,7 @@ export function TransactionsView({
                               <span>{it.receiptNo ?? t('openReceipt')}</span>
                             </Link>
                           )}
+                          {attachmentLinks(it)}
                           {it.canReverse && (
                             <Button
                               type="button"
@@ -505,6 +548,13 @@ export function TransactionsView({
       )}
 
       {loadErr && <ErrorState title={loadErr} retryLabel={tUi('retry')} onRetry={handleLoadMore} />}
+
+      <BottomSheet open={Boolean(preview)} onClose={() => setPreview(null)} title={t('attachment')} closeLabel={t('closeAttachment')}>
+        {preview && (
+          // eslint-disable-next-line @next/next/no-img-element -- The attached image is already compressed.
+          <img src={preview} alt={t('attachment')} className="mx-auto max-h-[65dvh] max-w-full rounded-lg object-contain" />
+        )}
+      </BottomSheet>
 
       {hasMore && (
         <div className="flex flex-col items-center gap-2 pt-1">

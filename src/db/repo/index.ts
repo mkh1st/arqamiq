@@ -10,7 +10,7 @@ export type { Ctx, CtxUser, Role, TenantMeta, TenantErrorCode } from './types';
 export { insertAuditRow } from './audit';
 export type { AuditRow } from './audit';
 export type { Db } from '../write';
-export { findSlugOwner } from './institution';
+export { findSlugOwner, readPublishedLogo } from './institution';
 export type { InstitutionProfile } from './institution';
 export type { AuditFilters } from './audit';
 export {

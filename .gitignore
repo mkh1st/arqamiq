@@ -10,3 +10,11 @@ playwright-report/
 .android-build/
 *.db-wal
 *.db-shm
+.idea/
+.next-voucher-backup/
+.codex-*/
+aq-*/
+node-compile-cache/
+playwright-transform-cache/
+tsx-*/
+next-panic-*.log

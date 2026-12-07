@@ -143,6 +143,7 @@ export async function createInstitution(
 }
 
 export interface MyInstitution {
+  hasLogo: boolean;
   slug: string;
   name: string;
   nameBn: string | null;
@@ -158,6 +159,7 @@ export async function listMyInstitutions(db: Db, userId: string): Promise<MyInst
       slug: schema.tenants.slug,
       name: schema.tenants.name,
       nameBn: schema.tenants.nameBn,
+      logoKey: schema.tenants.logoKey,
       type: schema.tenants.type,
       settings: schema.tenants.settings,
       role: schema.memberships.role,
@@ -170,6 +172,7 @@ export async function listMyInstitutions(db: Db, userId: string): Promise<MyInst
       slug: r.slug,
       name: r.name,
       nameBn: r.nameBn,
+      hasLogo: Boolean(r.logoKey),
       role: r.role,
       type: r.type,
       modules: resolveTenantModules(r.settings),

@@ -103,6 +103,7 @@ describe('createInstitution: what a new institution gets', () => {
     expect((await createTenantDb(ctx, { db, client }).select(tables.funds)).map((f) => f.code).sort()).toEqual(['FF', 'GF', 'MF']);
     expect(await listMyInstitutions(db, u.id)).toEqual([
       {
+        hasLogo: false,
         slug: r.slug,
         name: 'Al Amin Madrasa',
         nameBn: 'আল আমীন মাদরাসা',
@@ -386,6 +387,7 @@ describe('institution type presets (P2-S05)', () => {
     const listed = await listMyInstitutions(db, u.id);
     expect(listed).toEqual([
       {
+        hasLogo: false,
         slug: r.slug,
         name: `${type} Org`,
         nameBn: 'আল আমীন মাদরাসা',

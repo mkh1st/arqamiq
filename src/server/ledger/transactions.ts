@@ -1,7 +1,9 @@
-import { and, desc, eq, gte, inArray, lt, lte, or, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, lte, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { createTenantDb, tables, type Ctx, type TenantDbDeps } from '@/db/repo';
 import * as schema from '@/db/schema';
+import { normalizeBdMobile } from '@/lib/mobile';
+import { normalizeDigits } from '@/lib/money';
 import { can } from '@/server/auth/rbac';
 import type { ActionResult } from './errors';
 import { transactionsFilterSchema, type TransactionCursor } from './schemas';
@@ -27,9 +29,12 @@ export interface TransactionItemDto {
   subtypeNameBn: string | null;
   paymentMethodLabel: string | null;
   donorName: string | null;
+  donorNameBn: string | null;
   creatorName: string;
   receiptId: string | null;
   receiptNo: string | null;
+  slipNumber: string | null;
+  attachments: { id: string; mime: string }[];
   isReversed: boolean;
   canReverse: boolean;
 }
@@ -79,6 +84,29 @@ export async function listTransactions(
   if (f.type !== 'all') conditions.push(eq(schema.journalEntries.type, f.type));
   if (f.dateFrom) conditions.push(gte(schema.journalEntries.entryDate, f.dateFrom));
   if (f.dateTo) conditions.push(lte(schema.journalEntries.entryDate, f.dateTo));
+  if (f.search) {
+    const query = f.search;
+    const digits = normalizeDigits(query);
+    const phone = normalizeBdMobile(query) ?? digits;
+    const { donors, journalEntries, receipts } = schema;
+    conditions.push(sql`(
+      instr(lower(${journalEntries.payerName}), lower(${query})) > 0
+      OR instr(lower(${journalEntries.slipNumber}), lower(${query})) > 0
+      OR instr(lower(${journalEntries.slipNumber}), lower(${digits})) > 0
+      OR EXISTS (
+        SELECT 1 FROM ${donors}
+        WHERE ${donors.tenantId} = ${journalEntries.tenantId} AND ${donors.id} = ${journalEntries.donorId}
+          AND (instr(lower(${donors.name}), lower(${query})) > 0
+            OR instr(lower(${donors.nameBn}), lower(${query})) > 0
+            OR instr(${donors.mobile}, ${phone}) > 0)
+      )
+      OR EXISTS (
+        SELECT 1 FROM ${receipts}
+        WHERE ${receipts.tenantId} = ${journalEntries.tenantId} AND ${receipts.entryId} = ${journalEntries.id}
+          AND instr(lower(${receipts.receiptNo}), lower(${digits})) > 0
+      )
+    )`);
+  }
 
   if (f.cursor) {
     const cursorDate = new Date(f.cursor.createdAtMs);
@@ -114,7 +142,7 @@ export async function listTransactions(
   const entryIds = slice.map((r) => r.id);
   const tdb = createTenantDb(ctx, deps);
 
-  const [funds, heads, subtypes, pms, receipts, reversals, users, donors] = await Promise.all([
+  const [funds, heads, subtypes, pms, receipts, reversals, users, donors, attachments] = await Promise.all([
     tdb.select(tables.funds),
     tdb.select(tables.heads),
     tdb.select(tables.headSubtypes),
@@ -135,11 +163,15 @@ export async function listTransactions(
       const donorIds = Array.from(new Set(slice.map((r) => r.donorId).filter((v): v is string => !!v)));
       return donorIds.length > 0
         ? deps.db
-            .select({ id: schema.donors.id, name: schema.donors.name })
+            .select({ id: schema.donors.id, name: schema.donors.name, nameBn: schema.donors.nameBn })
             .from(schema.donors)
             .where(and(eq(schema.donors.tenantId, ctx.tenant.id), inArray(schema.donors.id, donorIds)))
         : Promise.resolve([]);
     })(),
+    tdb.select(tables.attachments, and(
+      eq(tables.attachments.entityType, 'journal_entry'),
+      inArray(tables.attachments.entityId, entryIds),
+    )),
   ]);
 
   const fundMap = new Map(funds.map((x) => [x.id, x]));
@@ -149,7 +181,13 @@ export async function listTransactions(
   const receiptMap = new Map(receipts.map((x) => [x.entryId, x]));
   const reversedSet = new Set(reversals.map((r) => r.reversesEntryId).filter((v): v is string => !!v));
   const userMap = new Map(users.map((u) => [u.id, u.name]));
-  const donorMap = new Map(donors.map((d) => [d.id, d.name]));
+  const donorMap = new Map(donors.map((d) => [d.id, d]));
+  const attachmentsByEntry = new Map<string, TransactionItemDto['attachments']>();
+  for (const { id, mime, entityId } of attachments) {
+    const current = attachmentsByEntry.get(entityId) ?? [];
+    current.push({ id, mime });
+    attachmentsByEntry.set(entityId, current);
+  }
 
   const items: TransactionItemDto[] = slice.map((r) => {
     const fund = r.fundId ? fundMap.get(r.fundId) : undefined;
@@ -185,10 +223,13 @@ export async function listTransactions(
       subtypeName: sub?.name ?? null,
       subtypeNameBn: sub?.nameBn ?? null,
       paymentMethodLabel: pm?.label ?? null,
-      donorName: r.donorId ? (donorMap.get(r.donorId) ?? null) : null,
+      donorName: r.donorId ? donorMap.get(r.donorId)?.name ?? null : null,
+      donorNameBn: r.donorId ? donorMap.get(r.donorId)?.nameBn ?? null : null,
       creatorName: userMap.get(r.createdBy) ?? '',
       receiptId: rcpt?.id ?? null,
       receiptNo: rcpt?.receiptNo ?? null,
+      slipNumber: r.slipNumber,
+      attachments: attachmentsByEntry.get(r.id) ?? [],
       isReversed,
       canReverse,
     };

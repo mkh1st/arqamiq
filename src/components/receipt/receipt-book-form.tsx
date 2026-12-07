@@ -4,11 +4,12 @@ import { useTranslations } from 'next-intl';
 import { useActionState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SearchablePicker } from '@/components/ui/searchable-picker';
 import { updateReceiptBookAction } from '@/server/receipt-books/actions';
 
 export function ReceiptBookForm({ slug, members, returnId }: {
   slug: string;
-  members?: { membershipId: string; name: string }[];
+  members?: { membershipId: string; name: string; mobile: string | null }[];
   returnId?: string;
 }) {
   const t = useTranslations('receiptBooks');
@@ -27,12 +28,9 @@ export function ReceiptBookForm({ slug, members, returnId }: {
         <input type="hidden" name="action" value="return" />
         <input type="hidden" name="id" value={returnId} />
       </> : <>
-        <label className="grid gap-1 text-sm font-medium">
-          {t('receiver')}
-          <select name="membershipId" required className="min-h-11 min-w-0 rounded-lg border border-slate-300 bg-white px-2">
-            {members?.map((member) => <option key={member.membershipId} value={member.membershipId}>{member.name}</option>)}
-          </select>
-        </label>
+        <SearchablePicker label={t('receiver')} name="membershipId" testId="receipt-book-receiver"
+          required defaultValue={members?.[0]?.membershipId}
+          options={members?.map(({ membershipId, name, mobile }) => ({ id: membershipId, label: name, detail: mobile })) ?? []} />
         <label className="grid gap-1 text-sm font-medium">
           {t('bookNumber')}
           <Input name="bookNumber" maxLength={60} required />

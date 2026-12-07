@@ -135,6 +135,10 @@
     "title": "আরকামিক · ArqamiQ",
     "description": "আধুনিক প্রতিষ্ঠানের বুদ্ধিমান হিসাবখাতা"
   },
+  "searchablePicker": {
+    "placeholder": "খুঁজতে লিখুন",
+    "empty": "কিছু পাওয়া যায়নি"
+  },
   "common": {
     "appName": "ArqamiQ · আরকামিক",
     "language": {
@@ -366,6 +370,10 @@
       "noLogo": "লোগো নেই",
       "removeLogo": "বর্তমান লোগো সরান",
       "uploadLogo": "লোগোর ছবি আপলোড করুন",
+      "replaceLogo": "প্রতিষ্ঠানের লোগো বদলান",
+      "logoUploading": "লোগো আপলোড হচ্ছে…",
+      "logoSaved": "প্রতিষ্ঠানের লোগো আপডেট হয়েছে।",
+      "logoFailed": "লোগো আপলোড করা যায়নি। অন্য ছবি দিয়ে চেষ্টা করুন।",
       "imageOption": "আপলোড করা ছবি {time} ({reference})",
       "submit": "প্রোফাইল সংরক্ষণ করুন",
       "pending": "সংরক্ষণ হচ্ছে…"
@@ -681,6 +689,11 @@
     }
   },
   "transactions": {
+    "search": "খুঁজুন",
+    "searchPlaceholder": "দাতার নাম, ফোন, রসিদ বা স্লিপ নম্বর",
+    "attachment": "সংযুক্তি",
+    "closeAttachment": "সংযুক্তি বন্ধ করুন",
+    "slipNumber": "স্লিপ: {number}",
     "title": "লেনদেন তালিকা",
     "subtitleOwn": "শুধুমাত্র আপনার আদায়কৃত লেনদেন",
     "newEntry": "নতুন এন্ট্রি",

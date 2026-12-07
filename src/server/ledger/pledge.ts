@@ -296,6 +296,7 @@ export interface PledgeDonorOptionDto {
   donorCode: string;
   name: string;
   nameBn: string | null;
+  mobile: string | null;
 }
 
 export interface PledgeFundOptionDto {
@@ -1273,7 +1274,7 @@ export async function listPledgesData(
   const donors: PledgeDonorOptionDto[] = rawDonors
     .filter((d) => d.isActive)
     .sort((a, b) => a.name.localeCompare(b.name) || a.donorCode.localeCompare(b.donorCode))
-    .map((d) => ({ id: d.id, donorCode: d.donorCode, name: d.name, nameBn: d.nameBn }));
+    .map((d) => ({ id: d.id, donorCode: d.donorCode, name: d.name, nameBn: d.nameBn, mobile: d.mobile }));
 
   const funds: PledgeFundOptionDto[] = rawFunds
     .filter((f) => f.isActive)

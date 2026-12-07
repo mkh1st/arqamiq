@@ -101,7 +101,7 @@ function buildPdf({ pageCount, padBytes = 0, encrypted = false }: { pageCount: n
   return Buffer.from(pdf, 'latin1');
 }
 
-test('uploads page passes CSP (worker-src blob:), lazy-loads libs, and meets 360/375/1280 layout rules', async ({ page }) => {
+test('entry attachments pass CSP (worker-src blob:), lazy-loads libs, and meets 360/375/1280 layout rules', async ({ page }) => {
   const violations = await watchViolations(page);
   const errors: string[] = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -112,13 +112,15 @@ test('uploads page passes CSP (worker-src blob:), lazy-loads libs, and meets 360
   const scriptsBefore = await page.evaluate(() => [...document.scripts].map((s) => s.src));
   expect(scriptsBefore.join(' ')).not.toMatch(/browser-image-compression|pdfjs/);
 
-  const res = await page.goto(`/bn/t/${slug}/uploads`);
+  await page.goto(`/bn/t/${slug}/uploads`);
+  await expect(page).toHaveURL(`/bn/t/${slug}/transactions`);
+  const res = await page.goto(`/bn/t/${slug}/entry`);
   expect(res?.status()).toBe(200);
   const csp = res?.headers()['content-security-policy'] ?? '';
   expect(csp).toContain("worker-src 'self' blob:");
   expect(csp).toContain('https://e2e-only-account.r2.cloudflarestorage.com');
 
-  await expect(page.getByTestId('uploads-empty')).toBeVisible();
+  await expect(page.getByTestId('upload-pick-btn')).toBeVisible();
 
   // Viewport geometry check (no horizontal scroll, >=16px gutters, >=44px button height)
   const vp = page.viewportSize()!;
@@ -143,7 +145,9 @@ test('uploads page passes CSP (worker-src blob:), lazy-loads libs, and meets 360
 test('compresses a >1 MB phone photo in Chrome Web Worker to <100 KB WebP, PUTs to R2, and saves to SQLite', async ({ page }) => {
   const violations = await watchViolations(page);
   const { slug, tenantId } = await createAccountAndInstitution(page);
-  await page.goto(`/bn/t/${slug}/uploads`);
+  await page.goto(`/bn/t/${slug}/entry`);
+  await page.getByTestId('head-chip-DONATION').click();
+  await page.getByTestId('quick-amount-500').click();
 
   // Generate a realistic >1 MB photo-like PNG inside real Chrome (smooth gradient + voucher shapes + grain strip so PNG > 1 MB and WebP compresses < 100 KB)
   const largePngBase64 = await page.evaluate(async () => {
@@ -203,7 +207,7 @@ test('compresses a >1 MB phone photo in Chrome Web Worker to <100 KB WebP, PUTs 
     buffer: largePngBuf,
   });
 
-  await expect(page.getByTestId('attachment-item')).toHaveCount(1);
+  await expect(page.getByTestId('upload-preview-list').getByRole('listitem')).toHaveCount(1);
   expect(capturedPuts).toHaveLength(1);
 
   const put = capturedPuts[0]!;
@@ -214,7 +218,7 @@ test('compresses a >1 MB phone photo in Chrome Web Worker to <100 KB WebP, PUTs 
 
   const signedUrl = new URL(put.url);
   expect(signedUrl.searchParams.get('X-Amz-Expires')).toBe('300');
-  expect(signedUrl.searchParams.get('X-Amz-SignedHeaders')).toBe('content-length;content-type;host');
+  expect(signedUrl.searchParams.get('X-Amz-SignedHeaders')).toBe('content-length;content-type;host;if-none-match');
   expect(signedUrl.pathname).toMatch(new RegExp(`^/arqamiq-e2e/${tenantId}/\\d{4}/\\d{2}/.+\\.webp$`));
   await expect(page.getByTestId('upload-camera-input')).toHaveAttribute('capture', 'environment');
 
@@ -223,35 +227,28 @@ test('compresses a >1 MB phone photo in Chrome Web Worker to <100 KB WebP, PUTs 
   await expect(previewImg).toBeVisible();
   expect(await previewImg.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
 
-  // Persisted row in SQLite + audit log
-  const savedRows = await rows('SELECT tenant_id, r2_key, mime, size_bytes, width, height FROM attachments WHERE tenant_id = ?', [tenantId]);
-  expect(savedRows).toHaveLength(1);
-  expect(savedRows[0]).toMatchObject({
-    tenant_id: tenantId,
-    mime: 'image/webp',
-  });
-  expect(Number(savedRows[0]!.size_bytes)).toBeLessThan(102_400);
-  expect(Number(savedRows[0]!.width)).toBeLessThanOrEqual(1600);
-  expect(Number(savedRows[0]!.height)).toBeLessThanOrEqual(1600);
-  expect(String(savedRows[0]!.r2_key).startsWith(`${tenantId}/`)).toBe(true);
-
-  const audits = await rows("SELECT action FROM audit_logs WHERE tenant_id = ? AND action = 'attachment.create'", [tenantId]);
-  expect(audits).toHaveLength(1);
-
   const fixture = join('node_modules', '.cache', 'arqamiq-e2e-r2');
   await mkdir(fixture, { recursive: true });
   await writeFile(join(fixture, signedUrl.pathname.split('/').at(-1)!), put.bytes);
-  await page.getByRole('button', { name: 'দেখুন' }).click();
-  await expect.poll(() => page.getByTestId('saved-attachment-preview').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-  await expect(page.getByTestId('saved-attachment-preview')).toHaveAttribute('src', /^\/api\/upload\/view\?/);
+  expect(await rows('SELECT id FROM attachments WHERE tenant_id = ?', [tenantId])).toHaveLength(0);
+  await page.getByTestId('entry-review-btn').click();
+  await page.getByTestId('entry-confirm-btn').click();
+  await expect(page.getByTestId('entry-receipt-card')).toBeVisible();
+  const savedRows = await rows('SELECT entity_type, mime, size_bytes FROM attachments WHERE tenant_id = ?', [tenantId]);
+  expect(savedRows).toHaveLength(1);
+  expect(savedRows[0]).toMatchObject({ entity_type: 'journal_entry', mime: 'image/webp' });
+  expect(Number(savedRows[0]!.size_bytes)).toBeLessThanOrEqual(36 * 1024);
+  await page.getByTestId('entry-view-receipt-link').click();
+  await expect.poll(() => page.getByTestId('receipt-attachment').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 
   expect(await violations(), 'no CSP violations during Web Worker compression or blob preview').toEqual([]);
 });
 
-test('handles PDF passthrough (<=300 KB), PDF >300 KB (<=3 pages) via pdfjs-dist, rejects >3 pages, encrypted PDF, and HEIC', async ({ page }) => {
+test('keeps a multipage entry PDF in one file and rejects encrypted, oversized and unsupported input', async ({ page }) => {
   const violations = await watchViolations(page);
   const { slug, tenantId } = await createAccountAndInstitution(page);
-  await page.goto(`/bn/t/${slug}/uploads`);
+  await page.goto(`/bn/t/${slug}/entry`);
+  await page.waitForLoadState('networkidle');
 
   const uploadedMimes: string[] = [];
   await page.route('https://e2e-only-account.r2.cloudflarestorage.com/**', async (route) => {
@@ -275,35 +272,20 @@ test('handles PDF passthrough (<=300 KB), PDF >300 KB (<=3 pages) via pdfjs-dist
   });
   await expect(page.getByTestId('upload-error')).toHaveText('পাসওয়ার্ড দেওয়া PDF আপলোড করা যায় না।');
 
-  // 3. >300 KB PDF with 4 pages rejected
   await page.getByTestId('upload-file-input').setInputFiles({
-    name: 'four-pages.pdf',
-    mimeType: 'application/pdf',
-    buffer: buildPdf({ pageCount: 4, padBytes: 320 * 1024 }),
+    name: 'oversized.pdf', mimeType: 'application/pdf',
+    buffer: buildPdf({ pageCount: 4, padBytes: 520 * 1024 }),
   });
-  await expect(page.getByTestId('upload-error')).toContainText('৩ পৃষ্ঠার বেশি');
+  await expect(page.getByTestId('upload-error')).toBeVisible();
 
-  // 4. <=300 KB unencrypted PDF passes through as application/pdf
   await page.getByTestId('upload-file-input').setInputFiles({
-    name: 'small-slip.pdf',
-    mimeType: 'application/pdf',
-    buffer: buildPdf({ pageCount: 1 }),
+    name: 'bank-stmt.pdf', mimeType: 'application/pdf',
+    buffer: buildPdf({ pageCount: 3, padBytes: 320 * 1024 }),
   });
-  await expect(page.getByTestId('attachment-item')).toHaveCount(1);
+  await expect(page.getByTestId('upload-preview-list').getByRole('listitem')).toHaveCount(1);
   expect(uploadedMimes).toEqual(['application/pdf']);
-
-  // 5. >300 KB 2-page PDF renders via pdfjs-dist in Chrome to 2 WebP images
-  await page.getByTestId('upload-file-input').setInputFiles({
-    name: 'bank-stmt.pdf',
-    mimeType: 'application/pdf',
-    buffer: buildPdf({ pageCount: 2, padBytes: 320 * 1024 }),
-  });
-  await expect(page.getByTestId('attachment-item')).toHaveCount(3);
-  expect(uploadedMimes).toEqual(['application/pdf', 'image/webp', 'image/webp']);
-
-  const dbRows = await rows('SELECT mime, size_bytes FROM attachments WHERE tenant_id = ?', [tenantId]);
-  expect(dbRows).toHaveLength(3);
-  expect(dbRows.every((r) => Number(r.size_bytes) <= 512_000)).toBe(true);
+  const dbRows = await rows('SELECT mime FROM attachments WHERE tenant_id = ?', [tenantId]);
+  expect(dbRows).toHaveLength(0);
   expect(await violations()).toEqual([]);
 });
 

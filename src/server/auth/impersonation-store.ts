@@ -35,7 +35,7 @@ const proof = (secret: string, originalSessionId: string, id: string) =>
   limitKey(secret, 'admin-access', JSON.stringify([originalSessionId, id]));
 
 export async function accessTargets(db: Db) {
-  return db.select({ tenantId: tenants.id, tenant: tenants.name, userId: users.id, user: users.name })
+  return db.select({ tenantId: tenants.id, tenant: tenants.name, userId: users.id, user: users.name, mobile: users.mobile })
     .from(memberships)
     .innerJoin(tenants, eq(tenants.id, memberships.tenantId))
     .innerJoin(users, eq(users.id, memberships.userId))

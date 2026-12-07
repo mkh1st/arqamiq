@@ -52,7 +52,7 @@ async function setupAdmin(page: Page) {
   const slug = new URL(page.url()).pathname.replace(/^\/bn\/t\//, '');
   const [ten] = await rows('SELECT id FROM tenants WHERE slug = ?', [slug]);
   const [usr] = await rows('SELECT id FROM users WHERE mobile = ?', [e164(m)]);
-  return { slug, tenantId: String(ten!.id), userId: String(usr!.id) };
+  return { slug, tenantId: String(ten!.id), userId: String(usr!.id), adminMobile: m };
 }
 
 test('donor directory CRUD, PIN reset (no plain PIN in DB/audit), quick-add in /entry & link income to donor', async ({ page }) => {
@@ -204,8 +204,14 @@ test('donor directory CRUD, PIN reset (no plain PIN in DB/audit), quick-add in /
 });
 
 test('assigns multiple receipt books, rejects overlapping pages and records a return', async ({ page }) => {
-  const { slug, tenantId } = await setupAdmin(page);
+  const { slug, tenantId, adminMobile } = await setupAdmin(page);
   await page.goto(`/en/t/${slug}/receipt-books`);
+  const receiver = page.getByTestId('receipt-book-receiver');
+  await receiver.fill('missing receiver');
+  await expect(page.getByText('No matches')).toBeVisible();
+  await receiver.fill(adminMobile);
+  await page.getByRole('option', { name: /দাতা অ্যাডমিন/ }).click();
+  await expect(receiver).toHaveValue('দাতা অ্যাডমিন');
   const assign = async (number: string, from: string, to: string) => {
     await page.getByLabel('Book number').fill(number);
     await page.getByLabel('Page from').fill(from);

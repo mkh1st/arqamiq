@@ -90,11 +90,13 @@ async function setupAdminWithDonor(page: Page) {
   await page.getByTestId('add-donor-btn').click();
   await page.getByTestId('donor-form-name').fill('Haji Abdul Karim');
   await page.getByTestId('donor-form-nameBn').fill('হাজী আব্দুল করিম');
+  const donorMobile = mobile();
+  await page.getByTestId('donor-form-mobile').fill(donorMobile);
   await page.getByTestId('donor-form-submit').click();
   await expect(page.getByTestId('donor-pin-sheet')).toBeVisible();
   await page.getByTestId('donor-pin-done-btn').click();
 
-  return { slug, tenantId: String(ten!.id), userId: String(usr!.id) };
+  return { slug, tenantId: String(ten!.id), userId: String(usr!.id), donorMobile };
 }
 
 test('pledge creation, 12-cell matrix, partial + advance payment + receipt link, amount update, reversal & pause', async ({
@@ -106,7 +108,7 @@ test('pledge creation, 12-cell matrix, partial + advance payment + receipt link,
     if (msg.type() === 'error') consoleErrors.push(msg.text());
   });
 
-  const { slug, tenantId } = await setupAdminWithDonor(page);
+  const { slug, tenantId, donorMobile } = await setupAdminWithDonor(page);
   const vw = page.viewportSize()!.width;
   const isDesktop = vw >= 1024;
   const curYm = dhakaToday().slice(0, 7);
@@ -137,6 +139,14 @@ test('pledge creation, 12-cell matrix, partial + advance payment + receipt link,
   // 1. Create a monthly pledge starting curYm with amount 500
   await page.getByTestId('add-pledge-btn').click();
   await expect(page.getByTestId('bottom-sheet')).toBeVisible();
+  const donorPicker = page.getByTestId('pledge-create-donor');
+  await donorPicker.fill('D-0001');
+  await expect(page.getByRole('option', { name: /D-0001/ })).toBeVisible();
+  await donorPicker.fill(donorMobile);
+  await expect(page.getByRole('option', { name: /হাজী আব্দুল করিম/ })).toBeVisible();
+  await donorPicker.press('Enter');
+  await expect(donorPicker).toHaveValue(/হাজী আব্দুল করিম.*D-0001/);
+  await expect(donorPicker).toHaveAttribute('aria-expanded', 'false');
   await page.getByTestId('pledge-create-amount').fill('500');
   await page.getByTestId('pledge-create-start').fill(curYm);
   await page.getByTestId('pledge-create-submit').click();

@@ -4,6 +4,7 @@ import { useActionState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SearchablePicker } from '@/components/ui/searchable-picker';
 import { elevateAccessAction, exitAccessAction, startAccessAction } from '@/server/admin/impersonation';
 
 interface Target {
@@ -11,6 +12,7 @@ interface Target {
   tenant: string;
   userId: string;
   user: string;
+  mobile: string | null;
 }
 
 export function StartAccessForm({ targets }: { targets: Target[] }) {
@@ -18,16 +20,12 @@ export function StartAccessForm({ targets }: { targets: Target[] }) {
   const [state, submit, pending] = useActionState(startAccessAction, true);
   return (
     <form action={submit} className="grid max-w-lg gap-3 rounded-xl border p-4">
-      <label className="grid gap-1">
-        {t('member')}
-        <select name="member" className="min-h-12 rounded-md border bg-white px-2" required>
-          <option value="">{t('select')}</option>
-          {targets.map((target) => {
-            const key = `${target.tenantId}:${target.userId}`;
-            return <option value={key} key={key}>{target.tenant} · {target.user}</option>;
-          })}
-        </select>
-      </label>
+      <SearchablePicker label={t('member')} name="member" required
+        options={targets.map((target) => ({
+          id: `${target.tenantId}:${target.userId}`,
+          label: `${target.tenant} · ${target.user}`,
+          detail: target.mobile,
+        }))} />
       <label className="grid gap-1">
         {t('reason')}
         <Input name="reason" required minLength={10} maxLength={500} />

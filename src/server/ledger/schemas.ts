@@ -126,6 +126,7 @@ export const transactionCursorSchema = z.object({
 });
 
 export const transactionsFilterSchema = z.object({
+  search: optionalNullableText(100),
   fundId: optionalNullableText(64),
   headId: optionalNullableText(64),
   type: z.enum(TRANSACTION_TYPE_FILTERS).optional().default('all'),

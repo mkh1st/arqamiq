@@ -1,4 +1,5 @@
 import { createClient } from '@libsql/client';
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 
 /**
@@ -212,16 +213,29 @@ test('admin edits a profile, keeps old URLs working, and sees only allowed audit
   const [tenant] = await rows('SELECT id, created_by FROM tenants WHERE slug = ?', [oldSlug]);
   const id = String(tenant!.id);
   const owner = String(tenant!.created_by);
-  const attachmentId = `logo-${tag}`;
-  await rows(`INSERT INTO attachments (id,tenant_id,entity_type,entity_id,r2_key,mime,size_bytes,uploaded_by,created_at)
-    VALUES (?,?,'tenant',?,?,'image/png',100,?,?)`, [attachmentId, id, id, `${id}/2026/11/01GZ0000000000000000000000.png`, owner, Date.now()]);
-
   await page.goto(`/en/t/${oldSlug}/settings`);
   await page.getByTestId('settings-nav-profile').click();
+  const logo = page.getByTestId('institution-logo-file');
+  const samplePng = async (color: string) => Buffer.from(await page.evaluate((fill) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = fill;
+    context.fillRect(0, 0, 64, 64);
+    return canvas.toDataURL().split(',')[1]!;
+  }, color), 'base64');
+  await logo.setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: await samplePng('#123456') });
+  await expect(page.getByText('Institution logo updated.')).toBeVisible();
+  const first = await (await page.request.get(`/api/institution-logo/${oldSlug}`)).body();
+  await logo.setInputFiles({ name: 'new-logo.png', mimeType: 'image/png', buffer: await samplePng('#ffe080') });
+  await expect.poll(async () => (await (await page.request.get(`/api/institution-logo/${oldSlug}`)).body()).equals(first)).toBe(false);
+  const [stored] = await rows('SELECT logo_key FROM tenants WHERE id = ?', [id]);
+  expect(stored?.logo_key).toBe(`${id}/branding/logo.webp`);
+  await expect.poll(() => page.getByTestId('institution-logo-preview').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(64);
   await page.locator('input[name=name]').fill('Corrected institution');
   await page.locator('input[name=address]').fill('Corrected address');
   await page.locator('input[name=slug]').fill(newSlug);
-  await page.locator('select[name=logoAttachmentId]').selectOption(attachmentId);
   await page.getByRole('button', { name: 'Save profile' }).click();
   await expect(page).toHaveURL(`/en/t/${newSlug}/settings/profile?saved=1`);
   await expect(page.getByText('Profile saved.')).toBeVisible();
@@ -229,8 +243,25 @@ test('admin edits a profile, keeps old URLs working, and sees only allowed audit
   await page.goto(`/en/t/${oldSlug}/settings/profile?test=1`);
   await expect(page).toHaveURL(`/en/t/${newSlug}/settings/profile?test=1`);
   await expect(page.locator('input[name=address]')).toHaveValue('Corrected address');
-  await expect(page.getByText('Keep current logo')).toBeAttached();
-  await expect(page.getByRole('link', { name: 'View current logo' })).toHaveAttribute('href', /X-Amz-Signature=/);
+  await expect(page.getByTestId('shell-brand-mark')).toHaveAttribute('src', `/api/institution-logo/${newSlug}`);
+  const renamedLogo = await page.request.get(`/api/institution-logo/${newSlug}`);
+  expect(renamedLogo.ok()).toBe(true);
+  expect(renamedLogo.headers()['content-disposition']).toContain(`${newSlug}.webp`);
+
+  await page.goto(`/en/t/${newSlug}/entry`);
+  await page.getByTestId('head-chip-DONATION').click();
+  await page.getByTestId('quick-amount-500').click();
+  await page.getByTestId('entry-review-btn').click();
+  await page.getByTestId('entry-confirm-btn').click();
+  await page.getByTestId('entry-view-receipt-link').click();
+  const receiptLogo = page.getByTestId('receipt-institution-logo');
+  await expect.poll(() => receiptLogo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(64);
+  await page.emulateMedia({ media: 'print' });
+  await expect(receiptLogo).toBeVisible();
+  await page.emulateMedia({ media: 'screen' });
+  const [pdf] = await Promise.all([page.waitForEvent('download'), page.getByTestId('receipt-pdf-btn').click()]);
+  expect((await readFile((await pdf.path())!)).includes(Buffer.from('/Subtype /Image'))).toBe(true);
+  await page.goto(`/en/t/${newSlug}/settings/profile`);
 
   const secret = `test-sensitive-value-${tag}`;
   await rows(`INSERT INTO audit_logs (id, tenant_id, actor_user_id, action, after, created_at)
@@ -238,7 +269,8 @@ test('admin edits a profile, keeps old URLs working, and sees only allowed audit
   await page.getByTestId('settings-nav-audit').click();
   await expect(page.getByRole('heading', { name: 'test.private.event' })).toBeVisible();
   expect(await page.content()).not.toContain(secret);
-  await page.locator('select[name=actor]').selectOption(owner);
+  await page.getByTestId('audit-actor-picker').fill('Test Founder');
+  await page.getByRole('option', { name: /Test Founder/ }).click();
   await page.locator('select[name=action]').selectOption('tenant.profile.update');
   await page.getByRole('button', { name: 'Apply filters' }).click();
   await expect(page.getByRole('heading', { name: 'Institution profile updated' })).toBeVisible();

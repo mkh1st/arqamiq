@@ -27,6 +27,12 @@ export async function readProfile(d: Db, tenantId: string): Promise<InstitutionP
   return row;
 }
 
+export async function readPublishedLogo(d: Db, slug: string) {
+  const [row] = await d.select({ tenantId: tenants.id, key: tenants.logoKey })
+    .from(tenants).where(eq(tenants.slug, slug)).limit(1);
+  return row ?? null;
+}
+
 export async function writeProfile(d: Db, tenantId: string, profile: InstitutionProfile, previousSlug: string): Promise<boolean> {
   if (profile.slug !== previousSlug) {
     const owner = await findSlugOwner(d, profile.slug);

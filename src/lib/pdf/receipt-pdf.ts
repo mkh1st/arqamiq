@@ -1,3 +1,4 @@
+import { loadPdfImage } from './pdf-image';
 import type { Content, TDocumentDefinitions, TFontContainer } from 'pdfmake/interfaces';
 import { amountInWords } from '@/lib/bn-words';
 import { displayName } from '@/lib/display-name';
@@ -45,6 +46,7 @@ export function buildReceiptDocDefinition(
   shareUrl: string,
   labels: ReceiptPdfLabels,
   attachmentImage?: string,
+  logoImage?: string,
 ): TDocumentDefinitions {
   const inst = displayName({ name: receipt.institutionName, nameBn: receipt.institutionNameBn }, locale);
   const fund = displayName({ name: receipt.fundName, nameBn: receipt.fundNameBn }, locale);
@@ -130,6 +132,7 @@ export function buildReceiptDocDefinition(
   ]);
 
   const content: Content[] = [
+    ...(logoImage ? [{ image: logoImage, fit: [45, 45] as [number, number], alignment: 'center' as const, margin: [0, 0, 0, 5] as [number, number, number, number] }] : []),
     { text: receiptText(inst), fontSize: 15, alignment: 'center', color: '#134e35', margin: [0, 0, 0, 2] },
     { text: receiptText(receipt.institutionAddress), fontSize: 9, alignment: 'center', color: '#475569', margin: [0, 0, 0, 8] },
     {
@@ -248,26 +251,6 @@ async function loadBengaliFontBase64(): Promise<string> {
   return cachedFontBase64;
 }
 
-async function loadReceiptImage(src: string): Promise<string> {
-  const response = await fetch(src);
-  if (!response.ok) throw new Error('Receipt attachment could not be loaded');
-  const image = await createImageBitmap(await response.blob());
-  try {
-    const scale = Math.min(1, 480 / Math.max(image.width, image.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Receipt attachment could not be converted');
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/jpeg', 0.75);
-  } finally {
-    image.close();
-  }
-}
-
 /** Triggers a browser download from a generated Blob. */
 export function triggerBlobDownload(blob: Blob, filename: string): void {
   const blobUrl = URL.createObjectURL(blob);
@@ -292,11 +275,12 @@ export async function generateReceiptPdfBlob(
   labels: ReceiptPdfLabels,
   attachmentImage?: string,
 ): Promise<Blob> {
-  const [pdfMakeMod, fontBase64, helvetica] = await Promise.all([
+  const [pdfMakeMod, fontBase64, helvetica, logoImage] = await Promise.all([
     import('pdfmake/build/pdfmake'),
     loadBengaliFontBase64(),
     // @ts-expect-error pdfmake does not declare its standard-font browser containers.
     import('pdfmake/build/standard-fonts/Helvetica.js') as Promise<{ default: TFontContainer }>,
+    receipt.institutionLogoSrc ? loadPdfImage(receipt.institutionLogoSrc).catch(() => undefined) : undefined,
   ]);
 
   const pdfMake = (pdfMakeMod.default ?? pdfMakeMod) as typeof import('pdfmake');
@@ -312,7 +296,7 @@ export async function generateReceiptPdfBlob(
     },
   });
 
-  const def = buildReceiptDocDefinition(receipt, locale, shareUrl, labels, attachmentImage);
+  const def = buildReceiptDocDefinition(receipt, locale, shareUrl, labels, attachmentImage, logoImage);
   return pdfMake.createPdf(def).getBlob();
 }
 
@@ -324,7 +308,7 @@ export async function downloadReceiptPdf(
   labels: ReceiptPdfLabels,
   attachmentSrc?: string,
 ): Promise<{ attachmentMissing: boolean }> {
-  const attachmentImage = attachmentSrc ? await loadReceiptImage(attachmentSrc).catch(() => undefined) : undefined;
+  const attachmentImage = attachmentSrc ? await loadPdfImage(attachmentSrc).catch(() => undefined) : undefined;
   const blob = await generateReceiptPdfBlob(receipt, locale, shareUrl, labels, attachmentImage);
   triggerBlobDownload(blob, `${receipt.receiptNo}.pdf`);
   return { attachmentMissing: !!attachmentSrc && !attachmentImage };

@@ -3,6 +3,7 @@ import { getFormatter, getTranslations } from 'next-intl/server';
 import { SettingsNav } from '@/components/settings/settings-nav';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SearchablePicker } from '@/components/ui/searchable-picker';
 import { EmptyState } from '@/components/ui/states';
 import { AUDIT_PAGE_SIZE } from '@/db/repo';
 import { Link } from '@/i18n/navigation';
@@ -53,16 +54,13 @@ export default async function InstitutionAuditPage({ params, searchParams }: {
       <SettingsNav slug={ctx.tenant.slug} />
       <Link href={`${route}?action=impersonation`} className="inline-flex min-h-11 items-center text-brand underline">{access('log')}</Link>
       <form method="get" className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2">
-        <label className="grid min-w-0 gap-1 text-sm font-medium">
-          {t('actor')}
-          <select name="actor" defaultValue={actor} className="min-h-11 min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-base">
-            <option value="">{t('allActors')}</option>
-            {actor && !members.some((member) => member.userId === actor) && <option value={actor}>{actor}</option>}
-            {[...members].sort((a, b) => a.name.localeCompare(b.name)).map((member) => (
-              <option key={member.userId} value={member.userId}>{member.name}</option>
-            ))}
-          </select>
-        </label>
+        <SearchablePicker label={t('actor')} name="actor" defaultValue={actor} testId="audit-actor-picker"
+          options={[
+            { id: '', label: t('allActors') },
+            ...(actor && !members.some((member) => member.userId === actor) ? [{ id: actor, label: actor }] : []),
+            ...[...members].sort((a, b) => a.name.localeCompare(b.name))
+              .map((member) => ({ id: member.userId, label: member.name, detail: member.mobile })),
+          ]} />
         <label className="grid min-w-0 gap-1 text-sm font-medium">
           {t('action')}
           <select name="action" defaultValue={action} className="min-h-11 min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-base">

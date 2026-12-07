@@ -1,4 +1,4 @@
-import { ArrowLeftRight, BarChart3, Building2, CalendarCheck, Ellipsis, HandCoins, Home, Landmark, ListOrdered, MessageSquare, Package, Paperclip, Plus, QrCode, Settings, User, Users } from 'lucide-react';
+import { ArrowLeftRight, BarChart3, Building2, CalendarCheck, Ellipsis, HandCoins, Home, Landmark, ListOrdered, MessageSquare, Package, Plus, QrCode, Settings, User, Users } from 'lucide-react';
 import { WorkspaceLink } from '@/components/layout/workspace-link';
 import { getTranslations } from 'next-intl/server';
 import type { AppLocale } from '@/i18n/routing';
@@ -34,7 +34,6 @@ export async function BottomNav({ slug, role, modules, locale }: {
     { key: 'loans', Icon: HandCoins, label: t('shell.loans'), allowed: canManage && modules.loans },
     { key: 'bank', Icon: Landmark, label: t('shell.bank'), allowed: canManage },
     { key: 'payments', Icon: QrCode, label: t('shell.payments'), allowed: modules.online_pay },
-    { key: 'uploads', Icon: Paperclip, label: t('shell.uploads'), allowed: true },
     { key: 'receipt-books', Icon: ListOrdered, label: t('receiptBooks.title'), allowed: true },
     { key: 'transfers', Icon: ArrowLeftRight, label: t('shell.transfers'), allowed: isAdmin && modules.transfers },
     { key: 'feedback', Icon: MessageSquare, label: t('feedback.title'), allowed: canManage },

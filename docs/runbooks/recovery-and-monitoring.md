@@ -1,6 +1,6 @@
 # ArqamiQ — Production Recovery, Capacity Envelope & Monitoring Runbook
 
-> Last updated: 2026-12-03 (P13-S07)
+> Last updated: 2026-12-04 (P13-S07)
 
 ## 1. Approved v1 Launch Envelope & Recovery Targets (`D20`)
 
@@ -46,16 +46,17 @@
 
 ## 4. Turso Point-in-Time Restore Drill (Isolated Target)
 
-Never restore over the live database in place:
-1. Create an isolated restore database from Turso PITR/backup at timestamp `T`:
+Rehearse on a staging database seeded with synthetic data. Use separate credentials for the source staging database and the restore target, and verify the application is pointing to staging before writing fixtures.
+1. Record the expected balance, receipt and attachment counts, capture timestamp `T`, and post another staging entry after `T`. Restore the staging source into a new Turso database. [Turso point-in-time recovery](https://docs.turso.tech/features/point-in-time-recovery)
    ```bash
-   turso db create arqamiq-restore-check --from-db <live-db> --timestamp "<ISO-UTC>"
+   turso db create arqamiq-restore-check --from-db <staging-db> --timestamp "<ISO-UTC>"
    ```
 2. Point an isolated verification shell (with `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` for `arqamiq-restore-check` only) and verify:
    - `npm run db:migrate` completes without weakening triggers.
    - Run `runIntegrityChecks` (`POST /api/cron/integrity` on staging or script) → `alertsCreated === 0`, `completed === true`.
    - Spot-check `v_fund_balances`, latest `receipts`, and `attachments` counts against expected pre-incident state.
-3. Promote `arqamiq-restore-check` by updating `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` in Vercel after maintenance-mode verification.
+   - Confirm the entry posted after `T` is absent from the restore.
+3. Switch only the isolated staging deployment to the restored database and record elapsed recovery time. Switching production during a real incident requires separate approval.
 
 ---
 
@@ -65,8 +66,8 @@ Never restore over the live database in place:
 2. **Post-restore verification**:
    - After a Turso restore to timestamp `T`, compare `attachments.r2_key` rows in the restored DB against objects present in the R2 bucket (`HeadObject` / `ListObjectsV2` prefix scan).
    - Objects uploaded *after* `T` may exist in R2 as unreferenced blobs (harmless).
-   - Rows in `attachments` whose R2 key returns `404` indicate R2 deletion/drift after `T` → restore from R2 versioning/backup or mark affected vouchers for staff re-upload.
-3. **R2 versioning**: Enable R2 bucket object versioning before onboarding live tenants so accidental deletes can be recovered within the `RPO <= 24h` window.
+   - Rows in `attachments` whose R2 key returns `404` indicate R2 deletion or drift. Restore the object from the backup bucket under its original key and verify its bytes and MIME type. If the backup is missing, mark the affected vouchers for staff re-upload.
+3. **Backup retention**: Keep attachment copies in a separate private backup bucket and verify that the latest recoverable copy meets `RPO <= 24h`. R2 does not implement S3 bucket versioning. Bucket locks can protect retained copies from deletion or overwrite. [R2 S3 compatibility](https://developers.cloudflare.com/r2/api/s3/api/) · [R2 bucket locks](https://developers.cloudflare.com/r2/buckets/bucket-locks/)
 
 ---
 

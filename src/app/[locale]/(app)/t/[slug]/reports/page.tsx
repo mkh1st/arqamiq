@@ -3,7 +3,8 @@ import { ReportsView } from '@/components/reports/reports-view';
 import { ErrorState } from '@/components/ui/states';
 import { displayName } from '@/lib/display-name';
 import { getAuth } from '@/server/auth/auth';
-import { getCtx } from '@/server/auth/ctx';
+import { institutionLogoUrl } from '@/lib/institution-logo';
+import { getCtx, tenantDb } from '@/server/auth/ctx';
 import { LEDGER_ERROR_CODES, type LedgerErrorCode } from '@/server/ledger/error-codes';
 import {
   loadReportsWorkspace,
@@ -54,7 +55,7 @@ export default async function TenantReportsPage({
   const rawHide = firstStr(sp.hideReversed);
   const hideReversed = rawHide === '0' || rawHide === 'false' ? false : true;
 
-  const res = await loadReportsWorkspace(ctx, { db, client }, {
+  const [res, profile] = await Promise.all([loadReportsWorkspace(ctx, { db, client }, {
     report,
     range,
     dateFrom: firstStr(sp.from) || null,
@@ -63,7 +64,7 @@ export default async function TenantReportsPage({
     year,
     hideReversed,
     locale: lang,
-  });
+  }), tenantDb(ctx).institutionProfile()]);
 
   const isCollector = ctx.role === 'collector';
   const institutionName = displayName({ name: ctx.tenant.name, nameBn: ctx.tenant.nameBn }, lang);
@@ -84,6 +85,7 @@ export default async function TenantReportsPage({
           slug={ctx.tenant.slug}
           locale={lang}
           institutionName={institutionName}
+          logoSrc={profile.logoKey ? institutionLogoUrl(ctx.tenant.slug) : undefined}
           initialData={res.data}
         />
       ) : (

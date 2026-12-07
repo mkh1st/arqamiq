@@ -43,7 +43,7 @@ export async function saveAttachmentAction(slug: string, input: unknown): Promis
 
   if (result.ok) {
     const locale = await getLocale();
-    revalidatePath(`/${locale}/t/${ctx.tenant.slug}/uploads`);
+    revalidatePath(`/${locale}/t/${ctx.tenant.slug}`, 'layout');
   }
   return result;
 }

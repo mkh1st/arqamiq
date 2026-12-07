@@ -5,7 +5,6 @@ import { useActionState, useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SkeletonLine } from '@/components/ui/states';
-import { Link } from '@/i18n/navigation';
 import { createInstitutionAction, updateInstitutionAction } from '@/server/tenants/actions';
 import { INSTITUTION_TYPES, type InstitutionType } from '@/server/tenants/presets';
 
@@ -20,8 +19,6 @@ interface ProfileOptions {
   address: string;
   writable: boolean;
   saved: boolean;
-  logos: { id: string; label: string }[];
-  hasLogo: boolean;
   version: string;
 }
 
@@ -95,28 +92,7 @@ export function InstitutionForm({ defaultMobile, profile }: { defaultMobile: str
         {!profile && row('email', { type: 'email', maxLength: 254, autoCapitalize: 'none', autoComplete: 'email' })}
         {row('address', { maxLength: 300, required: true, autoComplete: 'street-address' })}
         {row('slug', { maxLength: profile ? 64 : 40, required: Boolean(profile), spellCheck: false, autoCapitalize: 'none', dir: 'ltr' }, !profile)}
-        {profile && (
-          <>
-            <p className="-mt-2 text-sm text-slate-600">{t('profile.slugHint')}</p>
-            <div>
-              <label htmlFor={`${uid}-logo`} className="mb-1 block text-sm font-medium">{t('profile.logo')}</label>
-              <select
-                id={`${uid}-logo`}
-                name="logoAttachmentId"
-                defaultValue={state?.values?.logoAttachmentId ?? ''}
-                aria-invalid={Boolean(err('logoAttachmentId'))}
-                aria-describedby={err('logoAttachmentId') ? `${uid}-logo-error` : undefined}
-                className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base"
-              >
-                <option value="">{t(profile.hasLogo ? 'profile.keepLogo' : 'profile.noLogo')}</option>
-                {profile.hasLogo && <option value="remove">{t('profile.removeLogo')}</option>}
-                {profile.logos.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-              </select>
-              {err('logoAttachmentId') && <p id={`${uid}-logo-error`} className="mt-1 text-sm text-rose-700">{err('logoAttachmentId')}</p>}
-              <Link href={`/t/${profile.slug}/uploads`} className="inline-flex min-h-11 items-center rounded text-sm text-brand underline underline-offset-4">{t('profile.uploadLogo')}</Link>
-            </div>
-          </>
-        )}
+        {profile && <p className="-mt-2 text-sm text-slate-600">{t('profile.slugHint')}</p>}
         <Button type="submit" className="h-12 w-full text-base" disabled={pending || (profile && !profile.writable)} aria-busy={pending}>
           {profile ? t(pending ? 'profile.pending' : 'profile.submit') : t(pending ? 'pending' : 'submit')}
         </Button>

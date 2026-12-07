@@ -76,8 +76,8 @@ test('AppShell responsive nav: BottomNav (<1024px) & sidebar (>=1024px), Money +
     await expect(page.getByTestId('desktop-sidebar')).toBeVisible();
     await expect(page.getByTestId('bottom-nav')).toBeHidden();
     await expect(page.getByTestId('side-home')).toHaveAttribute('aria-current', 'page');
-    await page.getByTestId('side-uploads').click();
-    await expect(page).toHaveURL(new RegExp(`/bn/t/${slug}/uploads$`));
+    await page.getByTestId('side-transactions').click();
+    await expect(page).toHaveURL(new RegExp(`/bn/t/${slug}/transactions$`));
   } else {
     await expect(page.getByTestId('bottom-nav')).toBeVisible();
     await expect(page.getByTestId('desktop-sidebar')).toBeHidden();
@@ -117,5 +117,5 @@ test('AppShell responsive nav: BottomNav (<1024px) & sidebar (>=1024px), Money +
     await expect(sheet).toHaveCount(0);
   }
 
-  expect(await violations(), 'no CSP violations across shell, bottom sheet, and uploads navigation').toEqual([]);
+  expect(await violations(), 'no CSP violations across shell, bottom sheet, and transaction navigation').toEqual([]);
 });

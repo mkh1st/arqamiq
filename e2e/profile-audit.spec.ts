@@ -101,7 +101,8 @@ for (const viewport of [
     await assertResponsiveTouchAndClean(page, consoleErrors);
     expect(await page.content()).not.toContain(secret);
 
-    await page.locator('select[name=actor]').selectOption(ownerId);
+    await page.getByTestId('audit-actor-picker').fill('Profile Admin');
+    await page.getByRole('option', { name: /Profile Admin/ }).click();
     await page.locator('select[name=action]').selectOption('tenant.profile.update');
     await page.getByRole('button', { name: 'Apply filters' }).click();
     await expect(page.getByRole('heading', { name: 'Institution profile updated' })).toBeVisible();

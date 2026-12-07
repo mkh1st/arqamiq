@@ -26,6 +26,7 @@ import { BottomSheet } from '@/components/layout/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Money } from '@/components/ui/money';
+import { SearchablePicker } from '@/components/ui/searchable-picker';
 import { EmptyState, ErrorState } from '@/components/ui/states';
 import { AttachmentPicker, type UploadedAttachment } from '@/components/upload/attachment-picker';
 import { Link, useRouter } from '@/i18n/navigation';
@@ -169,7 +170,6 @@ export function PledgesView({
   const router = useRouter();
 
   const searchId = useId();
-  const donorFieldId = useId();
   const fundFieldId = useId();
   const headFieldId = useId();
   const subtypeFieldId = useId();
@@ -1138,23 +1138,17 @@ export function PledgesView({
           {cErr && <ErrorState title={cErr} />}
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor={donorFieldId} className="text-sm font-medium text-slate-800">
-              {t('createSheet.donorLabel')}
-            </label>
-            <select
-              id={donorFieldId}
-              data-testid="pledge-create-donor"
+            <SearchablePicker
+              label={t('createSheet.donorLabel')}
+              testId="pledge-create-donor"
               value={cDonorId}
-              onChange={(e) => setCDonorId(e.target.value)}
-              className={selectClass}
-            >
-              <option value="">{t('createSheet.selectDonor')}</option>
-              {data.donors.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {displayName(d, locale)} ({d.donorCode})
-                </option>
-              ))}
-            </select>
+              onChange={setCDonorId}
+              required
+              options={data.donors.map((donor) => ({
+                id: donor.id, label: `${displayName(donor, locale)} (${donor.donorCode})`,
+                detail: donor.mobile, search: [donor.name, donor.nameBn, donor.donorCode],
+              }))}
+            />
             {createFieldErr('donorId') && <p className="text-xs text-rose-700">{createFieldErr('donorId')}</p>}
           </div>
 

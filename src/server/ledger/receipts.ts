@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { createTenantDb, tables, type Ctx, type Db, type TenantDbDeps } from '@/db/repo';
 import * as schema from '@/db/schema';
 import { displayName } from '@/lib/display-name';
+import { institutionLogoUrl } from '@/lib/institution-logo';
 import { audit } from '@/server/audit';
 import { assertWritable, can, requireCan } from '@/server/auth/rbac';
 import { buildBanglaQrDisplays, type BanglaQrDisplayDto } from '@/server/payments/banglaqr';
@@ -26,6 +27,7 @@ export interface PublicReceiptGoodsDto {
 }
 
 export interface PublicReceiptDto {
+  institutionLogoSrc?: string;
   shareToken: string;
   receiptNo: string;
   entryDate: string;
@@ -89,7 +91,7 @@ async function hydrateReceiptRow(
 
   const [[tenant], fundRows, headRows, subtypeRows, pmRows, donorRows, [collector], allocRows, goodsRows, loanPartyRows, banglaQrRows] = await Promise.all([
     db
-      .select({ name: schema.tenants.name, nameBn: schema.tenants.nameBn, address: schema.tenants.address, defaultLocale: schema.tenants.defaultLocale })
+      .select({ name: schema.tenants.name, nameBn: schema.tenants.nameBn, address: schema.tenants.address, defaultLocale: schema.tenants.defaultLocale, slug: schema.tenants.slug, logoKey: schema.tenants.logoKey })
       .from(schema.tenants)
       .where(eq(schema.tenants.id, receipt.tenantId))
       .limit(1),
@@ -217,6 +219,7 @@ async function hydrateReceiptRow(
     isInKind: entry.isInKind,
     isVoided: receipt.voidedByEntryId !== null,
     institutionName: tenant.name,
+    ...(tenant.logoKey && { institutionLogoSrc: institutionLogoUrl(tenant.slug) }),
     institutionNameBn: tenant.nameBn,
     institutionAddress: tenant.address,
     fundName: fund?.name ?? '',

@@ -135,6 +135,10 @@
     "title": "ArqamiQ",
     "description": "Intelligent Ledger for Modern Institutions"
   },
+  "searchablePicker": {
+    "placeholder": "Type to search",
+    "empty": "No matches"
+  },
   "common": {
     "appName": "ArqamiQ",
     "language": {
@@ -366,6 +370,10 @@
       "noLogo": "No logo",
       "removeLogo": "Remove current logo",
       "uploadLogo": "Upload a logo image",
+      "replaceLogo": "Replace institution logo",
+      "logoUploading": "Uploading logo…",
+      "logoSaved": "Institution logo updated.",
+      "logoFailed": "Could not upload the logo. Try another image.",
       "imageOption": "Image uploaded {time} ({reference})",
       "submit": "Save profile",
       "pending": "Saving…"
@@ -681,6 +689,11 @@
     }
   },
   "transactions": {
+    "search": "Search",
+    "searchPlaceholder": "Donor name, mobile, receipt or slip number",
+    "attachment": "Attachment",
+    "closeAttachment": "Close attachment",
+    "slipNumber": "Slip: {number}",
     "title": "Transactions",
     "subtitleOwn": "Showing your own collections only",
     "newEntry": "New entry",
@@ -1095,7 +1108,7 @@
         "mobile": "Institution mobile",
         "address": "Address",
         "slug": "URL name",
-        "logoReference": "Logo reference"
+      "logoReference": "Logo reference"
       }
     },
     "modulesPage": {

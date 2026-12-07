@@ -65,14 +65,14 @@ test('shop preset: seeds single Business Fund and hides donors/transfers from si
   const vw = page.viewportSize()!.width;
   if (vw >= 1024) {
     await expect(page.getByTestId('desktop-sidebar')).toBeVisible();
-    await expect(page.getByTestId('side-uploads')).toBeVisible();
+    await expect(page.getByTestId('side-uploads')).toHaveCount(0);
     await expect(page.getByTestId('side-settings')).toBeVisible();
     await expect(page.getByTestId('side-donors')).toHaveCount(0);
     await expect(page.getByTestId('side-transfers')).toHaveCount(0);
   } else {
     await expect(page.getByTestId('bottom-nav')).toBeVisible();
     await page.getByTestId('nav-more').click();
-    await expect(page.getByTestId('more-uploads')).toBeVisible();
+    await expect(page.getByTestId('more-uploads')).toHaveCount(0);
     await expect(page.getByTestId('more-settings')).toBeVisible();
     await expect(page.getByTestId('more-donors')).toHaveCount(0);
     await expect(page.getByTestId('more-transfers')).toHaveCount(0);
@@ -123,13 +123,13 @@ test('madrasah preset (Bangla): defaults to madrasah, seeds 3 funds, and shows d
   if (vw >= 1024) {
     await expect(page.getByTestId('side-donors')).toBeVisible();
     await expect(page.getByTestId('side-transfers')).toBeVisible();
-    await expect(page.getByTestId('side-uploads')).toBeVisible();
+    await expect(page.getByTestId('side-uploads')).toHaveCount(0);
     await expect(page.getByTestId('side-settings')).toBeVisible();
   } else {
     await page.getByTestId('nav-more').click();
     await expect(page.getByTestId('more-donors')).toBeVisible();
     await expect(page.getByTestId('more-transfers')).toBeVisible();
-    await expect(page.getByTestId('more-uploads')).toBeVisible();
+    await expect(page.getByTestId('more-uploads')).toHaveCount(0);
     await expect(page.getByTestId('more-settings')).toBeVisible();
   }
 });

@@ -37,7 +37,7 @@ const txBan = [
 const dynamicDbImport = { selector: `ImportExpression[source.value=${dbImportRe}]`, message: 'Dynamic import of the database layer is forbidden here. Use src/db/repo or src/server/ledger.' };
 
 const config = [
-  { ignores: ['.ai/**', 'test-results/**', 'playwright-report/**', '.next/**', 'node_modules/**', 'drizzle/**', 'next-env.d.ts'] },
+  { ignores: ['.ai/**', 'test-results/**', 'playwright-report/**', '.next/**', 'node_modules/**', 'drizzle/**', 'next-env.d.ts', '.next-voucher-backup/**', '.codex-*/**', '.android-build/**', '.idea/**', 'android/**', 'aq-*/**', 'node-compile-cache/**', 'playwright-transform-cache/**', 'tsx-*/**'] },
   ...nextVitals,
   ...nextTs,
   {

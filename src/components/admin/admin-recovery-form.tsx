@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import type { PlatformTenantAdminSummary } from '@/db/repo';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SearchablePicker } from '@/components/ui/searchable-picker';
 import { resetInstAdminPasswordAction, type AdminRecoveryResult } from '@/server/admin/actions';
 
 export function AdminRecoveryForm({
@@ -66,23 +67,9 @@ export function AdminRecoveryForm({
               </p>
             </>
           ) : (
-            <div className="space-y-1.5">
-              <label htmlFor={`recovery-admin-${tenantId}`} className="block text-sm font-medium text-slate-900">
-                {t('targetLabel')}
-              </label>
-              <select
-                id={`recovery-admin-${tenantId}`}
-                name="targetUserId"
-                required
-                className="h-12 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900"
-              >
-                {admins.map((a) => (
-                  <option key={a.userId} value={a.userId}>
-                    {a.mobile ? `${a.name} (${a.mobile})` : a.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SearchablePicker label={t('targetLabel')} name="targetUserId" required
+              defaultValue={admins[0]?.userId}
+              options={admins.map((a) => ({ id: a.userId, label: a.name, detail: a.mobile }))} />
           )}
 
           <div className="space-y-1.5">

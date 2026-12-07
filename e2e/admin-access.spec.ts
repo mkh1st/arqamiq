@@ -46,7 +46,8 @@ test('tenant-scoped admin access requires password elevation, records both ident
     await signUp(admin, adminEmail, 'Platform operator');
     await rows('UPDATE users SET is_super_admin = 1 WHERE email = ?', [adminEmail]);
     await admin.goto('/en/admin/access');
-    await admin.getByRole('combobox', { name: 'Institution and staff member' }).selectOption({ label: `Access Org ${tag} · Support target` });
+    await admin.getByRole('combobox', { name: 'Institution and staff member' }).fill(`Access Org ${tag}`);
+    await admin.getByRole('option', { name: `Access Org ${tag} · Support target` }).click();
     await admin.getByLabel('Reason').fill('Investigate a support request');
     await admin.getByRole('button', { name: 'Start read-only access' }).click();
     await expect(admin).toHaveURL(new RegExp(`/en/t/${slug}$`));

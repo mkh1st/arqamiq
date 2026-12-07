@@ -1,6 +1,8 @@
 import { getMessages, getTranslations } from 'next-intl/server';
 import { LocalizedImpersonationBanner } from '@/components/admin/localized-impersonation';
 import { displayName } from '@/lib/display-name';
+import { institutionLogoUrl } from '@/lib/institution-logo';
+import { createTenantDb } from '@/db/repo';
 import { getAuth } from '@/server/auth/auth';
 import { currentAccess, resolveRequestCtx } from '@/server/auth/request-scope';
 import { currentUser } from '@/server/auth/session';
@@ -17,13 +19,17 @@ export async function WorkspaceLayout({ children, params }: {
   const viewUser = access?.access?.target ?? user;
   const scope = access?.access ? await resolveRequestCtx(user, access.access.slug) : null;
   const [available, t] = await Promise.all([
-    access ? (scope ? [{ ...scope.tenant, role: scope.role }] : []) : listMyInstitutions(getAuth().db, user.id),
+    access
+      ? (scope ? createTenantDb(scope, getAuth()).institutionProfile().then((p) =>
+        [{ ...scope.tenant, role: scope.role, hasLogo: !!p.logoKey }]) : [])
+      : listMyInstitutions(getAuth().db, user.id),
     getTranslations(),
   ]);
-  const institutions = available.map(({ slug, name, nameBn, role }) => ({
+  const institutions = available.map(({ slug, name, nameBn, role, hasLogo }) => ({
     slug,
     label: displayName({ name, nameBn }, lang),
     roleLabel: t(`tenant.roles.${role}`),
+    logoSrc: hasLogo ? institutionLogoUrl(slug) : undefined,
   }));
 
   const messages = access ? await getMessages() : null;

@@ -209,7 +209,7 @@ describe('P5-S01 settings: funds & D13 restricted guard', () => {
       amount: 100_000,
       entryDate: '2026-11-27',
       idempotencyKey: '01JBSET0000000000000000001',
-    });
+    }, { now: new Date('2026-11-27T06:00:00Z') });
     expect(post.ok).toBe(true);
     if (!post.ok) return;
 
@@ -246,7 +246,7 @@ describe('P5-S01 settings: funds & D13 restricted guard', () => {
       entryId: post.data.entry.id,
       reason: 'Testing fund lock after reversal',
       idempotencyKey: '01JBSET0000000000000000002',
-    });
+    }, { now: new Date('2026-11-27T06:00:00Z') });
     expect(rev.ok).toBe(true);
 
     const stillBlocked = await updateFund(adminA, { db, client }, {
@@ -319,7 +319,7 @@ describe('P5-S01 settings: heads, sub-types, entry-form hiding & system head pro
       amount: 50_000,
       entryDate: '2026-11-27',
       idempotencyKey: '01JBSET0000000000000000003',
-    });
+    }, { now: new Date('2026-11-27T06:00:00Z') });
     expect(posted.ok).toBe(true);
 
     // Edit head to global scope + update subtype

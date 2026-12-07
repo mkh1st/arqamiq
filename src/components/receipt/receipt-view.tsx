@@ -90,6 +90,11 @@ export async function ReceiptView({
         )}
 
         <header className="flex flex-col items-center gap-1 border-b border-dashed border-slate-200 pb-4 text-center">
+          {receipt.institutionLogoSrc && (
+            // eslint-disable-next-line @next/next/no-img-element -- Institution logos are already compressed.
+            <img src={receipt.institutionLogoSrc} alt="" width={56} height={56} data-testid="receipt-institution-logo"
+              className="mb-1 size-14 object-contain" />
+          )}
           <div className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand">
             <ShieldCheck aria-hidden="true" className="size-3.5" />
             <span>{t('verifiedLabel')}</span>

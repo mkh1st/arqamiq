@@ -175,11 +175,13 @@ export function ReportsView({
   slug,
   locale,
   institutionName,
+  logoSrc,
   initialData,
 }: {
   slug: string;
   locale: 'bn' | 'en';
   institutionName?: string;
+  logoSrc?: string;
   initialData: ReportsWorkspaceDto;
 }) {
   const t = useTranslations('reports');
@@ -314,6 +316,7 @@ export function ReportsView({
       await downloadReportPdf(data, {
         locale,
         institutionName: institutionName ?? slug,
+        logoSrc,
         slug,
       });
       setExportFeedback({ kind: 'ok', text: t('exports.pdfSuccess') });

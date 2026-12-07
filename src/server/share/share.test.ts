@@ -156,7 +156,7 @@ async function setupTenant(tag: string, donorMobile: string): Promise<TenantFixt
     entryDate: '2026-11-27',
     donorId,
     idempotencyKey: `share-test-${tag}-${ts}`,
-  });
+  }, { now: new Date('2026-11-27T06:00:00Z') });
   if (!posted.ok || !posted.data.receipt) throw new Error('postEntry fixture failed');
 
   return {

@@ -7,7 +7,7 @@ import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
 import { AuthzError } from '@/server/auth/rbac';
 import { TenantError } from '@/db/repo';
-import { updateInstitutionProfile } from './profile';
+import { updateInstitutionProfile, uploadInstitutionLogo } from './profile';
 import { currentAccess } from '@/server/auth/request-scope';
 import { currentUser } from '@/server/auth/session';
 import { createInstitution } from './signup';
@@ -68,4 +68,15 @@ export async function updateInstitutionAction(slug: string, _prev: InstitutionFo
   revalidatePath('/', 'layout');
   redirect({ href: `/t/${result.slug}/settings/profile?saved=1`, locale: await getLocale() });
   return null;
+}
+
+export async function uploadInstitutionLogoAction(slug: string, data: FormData): Promise<boolean> {
+  const ctx = await getCtx(slug);
+  try {
+    const ok = await uploadInstitutionLogo(ctx, getAuth(), data.get('logo'));
+    if (ok) revalidatePath('/', 'layout');
+    return ok;
+  } catch {
+    return false;
+  }
 }

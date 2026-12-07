@@ -5,7 +5,7 @@ import { createTenantDb, tables, type Ctx, type InstitutionProfile, type TenantD
 import { audit } from '@/server/audit';
 import { assertWritable, requireRole } from '@/server/auth/rbac';
 import { isValidTenantR2Key } from '@/server/ledger/post';
-import { MIME_EXT } from '@/server/uploads/r2';
+import { MIME_EXT, readR2Env, signR2Url } from '@/server/uploads/r2';
 import { customSlug, optional, profileFields } from './schemas';
 
 const imageMimeTypes = ['image/png', 'image/jpeg', 'image/webp'] as const;
@@ -66,5 +66,35 @@ export async function updateInstitutionProfile(ctx: Ctx, deps: TenantDbDeps, inp
       });
     }
     return { ok: true as const, slug: after.slug };
+  });
+}
+
+export async function uploadInstitutionLogo(ctx: Ctx, deps: TenantDbDeps, file: unknown) {
+  requireRole(ctx, 'inst_admin');
+  assertWritable(ctx);
+  if (!(file instanceof File) || file.type !== 'image/webp' || file.size < 16 || file.size > 50 * 1024) {
+    return false;
+  }
+  const bytes = Buffer.from(await file.arrayBuffer());
+  if (bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WEBP'
+    || bytes.readUInt32LE(4) !== bytes.length - 8) return false;
+  const logoKey = `${ctx.tenant.id}/branding/logo.webp`;
+  const url = signR2Url(readR2Env(process.env), {
+    method: 'PUT', key: logoKey, contentType: 'image/webp', contentLength: bytes.length, expiresInSec: 60,
+  });
+  const response = await fetch(url, {
+    method: 'PUT', headers: { 'Content-Type': 'image/webp', 'Content-Length': String(bytes.length) },
+    body: new Uint8Array(bytes), redirect: 'error', signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) return false;
+  return createTenantDb(ctx, deps).write(async (w) => {
+    const before = await w.institutionProfile();
+    await w.updateInstitutionProfile({ ...before, logoKey }, before.slug);
+    await audit(w, ctx, {
+      action: 'tenant.logo.upload', entityType: 'tenant', entityId: ctx.tenant.id,
+      before: auditProfile(before),
+      after: { ...auditProfile({ ...before, logoKey }), checksum: createHash('sha256').update(bytes).digest('hex') },
+    });
+    return true;
   });
 }

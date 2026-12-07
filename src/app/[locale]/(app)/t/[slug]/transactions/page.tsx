@@ -29,6 +29,7 @@ export default async function TenantTransactionsPage({
     rawType === 'income' || rawType === 'expense' || rawType === 'reversal' ? rawType : 'all';
 
   const applied: AppliedFilters = {
+    search: firstStr(sp.q).slice(0, 100),
     fundId: firstStr(sp.fund),
     headId: firstStr(sp.head),
     type,
@@ -39,6 +40,7 @@ export default async function TenantTransactionsPage({
   const [options, pageRes] = await Promise.all([
     getTransactionFilterOptions(ctx, { db, client }),
     listTransactions(ctx, { db, client }, {
+      search: applied.search || null,
       fundId: applied.fundId || null,
       headId: applied.headId || null,
       type: applied.type,

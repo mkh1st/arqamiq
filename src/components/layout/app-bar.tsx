@@ -8,6 +8,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { AppLocale } from '@/i18n/routing';
 
 export interface BarInstitution {
+  logoSrc?: string;
   slug: string;
   label: string;
   roleLabel: string;
@@ -68,7 +69,7 @@ export function AppBar({ institutions, userName, locale, labels }: {
           onClick={() => setOpenPath(open ? null : pathname)}
           className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg text-left font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         >
-          <BrandMark testId="shell-brand-mark" className="size-8 shrink-0 rounded-lg" />
+          <BrandMark testId="shell-brand-mark" src={current?.logoSrc} className="size-8 shrink-0 rounded-lg object-contain" />
           <span data-testid="shell-title" className="truncate">{current ? current.label : labels.appName}</span>
           <ChevronDown aria-hidden className={`size-5 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>

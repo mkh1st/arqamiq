@@ -27,7 +27,7 @@ export default async function ReceiptBooksPage({ params }: { params: Promise<{ s
     <main className="mx-auto grid w-full max-w-3xl gap-4 p-4 sm:p-6">
       <h1 className="text-xl font-semibold">{t('title')}</h1>
       {canEdit && <ReceiptBookForm slug={ctx.tenant.slug} members={members.filter((member) => member.status === 'active')
-        .map(({ membershipId, name }) => ({ membershipId, name }))} />}
+        .map(({ membershipId, name, mobile }) => ({ membershipId, name, mobile }))} />}
       {books.length === 0 ? <p className="text-sm text-slate-600">{t('empty')}</p> : (
         <ul className="divide-y rounded-xl border bg-white">
           {books.map((book) => (

@@ -1,5 +1,7 @@
 import { createClient } from '@libsql/client';
 import { expect, test, type Page } from '@playwright/test';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { ulid } from '../src/lib/ulid';
 
 const PW = 'correct horse battery';
@@ -159,6 +161,22 @@ test('paginates >20 rows with load-more, filters cleanly, reverses entry into VO
     payerName: idx === 1 ? 'MISKIN_DONOR_ROW' : undefined,
   }));
   await seedPostedEntries(info, batch);
+  const attachmentId = ulid();
+  const fixture = join('node_modules', '.cache', 'arqamiq-e2e-r2');
+  await mkdir(fixture, { recursive: true });
+  const imageData = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 48;
+    canvas.height = 24;
+    return canvas.toDataURL('image/webp').split(',')[1]!;
+  });
+  const image = Buffer.from(imageData, 'base64');
+  const fixturePath = join(fixture, `${attachmentId}.webp`);
+  await writeFile(fixturePath, image);
+  await rows(
+    "INSERT INTO attachments (id,tenant_id,entity_type,entity_id,r2_key,mime,size_bytes,uploaded_by,created_at) VALUES (?,?,'journal_entry',?,?,?,?,?,?)",
+    [attachmentId, info.tenantId, batch[1]!.id, `${info.tenantId}/2026/11/${attachmentId}.webp`, 'image/webp', image.length, info.userId, Date.now()],
+  );
 
   await page.goto(`/bn/t/${info.slug}/transactions`);
   expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no horizontal scroll').toBeLessThanOrEqual(vw);
@@ -197,6 +215,16 @@ test('paginates >20 rows with load-more, filters cleanly, reverses entry into VO
   await page.getByTestId('tx-filters-toggle').click();
   await page.getByTestId('filter-fund').selectOption(info.mfId);
   await page.getByTestId('filter-apply-btn').click();
+  await expect(rowLocator).toHaveCount(1);
+  await expect(rowLocator.first()).toContainText('MISKIN_DONOR_ROW');
+  await rowLocator.first().getByRole('button', { name: 'সংযুক্তি' }).click();
+  await expect(sheet.getByRole('img', { name: 'সংযুক্তি' })).toHaveAttribute('src', new RegExp(`attachmentId=${attachmentId}$`));
+  await expect.poll(() => sheet.getByRole('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(48);
+  await sheet.getByTestId('bottom-sheet-close').click();
+  await rm(fixturePath, { force: true });
+  await page.getByTestId('tx-search').fill('miskin_donor');
+  await page.getByTestId('tx-search-submit').click();
+  await expect(page).toHaveURL(/q=miskin_donor/);
   await expect(rowLocator).toHaveCount(1);
   await expect(rowLocator.first()).toContainText('MISKIN_DONOR_ROW');
 
@@ -248,6 +276,9 @@ test('paginates >20 rows with load-more, filters cleanly, reverses entry into VO
   await expect(rowLocator.first()).toContainText('COLLECTOR_OWN_ROW');
   await expect(page.getByTestId('filter-type').locator('option[value="expense"]')).toHaveCount(0);
   expect(await page.locator('[data-testid*="reverse-btn"]').count()).toBe(0);
+  await page.getByTestId('tx-search').fill('MISKIN_DONOR_ROW');
+  await page.getByTestId('tx-search-submit').click();
+  await expect(rowLocator).toHaveCount(0);
 
   expect(await violations()).toEqual([]);
 });

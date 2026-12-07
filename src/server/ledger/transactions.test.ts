@@ -93,8 +93,15 @@ beforeAll(async () => {
   collectorA = (await resolveCtx(db, uColA, 'tx-a'))!;
   adminB = (await resolveCtx(db, uAdmB, 'tx-b'))!;
 
+  await exec('INSERT INTO donors (id,tenant_id,donor_code,name,name_bn,mobile,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)', [
+    'tx-search-donor', 'ten-tx-a', 'TX-D01', 'Farida Rahman', 'ফরিদা রহমান', '+8801712345678', uAdmA.id, ts, ts,
+  ]);
   // Seed 25 entries across DAY1 and DAY2
-  const rAdm1 = await postEntry(adminA, { db, client }, { type: 'income', fundId: gfId, headId: donHeadId, paymentMethodId: cashId, amount: 100_000, entryDate: '2026-11-26', idempotencyKey: 'tx-adm-d1-123456' }, { now: DAY1 });
+  const rAdm1 = await postEntry(adminA, { db, client }, {
+    type: 'income', fundId: gfId, headId: donHeadId, paymentMethodId: cashId, amount: 100_000,
+    entryDate: '2026-11-26', idempotencyKey: 'tx-adm-d1-123456',
+    donorId: 'tx-search-donor', slipNumber: 'Paper-042',
+  }, { now: DAY1 });
   if (!rAdm1.ok) throw new Error('rAdm1 failed');
   adminDay1Id = rAdm1.data.entry.id;
 
@@ -141,6 +148,20 @@ afterAll(async () => {
 });
 
 describe('listTransactions()', () => {
+  it('finds bilingual donor names, normalized mobile numbers, and both receipt numbers within scope', async () => {
+    const [receipt] = await rows('SELECT receipt_no FROM receipts WHERE entry_id = ?', [adminDay1Id]);
+    for (const search of ['farida', 'ফরিদা', '০১৭১২৩৪৫৬৭৮', 'paper-০৪২', String(receipt!.receipt_no)]) {
+      const result = await listTransactions(adminA, { db, client }, { search }, DAY2);
+      expect(result.ok && result.data.items.map((item) => item.id)).toEqual([adminDay1Id]);
+      for (const actor of [adminB, collectorA]) {
+        const denied = await listTransactions(actor, { db, client }, { search }, DAY2);
+        expect(denied.ok && denied.data.items).toEqual([]);
+      }
+    }
+    const literal = await listTransactions(adminA, { db, client }, { search: '%' }, DAY2);
+    expect(literal.ok && literal.data.items).toEqual([]);
+  });
+
   it('keyset-paginates all 25 rows cleanly with zero duplicates or skips, isolated per tenant', async () => {
     const page1 = await listTransactions(adminA, { db, client }, { limit: 15 }, DAY2);
     expect(page1.ok).toBe(true);
