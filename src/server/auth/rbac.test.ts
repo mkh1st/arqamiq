@@ -53,6 +53,8 @@ const EXPECTED: Record<Capability, Record<Role, boolean>> = {
   'report.all': { inst_admin: true, cashier: true, collector: false },
   'report.own': { inst_admin: true, cashier: true, collector: true },
   'receipt.share': { inst_admin: true, cashier: true, collector: true },
+  'receipt_book.manage': { inst_admin: true, cashier: false, collector: false },
+  'receipt_book.view_all': { inst_admin: true, cashier: false, collector: false },
   'receipt.rotate_link': { inst_admin: true, cashier: false, collector: false },
   'feedback.submit': { inst_admin: true, cashier: true, collector: false },
 };

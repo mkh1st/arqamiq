@@ -52,6 +52,46 @@ export interface NewIntegrityAlert {
   createdAt?: Date;
 }
 
+export interface ReceiptBookDriftRow {
+  tenantId: string;
+  bookId: string;
+  assignmentId: string | null;
+  savedAmount: number;
+  currentAmount: number;
+}
+
+export async function findReceiptBookDriftForTenants(db: Db, tenantIds: readonly string[]) {
+  if (!tenantIds.length) return [];
+  const scope = sql.join(tenantIds.map((id) => sql`${id}`), sql`, `);
+  return db.all<ReceiptBookDriftRow>(sql`
+    WITH returned AS (
+      SELECT a.tenant_id, a.book_id, a.id, a.amount_collected,
+        COALESCE((SELECT SUM(e.amount)
+          FROM journal_entries e
+          JOIN payment_methods pm ON pm.id = e.payment_method_id AND pm.tenant_id = e.tenant_id
+          WHERE e.tenant_id = a.tenant_id AND e.receipt_book_assignment_id = a.id
+            AND e.status = 'posted' AND e.type = 'income' AND pm.type = 'cash'
+            AND NOT EXISTS (SELECT 1 FROM journal_entries r WHERE r.reverses_entry_id = e.id
+              AND r.tenant_id = e.tenant_id AND r.status = 'posted')
+        ), 0) AS current_amount
+      FROM receipt_book_assignments a
+      WHERE a.tenant_id IN (${scope}) AND a.status = 'returned'
+    ), book_totals AS (
+      SELECT b.tenant_id, b.id, b.total_collected_amount,
+        COALESCE(SUM(a.amount_collected), 0) AS returned_total
+      FROM receipt_books b LEFT JOIN returned a ON a.tenant_id = b.tenant_id AND a.book_id = b.id
+      WHERE b.tenant_id IN (${scope})
+      GROUP BY b.tenant_id, b.id
+    )
+    SELECT tenant_id AS tenantId, book_id AS bookId, id AS assignmentId,
+      amount_collected AS savedAmount, current_amount AS currentAmount
+    FROM returned WHERE amount_collected <> current_amount
+    UNION ALL
+    SELECT tenant_id, id, NULL, total_collected_amount, returned_total
+    FROM book_totals WHERE total_collected_amount <> returned_total
+  `);
+}
+
 /**
  * Cursor-paginates tenant IDs in deterministic primary-key order so cross-tenant
  * platform jobs never load unbounded tenant lists into memory or timeout.

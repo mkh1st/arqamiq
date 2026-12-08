@@ -82,6 +82,7 @@ export const INTEGRITY_CHECK_TYPES = [
   'trial_balance',
   'interfund_nonzero',
   'receipt_gap',
+  'receipt_book_drift',
 ] as const;
 export const INTEGRITY_RUN_STATUSES = ['running', 'completed', 'partial', 'failed'] as const;
 
@@ -231,19 +232,43 @@ export const memberships = sqliteTable(
 export const receiptBooks = sqliteTable('receipt_books', {
   id: id(),
   tenantId: tenantId(),
-  membershipId: text('membership_id').notNull().references(() => memberships.id),
-  bookNumber: text('book_number').notNull(),
+  bookNumber: text('book_no').notNull(),
   pageFrom: integer('page_from').notNull(),
   pageTo: integer('page_to').notNull(),
-  assignedBy: text('assigned_by').notNull().references(() => users.id),
-  status: text('status', { enum: ['current', 'done'] }).notNull().default('current'),
+  totalCollectedAmount: money('total_collected_amount').default(0),
+  createdBy: text('created_by').notNull().references(() => users.id),
+  status: text('status', { enum: ['available', 'assigned', 'completed'] }).notNull().default('available'),
   createdAt: createdAt(),
-  returnedAt: integer('returned_at', { mode: 'timestamp_ms' }),
+  updatedAt: updatedAt(),
 }, (t) => [
-  index('receipt_books_tenant_book_idx').on(t.tenantId, t.bookNumber),
-  index('receipt_books_tenant_member_idx').on(t.tenantId, t.membershipId),
+  uniqueIndex('receipt_books_tenant_book_uq').on(t.tenantId, t.bookNumber),
+  index('receipt_books_tenant_pages_idx').on(t.tenantId, t.pageFrom, t.pageTo),
   check('receipt_books_pages_ck', sql`${t.pageFrom} >= 1 AND ${t.pageTo} >= ${t.pageFrom}`),
-  check('receipt_books_status_ck', sql`(${t.status} = 'current' AND ${t.returnedAt} IS NULL) OR (${t.status} = 'done' AND ${t.returnedAt} IS NOT NULL)`),
+  check('receipt_books_status_ck', sql`${t.status} IN ('available', 'assigned', 'completed')`),
+  check('receipt_books_amount_ck', sql`${t.totalCollectedAmount} >= 0`),
+]);
+
+export const receiptBookAssignments = sqliteTable('receipt_book_assignments', {
+  id: id(),
+  tenantId: tenantId(),
+  bookId: text('book_id').notNull().references(() => receiptBooks.id),
+  membershipId: text('membership_id').notNull().references(() => memberships.id),
+  pageFrom: integer('page_from').notNull(),
+  pageTo: integer('page_to').notNull(),
+  amountCollected: integer('amount_collected'),
+  lastUsedPage: integer('last_used_page'),
+  status: text('status', { enum: ['active', 'returned'] }).notNull().default('active'),
+  assignedBy: text('assigned_by').notNull().references(() => users.id),
+  assignedAt: integer('assigned_at', { mode: 'timestamp_ms' }).notNull(),
+  returnedBy: text('returned_by').references(() => users.id),
+  returnedAt: integer('returned_at', { mode: 'timestamp_ms' }),
+  returnNote: text('return_note'),
+}, (t) => [
+  uniqueIndex('rba_active_book_uq').on(t.bookId).where(sql`${t.status} = 'active'`),
+  index('rba_tenant_member_idx').on(t.tenantId, t.membershipId, t.status),
+  index('rba_tenant_book_idx').on(t.tenantId, t.bookId),
+  check('rba_pages_ck', sql`${t.pageFrom} >= 1 AND ${t.pageTo} >= ${t.pageFrom} AND (${t.lastUsedPage} IS NULL OR ${t.lastUsedPage} BETWEEN ${t.pageFrom} AND ${t.pageTo})`),
+  check('rba_status_ck', sql`(${t.status} = 'active' AND ${t.amountCollected} IS NULL AND ${t.lastUsedPage} IS NULL AND ${t.returnedBy} IS NULL AND ${t.returnedAt} IS NULL AND ${t.returnNote} IS NULL) OR (${t.status} = 'returned' AND ${t.amountCollected} IS NOT NULL AND ${t.amountCollected} >= 0 AND ${t.lastUsedPage} IS NOT NULL AND ${t.returnedBy} IS NOT NULL AND ${t.returnedAt} IS NOT NULL)`),
 ]);
 
 /** Collectors may only post income to these heads (optionally restricted to one fund). */
@@ -446,6 +471,8 @@ export const journalEntries = sqliteTable(
     isInKind: integer('is_in_kind', { mode: 'boolean' }).notNull().default(false),
     memo: text('memo'),
     slipNumber: text('slip_number'),
+    receiptBookId: text('receipt_book_id').references(() => receiptBooks.id),
+    receiptBookAssignmentId: text('receipt_book_assignment_id').references(() => receiptBookAssignments.id),
     payerName: text('payer_name'), // walk-in donor without a donor record
     reversesEntryId: text('reverses_entry_id').references((): AnySQLiteColumn => journalEntries.id),
     reversalReason: text('reversal_reason'),
@@ -463,6 +490,10 @@ export const journalEntries = sqliteTable(
   (t) => [
     uniqueIndex('je_idem_uq').on(t.tenantId, t.idempotencyKey),
     uniqueIndex('je_reverses_uq').on(t.reversesEntryId), // an entry can be reversed at most once
+    uniqueIndex('je_receipt_book_page_uq').on(t.tenantId, t.receiptBookId, t.slipNumber)
+      .where(sql`${t.receiptBookId} IS NOT NULL AND ${t.reversesEntryId} IS NULL`),
+    index('je_receipt_book_assignment_idx').on(t.tenantId, t.receiptBookAssignmentId)
+      .where(sql`${t.receiptBookAssignmentId} IS NOT NULL`),
     index('je_tenant_date_idx').on(t.tenantId, t.entryDate),
     index('je_donor_idx').on(t.tenantId, t.donorId),
     index('je_fund_head_idx').on(t.tenantId, t.fundId, t.headId, t.entryDate),

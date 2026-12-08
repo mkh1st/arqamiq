@@ -3,31 +3,33 @@
   "stack": "Next.js 16 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
   "current_phase": "P13",
   "current_task": {
-    "id": "P13-S14",
-    "title": "Receipt book register: books, multi-book assignments, reassignment of half-used books and verified return (CR13)",
-    "details": "Paper receipt books (রশিদ বই) are kept as a register. Each book has a number and page range. One staff member can hold several books, a half-used returned book can go to another staff member, and every return records the verified last page and collected amount so a book’s full history can be found.",
-    "next_action": "Implement the receipt book register, assignment and verified return for P13-S14. Start with the ledger refs and the migration design.",
+    "id": "P13-S15",
+    "title": "Check paper receipt page numbers against the user’s assigned books at entry (CR13)",
+    "details": "The optional receipt/slip number on income, pledge payment and goods receipt is the page number of a book assigned to the person posting. The book is found from the page automatically. A page outside the user’s active books, or one already used, shows an error at once and the save button stays disabled; the server refuses it too.",
+    "next_action": "Wire the optional paper page through income, pledge and goods posting using the user’s active book assignments. Start with the P13-S15 refs and transaction checks.",
     "files": [
-      "drizzle/0017_*.sql",
-      "drizzle/meta/",
-      "src/db/schema.ts",
+      "src/server/ledger/receipt-book-page.ts",
+      "src/server/ledger/post.ts",
+      "src/server/ledger/pledge.ts",
+      "src/server/ledger/goods.ts",
+      "src/server/ledger/schemas.ts",
       "src/db/triggers.sql",
-      "src/db/repo/tables.ts",
-      "src/server/receipt-books/service.ts",
-      "src/server/receipt-books/actions.ts",
-      "src/server/receipt-books/service.test.ts",
-      "src/app/[locale]/(app)/t/[slug]/receipt-books/",
-      "src/components/receipt/receipt-book-*.tsx",
-      "src/server/admin/integrity.ts",
+      "src/app/[locale]/(app)/t/[slug]/entry/",
+      "src/components/entry/entry-form.tsx",
+      "src/components/entry/entry-submit.ts",
+      "src/components/pledges/pledges-view.tsx",
+      "src/components/goods/",
+      "src/components/receipt/receipt-view.tsx",
+      "src/components/transactions/transactions-view.tsx",
+      "src/server/ledger/transactions.ts",
       "src/i18n/messages/bn.json",
       "src/i18n/messages/en.json",
-      "e2e/receipt-books.spec.ts",
-      ".ai/LEDGER_RULES.md"
+      "e2e/entry.spec.ts",
+      "e2e/pledges.spec.ts",
+      "scripts/ledger-smoke.ts"
     ],
     "notes": [
-      "2026-12-09 raised in CR13 by the owner.",
-      "2026-12-09 proposed defaults (owner may change before implementation): (a) book_no unique per tenant and page ranges never overlap across the tenant's books, so a page number maps to exactly one book; (b) a page can be used by one posted entry only, and a reversed entry keeps its page (the paper slip is void, not reused); (c) only cash (Taka) income counts toward collected amounts, goods receipts use a page but add no money; (d) book create, assign, reassign and return are inst_admin only; (e) return is allowed with unused or unrecorded pages below the declared last page only after the admin types a reason (at least 10 characters), which is audited; (f) a staff member with no active book sees the slip field disabled with a hint, and old free-text slips on past entries stay as they are.",
-      "2026-12-09 owner confirmed the defaults with two changes: (e) the return note is optional, no 10-character reason, because most returned books simply have pages that were not needed; (d) book functions follow role permissions: inst_admin by default, and any role the admin grants the permission to (see P13-S16)."
+      "2026-12-09 raised in CR13 by the owner: receipt number = page of an assigned book only, book auto-detected, out-of-range shows error and disables save, slip stays optional."
     ]
   },
   "meta": {
@@ -3794,9 +3796,9 @@
       "id": "P13-S14",
       "phase": "P13",
       "title": "Receipt book register: books, multi-book assignments, reassignment of half-used books and verified return (CR13)",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P13-S13"
       ],
@@ -3871,16 +3873,19 @@
       "notes": [
         "2026-12-09 raised in CR13 by the owner.",
         "2026-12-09 proposed defaults (owner may change before implementation): (a) book_no unique per tenant and page ranges never overlap across the tenant's books, so a page number maps to exactly one book; (b) a page can be used by one posted entry only, and a reversed entry keeps its page (the paper slip is void, not reused); (c) only cash (Taka) income counts toward collected amounts, goods receipts use a page but add no money; (d) book create, assign, reassign and return are inst_admin only; (e) return is allowed with unused or unrecorded pages below the declared last page only after the admin types a reason (at least 10 characters), which is audited; (f) a staff member with no active book sees the slip field disabled with a hint, and old free-text slips on past entries stay as they are.",
-        "2026-12-09 owner confirmed the defaults with two changes: (e) the return note is optional, no 10-character reason, because most returned books simply have pages that were not needed; (d) book functions follow role permissions: inst_admin by default, and any role the admin grants the permission to (see P13-S16)."
+        "2026-12-09 owner confirmed the defaults with two changes: (e) the return note is optional, no 10-character reason, because most returned books simply have pages that were not needed; (d) book functions follow role permissions: inst_admin by default, and any role the admin grants the permission to (see P13-S16).",
+        "2026-12-09 implementation plan: replace the legacy schema and verify the isolated migration, then implement capability-checked register transactions and integrity checks, build the bilingual register and verify it through Chrome and the required review.",
+        "2026-12-09: Migration 0017 replaced the legacy paper register on a disposable SQLite upgrade fixture and preserved historical journal slips. Built the bilingual register, capability-gated assignments and optional-note returns, history, journal totals and read-only integrity alerts. Independent review confirmed fixes for stale return verification, SQLite bind limits and unsafe poisha totals. Typecheck, lint, i18n, no-drift generation, 124 targeted Vitest, 128 ledger smoke and 6 Chrome tests at 360/375/1280 px passed. P13-S15 wires paper pages through entry posting. Live Turso migration remains for deployment verification."
       ],
-      "completed_at": null
+      "completed_at": "2026-12-08T22:18:26.327Z",
+      "review_state": "fixed"
     },
     {
       "id": "P13-S15",
       "phase": "P13",
       "title": "Check paper receipt page numbers against the user’s assigned books at entry (CR13)",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P13-S14"
@@ -4030,6 +4035,6 @@
       "completed_at": null
     }
   ],
-  "last_saved": "2026-12-08T21:44:16Z",
+  "last_saved": "2026-12-08T22:18:26Z",
   "last_full_progress_save": "2026-12-01T00:34:44Z"
 }

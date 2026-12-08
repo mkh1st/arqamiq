@@ -11,6 +11,8 @@ import * as schema from '@/db/schema';
 import { seedTenant } from '@/db/seed';
 import { withWrite } from '@/db/write';
 import { postEntry } from '@/server/ledger/post';
+import { reverseEntry } from '@/server/ledger/reverse';
+import { assignBook, createBook, readRegister, returnBook } from '@/server/receipt-books/service';
 import { createUploadPresign } from '@/server/uploads/service';
 import {
   evaluateCronHealth,
@@ -164,6 +166,44 @@ async function mustPost(
 }
 
 describe('Nightly integrity checks (runIntegrityChecks)', () => {
+  it('reports a reversal after receipt-book return without changing the frozen totals or releasing the page', async () => {
+    const h = await createTempDb();
+    try {
+      const { ctx, gfId, cashId, donHeadId } = await seedTenantWithAdmin(h, 't-book', 'book-fixture');
+      const deps = { db: h.db, client: h.client };
+      await createBook(ctx, deps, { bookNumber: 'A', pageFrom: 101, pageTo: 150 });
+      const [book] = (await readRegister(ctx, deps)).books;
+      await assignBook(ctx, deps, { bookId: book!.id, membershipId: ctx.membership.id });
+      const [assignment] = (await readRegister(ctx, deps)).books[0]!.assignments;
+      const { entry } = await mustPost(h, ctx, { type: 'income', fundId: gfId, headId: donHeadId, paymentMethodId: cashId, amount: 25000 });
+      // The next roadmap step wires book IDs through entry posting. Use a draft fixture to exercise the current DB guards.
+      await h.exec(`INSERT INTO journal_entries (id, tenant_id, type, status, entry_date, fiscal_year,
+        fund_id, head_id, payment_method_id, amount, slip_number, receipt_book_id, receipt_book_assignment_id,
+        idempotency_key, created_by, actor_user_id, created_at)
+        SELECT 'book-entry', tenant_id, type, 'draft', entry_date, fiscal_year, fund_id, head_id, payment_method_id,
+          amount, '118', ?, ?, 'book-entry', created_by, actor_user_id, created_at
+        FROM journal_entries WHERE id = ?`, [book!.id, assignment!.id, entry.id]);
+      await h.exec(`INSERT INTO journal_lines (id, tenant_id, entry_id, line_no, account_id, fund_id, head_id, debit, credit)
+        SELECT 'book-' || id, tenant_id, 'book-entry', line_no, account_id, fund_id, head_id, debit, credit
+        FROM journal_lines WHERE entry_id = ?`, [entry.id]);
+      await h.exec("UPDATE journal_entries SET status = 'posted', posted_at = ? WHERE id = 'book-entry'", [NOW.getTime()]);
+
+      const [updated] = (await readRegister(ctx, deps)).books[0]!.assignments;
+      const input = { assignmentId: assignment!.id, lastUsedPage: 120, verification: updated!.verification };
+      expect(await returnBook(ctx, deps, { ...input, verification: assignment!.verification })).toBe('verificationChanged');
+      expect(await returnBook(ctx, deps, { ...input, lastUsedPage: 117 })).toBe('pageOutside');
+      expect(await returnBook(ctx, deps, input)).toBe('returned');
+      expect((await runIntegrityChecks(deps)).checksFailedByType.receipt_book_drift).toBe(0);
+      expect((await reverseEntry(ctx, deps, { entryId: 'book-entry', reason: 'Recorded by mistake', idempotencyKey: 'reverse-book-entry' }, { now: NOW })).ok).toBe(true);
+
+      expect((await runIntegrityChecks(deps)).checksFailedByType.receipt_book_drift).toBe(1);
+      const [record] = (await readRegister(ctx, deps)).books;
+      expect(record).toMatchObject({ totalCollectedAmount: 25000, assignments: [{ amountCollected: 25000, summary: { amount: 0, pages: [118] } }] });
+    } finally {
+      await h.close();
+    }
+  });
+
   it('reopens an isolated SQLite snapshot with balances, receipts, attachment references and ledger guards', async () => {
     const h = await createTempDb();
     try {
@@ -243,6 +283,7 @@ describe('Nightly integrity checks (runIntegrityChecks)', () => {
           trial_balance: 0,
           interfund_nonzero: 0,
           receipt_gap: 0,
+          receipt_book_drift: 0,
         },
         completed: true,
         nextCursor: null,
@@ -298,6 +339,7 @@ describe('Nightly integrity checks (runIntegrityChecks)', () => {
           trial_balance: 0,
           interfund_nonzero: 0,
           receipt_gap: 0,
+          receipt_book_drift: 0,
         },
         completed: true,
         nextCursor: null,
@@ -344,6 +386,7 @@ describe('Nightly integrity checks (runIntegrityChecks)', () => {
         trial_balance: 0,
         interfund_nonzero: 0,
         receipt_gap: 0,
+        receipt_book_drift: 0,
       });
 
       const alerts = await h.db.select().from(schema.integrityAlerts);
@@ -411,6 +454,7 @@ describe('Nightly integrity checks (runIntegrityChecks)', () => {
         trial_balance: 1,
         interfund_nonzero: 0,
         receipt_gap: 0,
+        receipt_book_drift: 0,
       });
       expect(summary.alertsCreated).toBe(1);
 
@@ -475,6 +519,7 @@ describe('Nightly integrity checks (runIntegrityChecks)', () => {
         trial_balance: 0,
         interfund_nonzero: 1,
         receipt_gap: 0,
+        receipt_book_drift: 0,
       });
       expect(summary.alertsCreated).toBe(1);
 
@@ -555,6 +600,7 @@ describe('Nightly integrity checks (runIntegrityChecks)', () => {
         trial_balance: 0,
         interfund_nonzero: 0,
         receipt_gap: 3,
+        receipt_book_drift: 0,
       });
 
       const alerts = await h.db.select().from(schema.integrityAlerts);
@@ -706,6 +752,7 @@ describe('Nightly integrity checks (runIntegrityChecks)', () => {
           trial_balance: 0,
           interfund_nonzero: 1,
           receipt_gap: 1,
+          receipt_book_drift: 0,
         },
         completed: true,
         nextCursor: null,
@@ -844,6 +891,7 @@ describe('/api/cron/integrity route & CRON_SECRET enforcement', () => {
             trial_balance: 0,
             interfund_nonzero: 0,
             receipt_gap: 0,
+            receipt_book_drift: 0,
           },
           completed: true,
           nextCursor: null,

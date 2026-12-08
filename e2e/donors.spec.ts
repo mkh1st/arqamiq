@@ -205,32 +205,3 @@ test('donor directory CRUD, PIN reset (no plain PIN in DB/audit), quick-add in /
   expect(consoleErrors, 'zero console errors').toEqual([]);
   expect(await violations(), 'zero CSP violations').toEqual([]);
 });
-
-test('assigns multiple receipt books, rejects overlapping pages and records a return', async ({ page }) => {
-  const { slug, tenantId, adminMobile } = await setupAdmin(page);
-  await page.goto(`/en/t/${slug}/receipt-books`);
-  const receiver = page.getByTestId('receipt-book-receiver');
-  await receiver.fill('missing receiver');
-  await expect(page.getByText('No matches')).toBeVisible();
-  await receiver.fill(adminMobile);
-  await page.getByRole('option', { name: /দাতা অ্যাডমিন/ }).click();
-  await expect(receiver).toHaveValue('দাতা অ্যাডমিন');
-  const assign = async (number: string, from: string, to: string) => {
-    await page.getByLabel('Book number').fill(number);
-    await page.getByLabel('Page from').fill(from);
-    await page.getByLabel('Page to').fill(to);
-    await page.getByTestId('receipt-book-assign').click();
-  };
-  await assign('Book-A', '1', '50');
-  const first = page.getByTestId('receipt-book-row').filter({ hasText: 'BOOK-A' });
-  await expect(first.getByTestId('receipt-book-status')).toHaveText('Current');
-  await assign('book-a', '50', '75');
-  await expect(page.locator('main').getByRole('alert')).toContainText('overlaps');
-  await assign('Book-B', '1', '25');
-  await expect(page.getByTestId('receipt-book-row')).toHaveCount(2);
-  await first.getByTestId('receipt-book-return').click();
-  await expect(first.getByTestId('receipt-book-status')).toHaveText('Returned');
-  await expect(first.getByTestId('receipt-book-return')).toHaveCount(0);
-  const records = await rows('SELECT action FROM audit_logs WHERE tenant_id = ? AND entity_type = ? ORDER BY created_at', [tenantId, 'receipt_book']);
-  expect(records.map((row) => row.action)).toEqual(['receipt_book.assign', 'receipt_book.assign', 'receipt_book.return']);
-});

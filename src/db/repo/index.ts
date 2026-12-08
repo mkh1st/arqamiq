@@ -73,6 +73,7 @@ export {
   findTrialBalanceViolationsForTenants,
   findInterfundViolationsForTenants,
   listReceiptYearSnapshotsForTenants,
+  findReceiptBookDriftForTenants,
   insertIntegrityAlerts,
   recordIntegrityRunStart,
   recordIntegrityRunFinish,

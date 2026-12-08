@@ -22,6 +22,7 @@ export const tables = {
   receiptSequences: s.receiptSequences,
   receipts: s.receipts,
   receiptBooks: s.receiptBooks,
+  receiptBookAssignments: s.receiptBookAssignments,
   donors: s.donors,
   pledges: s.pledges,
   pledgePeriods: s.pledgePeriods,

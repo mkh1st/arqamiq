@@ -4,20 +4,41 @@ import { revalidatePath } from 'next/cache';
 import { getLocale } from 'next-intl/server';
 import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
-import { assertWritable, requireRole } from '@/server/auth/rbac';
-import { assignReceiptBook, returnReceiptBook } from './service';
+import { assertWritable, AuthzError, requireCan } from '@/server/auth/rbac';
+import { assignBook, createBook, returnBook } from './service';
 
 export async function updateReceiptBookAction(slug: string, form: FormData) {
   const ctx = await getCtx(slug);
-  requireRole(ctx, 'inst_admin');
-  assertWritable(ctx);
-  const deps = getAuth();
-  const result = form.get('action') === 'return'
-    ? await returnReceiptBook(ctx, deps, form.get('id'))
-    : await assignReceiptBook(ctx, deps, {
-      membershipId: form.get('membershipId'), bookNumber: form.get('bookNumber'),
-      pageFrom: form.get('pageFrom'), pageTo: form.get('pageTo'),
-    });
-  revalidatePath(`/${await getLocale()}/t/${ctx.tenant.slug}/receipt-books`);
-  return result;
+  try {
+    requireCan(ctx, 'receipt_book.manage');
+    assertWritable(ctx);
+    const deps = getAuth();
+    let result;
+    switch (form.get('action')) {
+      case 'create':
+        result = await createBook(ctx, deps, {
+          bookNumber: form.get('bookNumber'), pageFrom: form.get('pageFrom'), pageTo: form.get('pageTo'),
+        });
+        break;
+      case 'assign':
+        result = await assignBook(ctx, deps, { bookId: form.get('bookId'), membershipId: form.get('membershipId') });
+        break;
+      case 'return':
+        result = await returnBook(ctx, deps, {
+          assignmentId: form.get('assignmentId'), lastUsedPage: form.get('lastUsedPage'), note: form.get('note'),
+          verification: form.get('verification'),
+        });
+        break;
+      default:
+        return 'invalid' as const;
+    }
+    if (result === 'created' || result === 'assigned' || result === 'returned' || result === 'verificationChanged') {
+      revalidatePath(`/${await getLocale()}/t/${ctx.tenant.slug}/receipt-books`);
+    }
+    return result;
+  } catch (error) {
+    if (error instanceof AuthzError) return 'forbidden' as const;
+    console.error('Receipt book update failed', { tenantId: ctx.tenant.id, userId: ctx.user.id });
+    return 'failed' as const;
+  }
 }

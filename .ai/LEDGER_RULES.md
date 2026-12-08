@@ -199,6 +199,7 @@ Cr asset_cash|bank|mobile (F)       amount
 - In-kind goods appear in a separate "পণ্য" section with quantities. Valued goods are also included in ৳ totals.
 - Transfers appear as "স্থানান্তর (আগত/বহির্গামী)" per fund and are **excluded** from income/expense totals.
 - **Nightly integrity job**: (a) cached balance = Σ posted lines for every account; (b) tenant trial balance = 0; (c) Σ interfund = 0; (d) receipt sequences have no gaps. Any failure → alert the Super Admin.
+- **Paper receipt books (CR13)**: the register shows cash income from posted, non-reversed entries tied to each assignment. Goods and voided entries retain their page but contribute no cash. A verified return freezes the assignment amount in poisha and advances the next range to the page after the declared last page. The nightly integrity check reports changes after return and discrepancies between book totals and summed returns without modifying either amount.
 
 ## 9. Edge-case decisions log
 

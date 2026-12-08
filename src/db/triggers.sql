@@ -30,7 +30,24 @@ BEGIN
   -- only the status/posted_at may change during posting
   SELECT RAISE(ABORT, 'LEDGER:POST_CHANGES_FIELDS')
   WHERE NEW.amount <> OLD.amount OR NEW.tenant_id <> OLD.tenant_id OR NEW.entry_date <> OLD.entry_date
-     OR NEW.type <> OLD.type OR NEW.slip_number IS NOT OLD.slip_number OR NEW.posted_at IS NULL;
+     OR NEW.type <> OLD.type OR NEW.slip_number IS NOT OLD.slip_number
+     OR NEW.receipt_book_id IS NOT OLD.receipt_book_id
+     OR NEW.receipt_book_assignment_id IS NOT OLD.receipt_book_assignment_id OR NEW.posted_at IS NULL;
+
+  -- I2, I16: optional paper book provenance shares the entry's tenant and effective user.
+  SELECT RAISE(ABORT, 'LEDGER:RECEIPT_BOOK_INVALID')
+  WHERE (NEW.receipt_book_id IS NOT NULL OR NEW.receipt_book_assignment_id IS NOT NULL)
+    AND NOT EXISTS (
+      SELECT 1 FROM receipt_book_assignments a
+      JOIN receipt_books b ON b.id = a.book_id AND b.tenant_id = a.tenant_id
+      JOIN memberships m ON m.id = a.membership_id AND m.tenant_id = a.tenant_id
+      WHERE a.id = NEW.receipt_book_assignment_id AND b.id = NEW.receipt_book_id
+        AND a.tenant_id = NEW.tenant_id AND m.user_id = NEW.created_by
+        AND a.status = 'active' AND b.status = 'assigned' AND m.status = 'active'
+        AND NEW.reverses_entry_id IS NULL
+        AND CAST(CAST(NEW.slip_number AS INTEGER) AS TEXT) = NEW.slip_number
+        AND CAST(NEW.slip_number AS INTEGER) BETWEEN a.page_from AND a.page_to
+    );
 
   -- I1: Σdebit = Σcredit, ≥ 2 lines (except an unvalued goods memo receipt: 0 lines, amount 0)
   SELECT RAISE(ABORT, 'LEDGER:UNBALANCED')
@@ -359,3 +376,40 @@ END;
 DROP TRIGGER IF EXISTS imp_no_delete;
 CREATE TRIGGER imp_no_delete BEFORE DELETE ON impersonation_sessions
 BEGIN SELECT RAISE(ABORT, 'SECURITY:IMPERSONATION_IMMUTABLE'); END;
+
+-- Paper receipt book assignments are issued within the owning tenant.
+DROP TRIGGER IF EXISTS rba_consistency;
+CREATE TRIGGER rba_consistency BEFORE INSERT ON receipt_book_assignments
+BEGIN
+  SELECT RAISE(ABORT, 'LEDGER:RECEIPT_BOOK_INVALID') WHERE NOT EXISTS (
+    SELECT 1 FROM receipt_books b
+    JOIN memberships m ON m.id = NEW.membership_id AND m.tenant_id = b.tenant_id
+    JOIN memberships actor ON actor.user_id = NEW.assigned_by AND actor.tenant_id = b.tenant_id
+    WHERE b.id = NEW.book_id AND b.tenant_id = NEW.tenant_id
+      AND NEW.page_from >= b.page_from AND NEW.page_to = b.page_to
+      AND m.status = 'active' AND actor.status = 'active'
+  );
+END;
+
+DROP TRIGGER IF EXISTS rb_creator_consistency;
+CREATE TRIGGER rb_creator_consistency BEFORE INSERT ON receipt_books
+WHEN NOT EXISTS (
+  SELECT 1 FROM memberships m WHERE m.user_id = NEW.created_by
+    AND m.tenant_id = NEW.tenant_id AND m.status = 'active'
+)
+BEGIN SELECT RAISE(ABORT, 'LEDGER:RECEIPT_BOOK_INVALID'); END;
+
+DROP TRIGGER IF EXISTS rba_assignment_identity;
+CREATE TRIGGER rba_assignment_identity BEFORE UPDATE ON receipt_book_assignments
+WHEN OLD.id IS NOT NEW.id OR OLD.tenant_id IS NOT NEW.tenant_id OR OLD.book_id IS NOT NEW.book_id
+  OR OLD.membership_id IS NOT NEW.membership_id OR OLD.page_from IS NOT NEW.page_from OR OLD.page_to IS NOT NEW.page_to
+  OR OLD.assigned_by IS NOT NEW.assigned_by OR OLD.assigned_at IS NOT NEW.assigned_at OR OLD.status = 'returned'
+  OR (NEW.status = 'returned' AND NOT EXISTS (
+    SELECT 1 FROM memberships m WHERE m.user_id = NEW.returned_by
+      AND m.tenant_id = NEW.tenant_id AND m.status = 'active'
+  ))
+BEGIN SELECT RAISE(ABORT, 'LEDGER:RECEIPT_BOOK_INVALID'); END;
+
+DROP TRIGGER IF EXISTS rb_identity;
+CREATE TRIGGER rb_identity BEFORE UPDATE OF id, tenant_id, book_no, page_from, page_to, created_by, created_at ON receipt_books
+BEGIN SELECT RAISE(ABORT, 'LEDGER:RECEIPT_BOOK_INVALID'); END;

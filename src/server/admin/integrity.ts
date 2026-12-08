@@ -3,6 +3,7 @@ import { ulid } from '@/lib/ulid';
 import {
   findBalanceDriftForTenants,
   findInterfundViolationsForTenants,
+  findReceiptBookDriftForTenants,
   findTrialBalanceViolationsForTenants,
   insertIntegrityAlerts,
   listReceiptYearSnapshotsForTenants,
@@ -59,6 +60,7 @@ function emptyChecksFailedByType(): Record<IntegrityCheckType, number> {
     trial_balance: 0,
     interfund_nonzero: 0,
     receipt_gap: 0,
+    receipt_book_drift: 0,
   };
 }
 
@@ -96,11 +98,12 @@ function groupDriftsByTenant(rows: readonly BalanceDriftRow[]): Map<string, Bala
 }
 
 /**
- * Scans all tenants in deterministic ID batches for the four accounting invariants:
+ * Scans all tenants in deterministic ID batches for the accounting invariants:
  *  1. `balance_drift`: cached `ledger_accounts.balance` matches posted `journal_lines` sums
  *  2. `trial_balance`: sum of all `ledger_accounts.balance` per tenant is 0
  *  3. `interfund_nonzero`: sum of `equity_interfund` account balances per tenant is 0
  *  4. `receipt_gap`: per-(tenant, year) receipt sequences are gapless `1..COUNT(*)` and match `receipt_sequences`
+ *  5. `receipt_book_drift`: returned receipt book amounts match the journal and the book totals
  *
  * Violations are recorded in `integrity_alerts` with non-PII technical metadata only.
  */
@@ -127,12 +130,13 @@ export async function runIntegrityChecks(
     scannedTenants += tenantIds.length;
     cursor = tenantIds[tenantIds.length - 1]!;
 
-    const [drifts, trialViolations, interfundViolations, receiptSnapshots] =
+    const [drifts, trialViolations, interfundViolations, receiptSnapshots, bookDrifts] =
       await Promise.all([
         findBalanceDriftForTenants(deps.db, tenantIds),
         findTrialBalanceViolationsForTenants(deps.db, tenantIds),
         findInterfundViolationsForTenants(deps.db, tenantIds),
         listReceiptYearSnapshotsForTenants(deps.db, tenantIds),
+        findReceiptBookDriftForTenants(deps.db, tenantIds),
       ]);
 
     const batchAlerts: NewIntegrityAlert[] = [];
@@ -198,6 +202,20 @@ export async function runIntegrityChecks(
           gapCount: gaps.length,
           years: gaps,
         },
+      });
+    }
+
+    const bookDriftsByTenant = new Map<string, typeof bookDrifts>();
+    for (const drift of bookDrifts) {
+      const rows = bookDriftsByTenant.get(drift.tenantId) ?? [];
+      rows.push(drift);
+      bookDriftsByTenant.set(drift.tenantId, rows);
+    }
+    for (const [tenantId, rows] of bookDriftsByTenant) {
+      checksFailedByType.receipt_book_drift += 1;
+      batchAlerts.push({
+        tenantId, check: 'receipt_book_drift', createdAt: now,
+        details: { driftCount: rows.length, books: rows.slice(0, MAX_DRIFT_DETAILS_ACCOUNTS) },
       });
     }
 
