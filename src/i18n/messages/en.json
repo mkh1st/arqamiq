@@ -41,6 +41,7 @@
     "collected": "Collected: {amount}",
     "returnedTotal": "Total from returns: {amount}",
     "lastUsedPage": "Last page used",
+    "unused": "No page was used",
     "lastPageValue": "Last page used: {page}",
     "note": "Return note (optional)",
     "usage": "{used} recorded · {remaining} without entries",

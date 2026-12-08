@@ -5257,7 +5257,7 @@
         },
         "rba_status_ck": {
           "name": "rba_status_ck",
-          "value": "(\"receipt_book_assignments\".\"status\" = 'active' AND \"receipt_book_assignments\".\"amount_collected\" IS NULL AND \"receipt_book_assignments\".\"last_used_page\" IS NULL AND \"receipt_book_assignments\".\"returned_by\" IS NULL AND \"receipt_book_assignments\".\"returned_at\" IS NULL AND \"receipt_book_assignments\".\"return_note\" IS NULL) OR (\"receipt_book_assignments\".\"status\" = 'returned' AND \"receipt_book_assignments\".\"amount_collected\" IS NOT NULL AND \"receipt_book_assignments\".\"amount_collected\" >= 0 AND \"receipt_book_assignments\".\"last_used_page\" IS NOT NULL AND \"receipt_book_assignments\".\"returned_by\" IS NOT NULL AND \"receipt_book_assignments\".\"returned_at\" IS NOT NULL)"
+          "value": "(\"receipt_book_assignments\".\"status\" = 'active' AND \"receipt_book_assignments\".\"amount_collected\" IS NULL AND \"receipt_book_assignments\".\"last_used_page\" IS NULL AND \"receipt_book_assignments\".\"returned_by\" IS NULL AND \"receipt_book_assignments\".\"returned_at\" IS NULL AND \"receipt_book_assignments\".\"return_note\" IS NULL) OR (\"receipt_book_assignments\".\"status\" = 'returned' AND \"receipt_book_assignments\".\"amount_collected\" IS NOT NULL AND \"receipt_book_assignments\".\"amount_collected\" >= 0 AND \"receipt_book_assignments\".\"returned_by\" IS NOT NULL AND \"receipt_book_assignments\".\"returned_at\" IS NOT NULL)"
         }
       }
     },

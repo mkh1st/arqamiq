@@ -24,10 +24,11 @@ const bookInput = z.object({
 const assignmentInput = z.object({ bookId: id, membershipId: id });
 const returnInput = z.object({
   assignmentId: id,
-  lastUsedPage: page,
+  lastUsedPage: z.preprocess((value) => value || null, page.nullable()),
+  unused: z.boolean().default(false),
   note: z.string().trim().max(1000).nullable().optional(),
   verification: z.string().regex(/^[a-f\d]{64}$/),
-});
+}).refine(({ unused, lastUsedPage }) => unused === (lastUsedPage === null));
 type Assignment = typeof assignments.$inferSelect;
 
 // Keep queries below SQLite's bind limit even for institutions with many books or pages.
@@ -145,7 +146,8 @@ export async function returnBook(ctx: Ctx, deps: TenantDbDeps, raw: unknown) {
     const total = book.totalCollectedAmount + summary.amount;
     if (!Number.isSafeInteger(total)) return 'amountTooLarge' as const;
     const highest = summary.pages.at(-1) ?? assignment.pageFrom;
-    if (lastUsedPage < highest || lastUsedPage > assignment.pageTo) return 'pageOutside' as const;
+    // A null last page means the whole assignment came back untouched.
+    if (lastUsedPage === null ? summary.pages.length > 0 : lastUsedPage < highest || lastUsedPage > assignment.pageTo) return 'pageOutside' as const;
     const now = new Date();
     const after = await tx.update(assignments, assignment.id, {
       status: 'returned', amountCollected: summary.amount, lastUsedPage, returnNote: note || null,

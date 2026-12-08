@@ -98,6 +98,15 @@ test('creates, assigns, verifies a return and reassigns the remaining pages', as
   await expect(book('BOOK-A')).toContainText('Last page used: 120');
   await expect(book('BOOK-A')).toContainText('Next Collector');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  // An untouched book goes back with its full range still usable.
+  await book('BOOK-B').getByTestId('receipt-book-return').click();
+  await dialog.getByLabel('No page was used').check();
+  await dialog.getByTestId('receipt-book-return-submit').click();
+  await expect(dialog).toHaveCount(0);
+  await book('BOOK-B').getByTestId('receipt-book-assign').click();
+  await expect(dialog).toContainText('Pages 151–175');
+  await dialog.getByTestId('bottom-sheet-close').click();
+
   const assignments = await rows('SELECT page_from, page_to, last_used_page, return_note FROM receipt_book_assignments WHERE tenant_id = ? ORDER BY page_from', [tenantId]);
   expect(assignments).toMatchObject([
     { page_from: 101, page_to: 150, last_used_page: 120, return_note: null },

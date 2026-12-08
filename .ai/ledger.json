@@ -3875,7 +3875,8 @@
         "2026-12-09 proposed defaults (owner may change before implementation): (a) book_no unique per tenant and page ranges never overlap across the tenant's books, so a page number maps to exactly one book; (b) a page can be used by one posted entry only, and a reversed entry keeps its page (the paper slip is void, not reused); (c) only cash (Taka) income counts toward collected amounts, goods receipts use a page but add no money; (d) book create, assign, reassign and return are inst_admin only; (e) return is allowed with unused or unrecorded pages below the declared last page only after the admin types a reason (at least 10 characters), which is audited; (f) a staff member with no active book sees the slip field disabled with a hint, and old free-text slips on past entries stay as they are.",
         "2026-12-09 owner confirmed the defaults with two changes: (e) the return note is optional, no 10-character reason, because most returned books simply have pages that were not needed; (d) book functions follow role permissions: inst_admin by default, and any role the admin grants the permission to (see P13-S16).",
         "2026-12-09 implementation plan: replace the legacy schema and verify the isolated migration, then implement capability-checked register transactions and integrity checks, build the bilingual register and verify it through Chrome and the required review.",
-        "2026-12-09: Migration 0017 replaced the legacy paper register on a disposable SQLite upgrade fixture and preserved historical journal slips. Built the bilingual register, capability-gated assignments and optional-note returns, history, journal totals and read-only integrity alerts. Independent review confirmed fixes for stale return verification, SQLite bind limits and unsafe poisha totals. Typecheck, lint, i18n, no-drift generation, 124 targeted Vitest, 128 ledger smoke and 6 Chrome tests at 360/375/1280 px passed. P13-S15 wires paper pages through entry posting. Live Turso migration remains for deployment verification."
+        "2026-12-09: Migration 0017 replaced the legacy paper register on a disposable SQLite upgrade fixture and preserved historical journal slips. Built the bilingual register, capability-gated assignments and optional-note returns, history, journal totals and read-only integrity alerts. Independent review confirmed fixes for stale return verification, SQLite bind limits and unsafe poisha totals. Typecheck, lint, i18n, no-drift generation, 124 targeted Vitest, 128 ledger smoke and 6 Chrome tests at 360/375/1280 px passed. P13-S15 wires paper pages through entry posting. Live Turso migration remains for deployment verification.",
+        "2026-12-09 post-commit check: an untouched book could not be returned without consuming a page. Added an explicit \"no page was used\" return (last_used_page stays null; the next assignment starts at the same page). Edited migration 0017 in place because it was never pushed or applied to a kept database."
       ],
       "completed_at": "2026-12-08T22:18:26.327Z",
       "review_state": "fixed"
@@ -4030,7 +4031,8 @@
         "npx playwright test e2e/permissions.spec.ts at 360/375/1280 px"
       ],
       "notes": [
-        "2026-12-09 owner: \"all function based on user role & permission based. if admin gives the access to do this to any role, then he can.\" Donors are not a staff role; they keep using the donor portal (Donor ID + PIN)."
+        "2026-12-09 owner: \"all function based on user role & permission based. if admin gives the access to do this to any role, then he can.\" Donors are not a staff role; they keep using the donor portal (Donor ID + PIN).",
+        "2026-12-09 from the P13-S14 check: the register page loads members and active assignments only with receipt_book.view_all, so granting receipt_book.manage alone would hide assign and return. Make manage imply view_all."
       ],
       "completed_at": null
     }

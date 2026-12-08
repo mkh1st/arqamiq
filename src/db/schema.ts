@@ -268,7 +268,7 @@ export const receiptBookAssignments = sqliteTable('receipt_book_assignments', {
   index('rba_tenant_member_idx').on(t.tenantId, t.membershipId, t.status),
   index('rba_tenant_book_idx').on(t.tenantId, t.bookId),
   check('rba_pages_ck', sql`${t.pageFrom} >= 1 AND ${t.pageTo} >= ${t.pageFrom} AND (${t.lastUsedPage} IS NULL OR ${t.lastUsedPage} BETWEEN ${t.pageFrom} AND ${t.pageTo})`),
-  check('rba_status_ck', sql`(${t.status} = 'active' AND ${t.amountCollected} IS NULL AND ${t.lastUsedPage} IS NULL AND ${t.returnedBy} IS NULL AND ${t.returnedAt} IS NULL AND ${t.returnNote} IS NULL) OR (${t.status} = 'returned' AND ${t.amountCollected} IS NOT NULL AND ${t.amountCollected} >= 0 AND ${t.lastUsedPage} IS NOT NULL AND ${t.returnedBy} IS NOT NULL AND ${t.returnedAt} IS NOT NULL)`),
+  check('rba_status_ck', sql`(${t.status} = 'active' AND ${t.amountCollected} IS NULL AND ${t.lastUsedPage} IS NULL AND ${t.returnedBy} IS NULL AND ${t.returnedAt} IS NULL AND ${t.returnNote} IS NULL) OR (${t.status} = 'returned' AND ${t.amountCollected} IS NOT NULL AND ${t.amountCollected} >= 0 AND ${t.returnedBy} IS NOT NULL AND ${t.returnedAt} IS NOT NULL)`),
 ]);
 
 /** Collectors may only post income to these heads (optionally restricted to one fund). */

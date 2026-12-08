@@ -125,3 +125,21 @@ it('registers non-overlapping books, isolates members and tenants, and reassigns
   const audit = await exec("SELECT action FROM audit_logs WHERE entity_id = ? AND action = 'receipt_book.return'", [first!.id]);
   expect(audit.rows).toHaveLength(1);
 });
+
+it('returns an untouched book without consuming a page', async () => {
+  const admin = await tenant('register-c');
+  await createBook(admin, deps, { bookNumber: 'C', pageFrom: 1, pageTo: 50 });
+  const [book] = (await readRegister(admin, deps)).books;
+  const assign = () => assignBook(admin, deps, { bookId: book!.id, membershipId: admin.membership.id });
+  await assign();
+  const [assignment] = (await readRegister(admin, deps)).books[0]!.assignments;
+  const input = { assignmentId: assignment!.id, verification: assignment!.verification };
+
+  expect(await returnBook(admin, deps, { ...input, lastUsedPage: '' })).toBe('invalid');
+  expect(await returnBook(admin, deps, { ...input, lastUsedPage: '', unused: true })).toBe('returned');
+  await assign();
+  expect((await readRegister(admin, deps)).books[0]).toMatchObject({
+    status: 'assigned',
+    assignments: [{ lastUsedPage: null, status: 'returned', pageFrom: 1 }, { pageFrom: 1, status: 'active' }],
+  });
+});

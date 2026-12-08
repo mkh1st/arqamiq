@@ -29,6 +29,7 @@ function Form({ slug, mode, close }: { slug: string; mode: Mode; close: () => vo
   const locale = useLocale() === 'en' ? 'en' : 'bn';
   const format = new Intl.NumberFormat(locale, { useGrouping: false });
   const [paperPage, setPaperPage] = useState('');
+  const [unused, setUnused] = useState(false);
   const [result, submit, pending] = useActionState(async (_: Awaited<ReturnType<typeof updateReceiptBookAction>> | null, form: FormData) => {
     const value = await updateReceiptBookAction(slug, form);
     if (value === 'created' || value === 'assigned' || value === 'returned') close();
@@ -61,6 +62,12 @@ function Form({ slug, mode, close }: { slug: string; mode: Mode; close: () => vo
         <p>{t('pageRange', { from: format.format(mode.from), to: format.format(mode.to) })}</p>
         <p className="break-words">{t('recordedPages', { pages: mode.pages.map((page) => format.format(page)).join(', ') || t('none') })}</p>
         <p>{mode.amount === null ? t('result.amountTooLarge') : t('collected', { amount: formatTaka(mode.amount, locale) })}</p>
+        {mode.pages.length === 0 && <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+          <input type="checkbox" name="unused" className="size-5" checked={unused}
+            onChange={(event) => setUnused(event.target.checked)} />
+          {t('unused')}
+        </label>}
+        {!unused && <>
         <label className="grid gap-1 text-sm font-medium">{t('lastUsedPage')}
           <Input name="lastUsedPage" inputMode="numeric" maxLength={6} value={paperPage}
             onChange={(event) => setPaperPage(event.target.value)} required />
@@ -68,6 +75,7 @@ function Form({ slug, mode, close }: { slug: string; mode: Mode; close: () => vo
         <p className="break-words" aria-live="polite">{t('gaps', {
           pages: missingRanges(mode.from, Math.min(mode.to, Number(normalizeDigits(paperPage)) || 0), mode.pages, format) || t('none'),
         })}</p>
+        </>}
         <label className="grid gap-1 text-sm font-medium">{t('note')}
           <Input name="note" maxLength={1000} />
         </label>

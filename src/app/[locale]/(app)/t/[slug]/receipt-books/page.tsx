@@ -92,9 +92,9 @@ export default async function ReceiptBooksPage({ params, searchParams }: {
                   {book.assignments.map((row) => <li key={row.id} className="grid gap-1 break-words text-sm">
                     <p className="font-medium">{nameByMembership.get(row.membershipId)} · {pageRange(row.pageFrom, row.pageTo)}</p>
                     <p>{t('assignedEvent', { name: nameByUser.get(row.assignedBy) ?? t('none'), date: dates.format(row.assignedAt) })}</p>
-                    {row.returnedAt && row.returnedBy && row.lastUsedPage !== null && row.amountCollected !== null && <>
+                    {row.returnedAt && row.returnedBy && row.amountCollected !== null && <>
                       <p>{t('returnedEvent', { name: nameByUser.get(row.returnedBy) ?? t('none'), date: dates.format(row.returnedAt) })}</p>
-                      <p>{t('lastPageValue', { page: number.format(row.lastUsedPage) })}</p>
+                      <p>{row.lastUsedPage === null ? t('unused') : t('lastPageValue', { page: number.format(row.lastUsedPage) })}</p>
                       <p>{t('collected', { amount: formatTaka(row.amountCollected, lang) })}</p>
                     </>}
                     {row.returnNote && <p>{row.returnNote}</p>}

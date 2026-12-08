@@ -25,7 +25,7 @@ export async function updateReceiptBookAction(slug: string, form: FormData) {
         break;
       case 'return':
         result = await returnBook(ctx, deps, {
-          assignmentId: form.get('assignmentId'), lastUsedPage: form.get('lastUsedPage'), note: form.get('note'),
+          assignmentId: form.get('assignmentId'), lastUsedPage: form.get('lastUsedPage'), unused: form.get('unused') === 'on', note: form.get('note'),
           verification: form.get('verification'),
         });
         break;
