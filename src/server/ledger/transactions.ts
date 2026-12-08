@@ -34,6 +34,7 @@ export interface TransactionItemDto {
   receiptId: string | null;
   receiptNo: string | null;
   slipNumber: string | null;
+  receiptBookNumber: string | null;
   attachments: { id: string; mime: string }[];
   isReversed: boolean;
   canReverse: boolean;
@@ -88,11 +89,17 @@ export async function listTransactions(
     const query = f.search;
     const digits = normalizeDigits(query);
     const phone = normalizeBdMobile(query) ?? digits;
-    const { donors, journalEntries, receipts } = schema;
+    const { donors, journalEntries, receiptBooks, receipts } = schema;
     conditions.push(sql`(
       instr(lower(${journalEntries.payerName}), lower(${query})) > 0
       OR instr(lower(${journalEntries.slipNumber}), lower(${query})) > 0
       OR instr(lower(${journalEntries.slipNumber}), lower(${digits})) > 0
+      OR EXISTS (
+        SELECT 1 FROM ${receiptBooks}
+        WHERE ${receiptBooks.tenantId} = ${journalEntries.tenantId} AND ${receiptBooks.id} = ${journalEntries.receiptBookId}
+          AND (instr(lower(${receiptBooks.bookNumber}), lower(${query})) > 0
+            OR instr(lower(${receiptBooks.bookNumber}), lower(${digits})) > 0)
+      )
       OR EXISTS (
         SELECT 1 FROM ${donors}
         WHERE ${donors.tenantId} = ${journalEntries.tenantId} AND ${donors.id} = ${journalEntries.donorId}
@@ -142,7 +149,7 @@ export async function listTransactions(
   const entryIds = slice.map((r) => r.id);
   const tdb = createTenantDb(ctx, deps);
 
-  const [funds, heads, subtypes, pms, receipts, reversals, users, donors, attachments] = await Promise.all([
+  const [funds, heads, subtypes, pms, receipts, reversals, users, donors, attachments, books] = await Promise.all([
     tdb.select(tables.funds),
     tdb.select(tables.heads),
     tdb.select(tables.headSubtypes),
@@ -172,6 +179,12 @@ export async function listTransactions(
       eq(tables.attachments.entityType, 'journal_entry'),
       inArray(tables.attachments.entityId, entryIds),
     )),
+    (() => {
+      const bookIds = Array.from(new Set(slice.map((r) => r.receiptBookId).filter((v): v is string => !!v)));
+      return bookIds.length > 0
+        ? tdb.select(tables.receiptBooks, inArray(tables.receiptBooks.id, bookIds))
+        : Promise.resolve([]);
+    })(),
   ]);
 
   const fundMap = new Map(funds.map((x) => [x.id, x]));
@@ -182,6 +195,7 @@ export async function listTransactions(
   const reversedSet = new Set(reversals.map((r) => r.reversesEntryId).filter((v): v is string => !!v));
   const userMap = new Map(users.map((u) => [u.id, u.name]));
   const donorMap = new Map(donors.map((d) => [d.id, d]));
+  const bookMap = new Map(books.map((b) => [b.id, b.bookNumber]));
   const attachmentsByEntry = new Map<string, TransactionItemDto['attachments']>();
   for (const { id, mime, entityId } of attachments) {
     const current = attachmentsByEntry.get(entityId) ?? [];
@@ -229,6 +243,7 @@ export async function listTransactions(
       receiptId: rcpt?.id ?? null,
       receiptNo: rcpt?.receiptNo ?? null,
       slipNumber: r.slipNumber,
+      receiptBookNumber: r.receiptBookId ? bookMap.get(r.receiptBookId) ?? null : null,
       attachments: attachmentsByEntry.get(r.id) ?? [],
       isReversed,
       canReverse,

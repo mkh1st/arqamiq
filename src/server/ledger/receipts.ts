@@ -61,6 +61,7 @@ export interface PublicReceiptDto {
 /** Authenticated staff DTO adds internal receipt/entry IDs, donor mobile, and staff memo for `/t/[slug]/receipts/[id]`. */
 export interface TenantReceiptDto extends PublicReceiptDto {
   slipNumber: string | null;
+  receiptBookNumber: string | null;
   imageAttachmentId: string | null;
   otherAttachmentIds: string[];
   receiptId: string;
@@ -79,6 +80,7 @@ async function hydrateReceiptRow(
   createdBy: string;
   postedAt: Date | null;
   slipNumber: string | null;
+  receiptBookNumber: string | null;
   memo: string | null;
   donorMobile: string | null;
 } | null> {
@@ -89,7 +91,7 @@ async function hydrateReceiptRow(
     .limit(1);
   if (!entry) return null;
 
-  const [[tenant], fundRows, headRows, subtypeRows, pmRows, donorRows, [collector], allocRows, goodsRows, loanPartyRows, banglaQrRows] = await Promise.all([
+  const [[tenant], fundRows, headRows, subtypeRows, pmRows, donorRows, [collector], allocRows, goodsRows, loanPartyRows, banglaQrRows, bookRows] = await Promise.all([
     db
       .select({ name: schema.tenants.name, nameBn: schema.tenants.nameBn, address: schema.tenants.address, defaultLocale: schema.tenants.defaultLocale, slug: schema.tenants.slug, logoKey: schema.tenants.logoKey })
       .from(schema.tenants)
@@ -185,6 +187,13 @@ async function hydrateReceiptRow(
             ),
           )
       : Promise.resolve([]),
+    entry.receiptBookId
+      ? db
+          .select({ bookNumber: schema.receiptBooks.bookNumber })
+          .from(schema.receiptBooks)
+          .where(and(eq(schema.receiptBooks.id, entry.receiptBookId), eq(schema.receiptBooks.tenantId, receipt.tenantId)))
+          .limit(1)
+      : Promise.resolve([]),
   ]);
 
   if (!tenant) return null;
@@ -195,6 +204,7 @@ async function hydrateReceiptRow(
   const donor = donorRows[0];
   const goodsRow = goodsRows[0];
   const loanPartyRow = loanPartyRows[0];
+  const bookRow = bookRows[0];
   const banglaQr =
     banglaQrRows.length > 0
       ? buildBanglaQrDisplays(
@@ -256,6 +266,7 @@ async function hydrateReceiptRow(
     postedAt: entry.postedAt,
     memo: entry.memo,
     slipNumber: entry.slipNumber,
+    receiptBookNumber: bookRow?.bookNumber ?? null,
     donorMobile: donor?.mobile ?? null,
   };
 }
@@ -306,6 +317,7 @@ export async function getTenantReceiptById(
     entryId: res.entryId,
     memo: res.memo,
     slipNumber: res.slipNumber,
+    receiptBookNumber: res.receiptBookNumber,
     imageAttachmentId,
     otherAttachmentIds: attachments.filter((attachment) => attachment.id !== imageAttachmentId).map(({ id }) => id),
     donorMobile: res.donorMobile,

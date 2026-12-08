@@ -133,3 +133,58 @@ export async function uploadAttachmentFile(opts: {
     }
   }
 }
+
+export async function runAttachmentUpload(opts: {
+  file: File;
+  slug: string;
+  entryKey?: string;
+  expenseEntryKey?: string;
+  maxFiles: number;
+  existingCount: number;
+  labels: { tooManyFiles: string; errors: Record<UploadErrorCode, string> };
+  isMounted: () => boolean;
+  onStageChange: (stage: 'idle' | 'compressing' | 'uploading') => void;
+  onError: (msg: string | null) => void;
+  onUploadingChange?: (uploading: boolean) => void;
+  onUploaded?: (items: UploadedAttachment[]) => Promise<void> | void;
+  onSuccess: (items: PreviewAttachment[]) => void;
+}): Promise<void> {
+  opts.onError(null);
+  opts.onUploadingChange?.(true);
+  opts.onStageChange('compressing');
+
+  try {
+    const result = await uploadAttachmentFile({
+      file: opts.file,
+      slug: opts.slug,
+      entryKey: opts.entryKey,
+      expenseEntryKey: opts.expenseEntryKey,
+      maxFiles: opts.maxFiles,
+      existingCount: opts.existingCount,
+      isMounted: opts.isMounted,
+      onStageChange: opts.onStageChange,
+    });
+    if (!opts.isMounted()) return;
+
+    if (!result.ok) {
+      if ('cancelled' in result) return;
+      opts.onError(result.errorCode === 'TOO_MANY_FILES' ? opts.labels.tooManyFiles : opts.labels.errors[result.errorCode]);
+      return;
+    }
+
+    await opts.onUploaded?.(
+      result.items.map(({ r2Key, mime, sizeBytes, width, height }) => ({ r2Key, mime, sizeBytes, width, height })),
+    );
+    if (!opts.isMounted()) return;
+    opts.onSuccess(result.items);
+  } catch {
+    if (opts.isMounted()) {
+      opts.onError(opts.labels.errors.UPLOAD_FAILED);
+    }
+  } finally {
+    if (opts.isMounted()) {
+      opts.onStageChange('idle');
+      opts.onUploadingChange?.(false);
+    }
+  }
+}

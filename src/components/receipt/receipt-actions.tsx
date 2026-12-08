@@ -10,6 +10,7 @@ import { ErrorState } from '@/components/ui/states';
 import { displayName } from '@/lib/display-name';
 import { formatQuantity } from '@/lib/goods';
 import { formatTaka } from '@/lib/money';
+import { formatPaperSlipDisplay } from '@/lib/receipt-book-page';
 import { buildWhatsappLink } from '@/lib/whatsapp';
 import { rotateReceiptShareTokenAction } from '@/server/ledger/actions';
 import type { PublicReceiptDto } from '@/server/ledger/receipts';
@@ -20,6 +21,7 @@ export interface ReceiptActionsProps {
   locale: 'bn' | 'en';
   shareUrl: string;
   slipNumber?: string | null;
+  receiptBookNumber?: string | null;
   attachmentSrc?: string;
   tenantSlug?: string;
   receiptId?: string;
@@ -37,6 +39,7 @@ export function ReceiptActions({
   locale,
   shareUrl,
   slipNumber,
+  receiptBookNumber,
   attachmentSrc,
   tenantSlug,
   receiptId,
@@ -107,6 +110,8 @@ export function ReceiptActions({
     return { file, blob };
   }
 
+  const slipDisplay = formatPaperSlipDisplay(slipNumber, receiptBookNumber, locale);
+
   async function handleDownloadPdf() {
     if (downloading) return;
     setPdfErr(null);
@@ -115,7 +120,7 @@ export function ReceiptActions({
       const { downloadReceiptPdf } = await import('@/lib/pdf/receipt-pdf');
       const { attachmentMissing } = await downloadReceiptPdf(receipt, locale, shareUrl, {
         ...pdfLabels,
-        receiptTitle: slipNumber ? `${t('title')} / ${slipNumber}` : pdfLabels.receiptTitle,
+        receiptTitle: slipDisplay ? `${t('title')} / ${slipDisplay}` : pdfLabels.receiptTitle,
       }, attachmentSrc);
       if (attachmentMissing) setPdfErr(t('pdfAttachmentMissing'));
     } catch {

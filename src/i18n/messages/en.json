@@ -570,7 +570,11 @@
       "PAYMENT_GATEWAY_ERROR": "Could not communicate with the payment gateway. Please try again.",
       "PAYMENT_CONFIG_ERROR": "The payment method configuration is invalid or incomplete.",
       "SERVER_ERROR": "Could not save the entry. Please try again in a moment.",
-      "ALREADY_RECONCILED": "This payment intent has already been reconciled."
+      "ALREADY_RECONCILED": "This payment intent has already been reconciled.",
+      "RECEIPT_BOOK_INVALID": "The receipt book or assigned page is not valid.",
+      "RECEIPT_PAGE_INVALID": "Enter digits only for the receipt page number.",
+      "RECEIPT_PAGE_OUT_OF_RANGE": "This page number is outside your assigned receipt books.",
+      "RECEIPT_PAGE_ALREADY_USED": "This receipt page number has already been used."
     }
   },
   "uploads": {
@@ -609,6 +613,11 @@
   "entry": {
     "attachmentSection": "Attachment (optional)",
     "slipNumber": "Receipt / slip number (optional)",
+    "slipNoActiveBook": "No active receipt book assigned",
+    "slipBookMatched": "Book {book}",
+    "slipPageInvalid": "Enter digits only for the receipt page number.",
+    "slipPageOutOfRange": "This page number is outside your assigned receipt books.",
+    "slipPageAlreadyUsed": "This receipt page number has already been used.",
     "title": "New ledger entry",
     "readOnlyNotice": "New entries cannot be recorded in your current mode.",
     "goodsComingSoon": "In-kind goods entry arrives in Phase P7.",
@@ -691,7 +700,8 @@
       "date": "Date",
       "payer": "Payer",
       "memo": "Note",
-      "attachments": "Attachments"
+      "attachments": "Attachments",
+      "slip": "Receipt book & page"
     },
     "receipt": {
       "savedBanner": "Entry saved to ledger",
@@ -814,7 +824,8 @@
       "recordedBy": "Recorded by",
       "memo": "Memo",
       "reversalReason": "Reversal reason",
-      "attachments": "Attachments"
+      "attachments": "Attachments",
+      "slip": "Receipt book & page"
     },
     "columns": {
       "date": "Date",
@@ -1571,6 +1582,11 @@
     },
     "paymentSheet": {
       "slipNumber": "Receipt / slip number (optional)",
+      "slipNoActiveBook": "No active receipt book assigned",
+      "slipBookMatched": "Book {book}",
+      "slipPageInvalid": "Enter digits only for the receipt page number.",
+      "slipPageOutOfRange": "This page number is outside your assigned receipt books.",
+      "slipPageAlreadyUsed": "This receipt page number has already been used.",
       "title": "Record pledge payment",
       "desc": "Posts a real income entry, issues a receipt, and allocates across pledge periods.",
       "pledgeSummary": "{donor} · {fund} · {head}",
@@ -2032,6 +2048,7 @@
       "date": "Date",
       "memo": "Memo",
       "attachments": "Attachments",
+      "slip": "Receipt book & page",
       "submit": "Confirm & post",
       "submitting": "Posting..."
     },

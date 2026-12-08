@@ -7,6 +7,7 @@ import { displayName } from '@/lib/display-name';
 import { formatQuantity } from '@/lib/goods';
 import { formatTaka } from '@/lib/money';
 import { buildQrSvgPath } from '@/lib/qr';
+import { formatPaperSlipDisplay } from '@/lib/receipt-book-page';
 import type { PublicReceiptDto } from '@/server/ledger/receipts';
 import { ReceiptActions } from './receipt-actions';
 
@@ -17,6 +18,7 @@ export interface ReceiptViewProps {
   /** Shown only on authenticated staff views, never on `/receipt/[token]`. */
   staffMemo?: string | null;
   slipNumber?: string | null;
+  receiptBookNumber?: string | null;
   attachmentSrc?: string;
   otherAttachmentSources?: string[];
   /** Passed only on authenticated staff views so share auditing & donor lookup work safely. */
@@ -36,6 +38,7 @@ export async function ReceiptView({
   shareUrl,
   staffMemo,
   slipNumber,
+  receiptBookNumber,
   attachmentSrc,
   otherAttachmentSources,
   tenantSlug,
@@ -61,6 +64,7 @@ export async function ReceiptView({
     ? displayName({ name: receipt.partyName, nameBn: receipt.partyNameBn ?? null }, locale)
     : receipt.payerName;
   const donorDisplay = receipt.donorName ?? receipt.payerName;
+  const slipDisplay = formatPaperSlipDisplay(slipNumber, receiptBookNumber, locale);
   const qr = buildQrSvgPath(shareUrl);
 
   return (
@@ -104,7 +108,7 @@ export async function ReceiptView({
           </h1>
           <p className="text-sm text-slate-600">{receipt.institutionAddress}</p>
           <p data-testid="receipt-title" className="mt-1 max-w-full break-words text-xs font-semibold tracking-wider text-slate-500">
-            {slipNumber ? `${t('title')} / ${slipNumber}` : t('title')}
+            {slipDisplay ? `${t('title')} / ${slipDisplay}` : t('title')}
           </p>
         </header>
 
@@ -308,6 +312,7 @@ export async function ReceiptView({
         locale={locale}
         shareUrl={shareUrl}
         slipNumber={slipNumber}
+        receiptBookNumber={receiptBookNumber}
         attachmentSrc={attachmentSrc}
         tenantSlug={tenantSlug}
         receiptId={receiptId}

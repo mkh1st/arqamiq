@@ -9,10 +9,13 @@ import type { DonorDto } from '@/server/donors/service';
 import type { LedgerErrorCode } from '@/server/ledger/error-codes';
 import type { EntryFormOptions } from '@/server/reports/entry-options';
 import { ChipGrid } from './chip-grid';
-import type { EntryFormLabels, EntryLabelKey } from './entry-form-labels';
+import type { EntryFormLabels, EntryGoodsDraft, EntryLabelKey } from './entry-form-labels';
 import type { EntryReceiptSummary } from './entry-receipt-card';
 
 const EntrySecondaryView = lazy(() => import('./entry-secondary-views'));
+
+type ReceiptPageModule = typeof import('@/lib/receipt-book-page');
+let cachedReceiptPageMod: ReceiptPageModule | null = null;
 
 function newIdempotencyKey(): string {
   return typeof globalThis.crypto?.randomUUID === 'function'
@@ -26,6 +29,20 @@ interface ValidatedReview {
   goodsQtyMilli: number | null;
   goodsConfirmQtyDisplay: string;
 }
+
+const EMPTY_REVIEW: ValidatedReview = {
+  amountPoisha: null,
+  goodsEstimatedPoisha: null,
+  goodsQtyMilli: null,
+  goodsConfirmQtyDisplay: '',
+};
+
+const SLIP_ERROR_KEYS = {
+  invalid_format: 'slipPageInvalid',
+  out_of_range: 'slipPageOutOfRange',
+  already_used: 'slipPageAlreadyUsed',
+  no_books: 'slipNoActiveBook',
+} as const;
 
 /**
  * 3-step income/expense and in-kind goods receive flow (CONTEXT §8):
@@ -77,26 +94,25 @@ export function EntryForm({
   const [selectedDonor, setSelectedDonor] = useState<DonorDto | null>(null);
   const [payerName, setPayerName] = useState('');
   const [slipNumber, setSlipNumber] = useState('');
+  const [extraUsedPages, setExtraUsedPages] = useState<number[]>([]);
   const [memo, setMemo] = useState('');
   const [uploading, setUploading] = useState(false);
   const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
-  const [goodsDescription, setGoodsDescription] = useState('');
-  const [goodsQuantityRaw, setGoodsQuantityRaw] = useState('');
-  const [goodsUnitId, setGoodsUnitId] = useState<string>(() => options.goodsUnits[0]?.id ?? '');
-  const [goodsEstimatedRaw, setGoodsEstimatedRaw] = useState('');
-  const [goodsLocation, setGoodsLocation] = useState('');
+  const [goods, setGoods] = useState<EntryGoodsDraft>(() => ({
+    description: '',
+    quantityRaw: '',
+    unitId: options.goodsUnits[0]?.id ?? '',
+    estimatedRaw: '',
+    location: '',
+  }));
+  const [receiptPageMod, setReceiptPageMod] = useState<ReceiptPageModule | null>(() => cachedReceiptPageMod);
 
   const [idempotencyKey, setIdempotencyKey] = useState(() => newIdempotencyKey());
   const [formErr, setFormErr] = useState<string | null>(null);
   const [voucherRequiredErr, setVoucherRequiredErr] = useState(false);
-  const [validatedReview, setValidatedReview] = useState<ValidatedReview>({
-    amountPoisha: null,
-    goodsEstimatedPoisha: null,
-    goodsQtyMilli: null,
-    goodsConfirmQtyDisplay: '',
-  });
+  const [validatedReview, setValidatedReview] = useState<ValidatedReview>(EMPTY_REVIEW);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [serverErr, setServerErr] = useState<string | null>(null);
@@ -106,7 +122,33 @@ export function EntryForm({
   const selectedHead = availableHeads.find((h) => h.id === resolvedHeadId);
   const selectedSubtype = availableSubtypes.find((s) => s.id === resolvedSubtypeId);
   const selectedMethod = options.paymentMethods.find((pm) => pm.id === paymentMethodId);
-  const selectedUnit = options.goodsUnits.find((u) => u.id === goodsUnitId) ?? options.goodsUnits[0];
+  const selectedUnit = options.goodsUnits.find((u) => u.id === goods.unitId) ?? options.goodsUnits[0];
+  const hasActiveBooks = Object.keys(options.receiptBookPages.ranges).length > 0;
+  const hasSlipText = effectiveKind === 'income' && slipNumber.trim() !== '';
+  const slipCheck = useMemo(
+    () =>
+      !hasSlipText
+        ? ({ status: 'empty' } as const)
+        : receiptPageMod
+          ? receiptPageMod.checkReceiptBookPage(slipNumber, options.receiptBookPages, extraUsedPages)
+          : ({ status: 'loading' } as const),
+    [hasSlipText, receiptPageMod, slipNumber, options.receiptBookPages, extraUsedPages],
+  );
+  const slipErrKey =
+    effectiveKind === 'income' && slipCheck.status in SLIP_ERROR_KEYS
+      ? SLIP_ERROR_KEYS[slipCheck.status as keyof typeof SLIP_ERROR_KEYS]
+      : null;
+  const slipInvalid = slipCheck.status === 'loading' || slipErrKey !== null;
+  const slipErrorText = slipErrKey ? t(slipErrKey) : null;
+  const paperSlip =
+    effectiveKind === 'income' && slipCheck.status === 'valid'
+      ? { canonical: slipCheck.canonical, bookNumber: slipCheck.bookNumber }
+      : null;
+
+  function patchGoods(patch: Partial<EntryGoodsDraft>) {
+    setGoods((prev) => ({ ...prev, ...patch }));
+    setFormErr(null);
+  }
 
   function mapServerError(code: LedgerErrorCode): string {
     return Object.hasOwn(labels.ledgerErrors, code) ? labels.ledgerErrors[code] : labels.ledgerErrors.SERVER_ERROR;
@@ -149,7 +191,7 @@ export function EntryForm({
   }
 
   async function handleReviewClick() {
-    if (uploading) return;
+    if (uploading || slipInvalid) return;
     setFormErr(null);
     setVoucherRequiredErr(false);
     setServerErr(null);
@@ -168,9 +210,7 @@ export function EntryForm({
       voucherRequiredAbove: options.voucherRequiredAbove,
       attachmentCount: attachments.length,
       amountRaw,
-      goodsDescription,
-      goodsQuantityRaw,
-      goodsEstimatedRaw,
+      goods,
       selectedUnit,
     });
     if (!review.ok) {
@@ -186,6 +226,13 @@ export function EntryForm({
       goodsConfirmQtyDisplay: review.goodsConfirmQtyDisplay,
     });
     setConfirmOpen(true);
+  }
+
+  function recordUsedSlipPage() {
+    if (slipCheck.status === 'valid') {
+      const used = slipCheck.page;
+      setExtraUsedPages((prev) => (prev.includes(used) ? prev : [...prev, used]));
+    }
   }
 
   async function handleConfirmSubmit() {
@@ -205,22 +252,24 @@ export function EntryForm({
         selectedMethod,
         selectedUnit,
         amountPoisha: validatedReview.amountPoisha,
-        goodsDescription,
+        goods,
         goodsQtyMilli: validatedReview.goodsQtyMilli,
         goodsEstimatedPoisha: validatedReview.goodsEstimatedPoisha,
-        goodsLocation,
         entryDate,
         selectedDonor,
         payerName,
         memo,
         slipNumber,
+        paperSlip,
         attachments,
         idempotencyKey,
       });
       if (!res.ok) {
+        if (res.code === 'RECEIPT_PAGE_ALREADY_USED') recordUsedSlipPage();
         setServerErr(mapServerError(res.code));
         return;
       }
+      recordUsedSlipPage();
       setConfirmOpen(false);
       setReceipt(res.receipt);
     } catch {
@@ -232,11 +281,8 @@ export function EntryForm({
 
   function handleAnotherEntry() {
     setAmountRaw('');
-    setGoodsDescription('');
-    setGoodsQuantityRaw('');
-    setGoodsEstimatedRaw('');
-    setGoodsLocation('');
-    setValidatedReview({ amountPoisha: null, goodsEstimatedPoisha: null, goodsQtyMilli: null, goodsConfirmQtyDisplay: '' });
+    setGoods((prev) => ({ description: '', quantityRaw: '', unitId: prev.unitId, estimatedRaw: '', location: '' }));
+    setValidatedReview(EMPTY_REVIEW);
     setSelectedDonor(null);
     setPayerName('');
     setMemo('');
@@ -385,16 +431,9 @@ export function EntryForm({
               view="goods"
               units={options.goodsUnits}
               locale={options.locale}
-              goodsDescription={goodsDescription}
-              goodsQuantityRaw={goodsQuantityRaw}
+              goods={goods}
               unitId={selectedUnit?.id ?? ''}
-              goodsEstimatedRaw={goodsEstimatedRaw}
-              goodsLocation={goodsLocation}
-              setGoodsDescription={(value) => { setGoodsDescription(value); setFormErr(null); }}
-              setGoodsQuantityRaw={(value) => { setGoodsQuantityRaw(value); setFormErr(null); }}
-              setGoodsUnitId={(value) => { setGoodsUnitId(value); setFormErr(null); }}
-              setGoodsEstimatedRaw={(value) => { setGoodsEstimatedRaw(value); setFormErr(null); }}
-              setGoodsLocation={(value) => { setGoodsLocation(value); setFormErr(null); }}
+              onGoodsChange={patchGoods}
               t={t}
             />
           </Suspense>
@@ -453,17 +492,47 @@ export function EntryForm({
         )}
       </section>
 
-      {kind === 'income' && (
-        <label className="grid gap-1.5 text-sm font-medium text-slate-800">
-          {t('slipNumber')}
-          <input
-            name="slipNumber"
-            className="min-h-12 rounded-xl border border-slate-300 bg-white px-3 text-base"
-            maxLength={80}
-            value={slipNumber}
-            onChange={(event) => setSlipNumber(event.target.value)}
-          />
-        </label>
+      {effectiveKind === 'income' && (
+        <div className="flex flex-col gap-1">
+          <label className="grid gap-1.5 text-sm font-medium text-slate-800">
+            {t('slipNumber')}
+            <input
+              name="slipNumber"
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={10}
+              disabled={!options.writable || !hasActiveBooks}
+              aria-invalid={slipInvalid ? 'true' : undefined}
+              className="min-h-12 rounded-xl border border-slate-300 bg-white px-3 text-base disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
+              value={slipNumber}
+              onChange={(event) => {
+                const next = event.target.value;
+                setSlipNumber(next);
+                if (next.trim() !== '' && !cachedReceiptPageMod) {
+                  void import('@/lib/receipt-book-page').then((mod) => {
+                    cachedReceiptPageMod = mod;
+                    setReceiptPageMod(mod);
+                  });
+                }
+              }}
+            />
+          </label>
+          {!hasActiveBooks ? (
+            <p data-testid="slip-book-hint" className="text-xs text-slate-600">
+              {t('slipNoActiveBook')}
+            </p>
+          ) : slipCheck.status === 'valid' && receiptPageMod ? (
+            <p data-testid="slip-book-hint" aria-live="polite" className="text-xs font-medium text-brand">
+              {t('slipBookMatched').replace('{book}', receiptPageMod.localizeDigits(slipCheck.bookNumber, options.locale))}
+            </p>
+          ) : null}
+          {slipErrorText && (
+            <p role="alert" data-testid="slip-book-error" className="text-xs font-medium text-expense">
+              {slipErrorText}
+            </p>
+          )}
+        </div>
       )}
 
       <div data-testid="entry-voucher-box" className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
@@ -543,7 +612,7 @@ export function EntryForm({
         <button
           type="button"
           data-testid="entry-review-btn"
-          disabled={!options.writable || uploading || availableHeads.length === 0}
+          disabled={!options.writable || uploading || availableHeads.length === 0 || slipInvalid}
           onClick={handleReviewClick}
           className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-brand px-5 text-base font-medium text-white transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50"
         >
@@ -560,10 +629,9 @@ export function EntryForm({
             mode={mode}
             kind={kind}
             amountPoisha={validatedReview.amountPoisha}
-            goodsDescription={goodsDescription}
+            goods={goods}
             goodsConfirmQtyDisplay={validatedReview.goodsConfirmQtyDisplay}
             goodsEstimatedPoisha={validatedReview.goodsEstimatedPoisha}
-            goodsLocation={goodsLocation}
             selectedFund={selectedFund}
             selectedHead={selectedHead}
             selectedSubtype={selectedSubtype}
@@ -571,6 +639,7 @@ export function EntryForm({
             date={options.isCollector ? options.today : entryDate}
             selectedDonor={selectedDonor}
             payerName={payerName}
+            paperSlip={paperSlip}
             attachmentCount={attachments.length}
             submitting={submitting}
             serverErr={serverErr}

@@ -18,6 +18,7 @@ import { ulid } from '@/lib/ulid';
 import { audit } from '@/server/audit';
 import { assertWritable, can, requireCan, requireRole } from '@/server/auth/rbac';
 import { LedgerError, mapLedgerError, type ActionResult } from './errors';
+import { resolveReceiptBookPageTx, sameReceiptBookPageForReplay } from './receipt-book-page';
 import {
   accountKey,
   DEFAULT_BACKDATE_DAYS,
@@ -186,7 +187,6 @@ function sameGoodsPayload(
   if (existingEntry.donorId !== (input.donorId ?? null)) return false;
   const expectedPayer = input.donorId ? null : (input.payerName ?? null);
   if (existingEntry.payerName !== expectedPayer) return false;
-  if (existingEntry.slipNumber !== (input.slipNumber ?? null)) return false;
   if (existingEntry.memo !== (input.memo ?? null)) return false;
   if (existingEntry.isInKind !== true) return false;
 
@@ -272,7 +272,11 @@ export async function receiveGoods(
           tables.attachments,
           and(eq(tables.attachments.entityType, 'journal_entry'), eq(tables.attachments.entityId, existing.id)),
         );
-        if (!existingItem || !sameGoodsPayload(existing, existingItem, existingAtts, input)) {
+        if (
+          !existingItem ||
+          !sameGoodsPayload(existing, existingItem, existingAtts, input) ||
+          !(await sameReceiptBookPageForReplay(w, ctx, existing, input.slipNumber))
+        ) {
           throw new LedgerError('IDEMPOTENCY_CONFLICT');
         }
         const [receipt] = await w.select(tables.receipts, eq(tables.receipts.entryId, existing.id));
@@ -317,6 +321,7 @@ export async function receiveGoods(
       const isValued = input.estimatedValue !== null && input.estimatedValue > 0;
       const amount = isValued ? input.estimatedValue! : 0;
       const payerName = input.donorId ? null : input.payerName;
+      const paperPage = await resolveReceiptBookPageTx(w, ctx, input.slipNumber);
 
       // Draft journal entry
       const entryId = ulid();
@@ -334,7 +339,9 @@ export async function receiveGoods(
         amount,
         isInKind: true,
         memo: input.memo,
-        slipNumber: input.slipNumber ?? null,
+        slipNumber: paperPage.slipNumber,
+        receiptBookId: paperPage.receiptBookId,
+        receiptBookAssignmentId: paperPage.receiptBookAssignmentId,
         payerName,
         reversesEntryId: null,
         reversalReason: null,
@@ -465,6 +472,9 @@ export async function receiveGoods(
         after: {
           entryId: posted.id,
           receiptNo: receipt.receiptNo,
+          slipNumber: posted.slipNumber,
+          receiptBookId: posted.receiptBookId,
+          receiptBookAssignmentId: posted.receiptBookAssignmentId,
           entryDate: posted.entryDate,
           fundId: posted.fundId,
           headId: posted.headId,

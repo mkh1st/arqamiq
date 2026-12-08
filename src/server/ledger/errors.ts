@@ -122,6 +122,12 @@ export function mapLedgerError(err: unknown): ActionErr<LedgerErrorCode> {
     if (msg.includes('pi_entry_uq')) {
       return { ok: false, code: 'IDEMPOTENCY_CONFLICT' };
     }
+    if (
+      msg.includes('je_receipt_book_page_uq') ||
+      (msg.includes('journal_entries.receipt_book_id') && msg.includes('journal_entries.slip_number'))
+    ) {
+      return { ok: false, code: 'RECEIPT_PAGE_ALREADY_USED' };
+    }
   }
 
   return { ok: false, code: 'SERVER_ERROR' };

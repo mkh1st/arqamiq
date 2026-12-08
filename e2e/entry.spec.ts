@@ -333,3 +333,143 @@ test('collector sees ONLY assigned income heads, no expense tab, and date locked
   await page.getByTestId('entry-confirm-btn').click();
   await expect(page.getByTestId('entry-receipt-card')).toBeVisible();
 });
+
+test('checks paper receipt book pages across assigned books, disables save on invalid/used pages, and displays/searches book & page (P13-S15)', async ({
+  page,
+  browser,
+}) => {
+  const violations = await watchViolations(page);
+  const { slug, tenantId, userId } = await signUpAndCreateInstitution(page);
+  const vw = page.viewportSize()!.width;
+  const isDesktop = vw >= 1024;
+
+  // 1. No active book assigned -> slip input disabled with hint, optional entry still saves
+  await page.goto(`/bn/t/${slug}/entry`);
+  const slipInput = page.locator('input[name=slipNumber]');
+  await expect(slipInput).toBeDisabled();
+  await expect(page.getByTestId('slip-book-hint')).toContainText('কোনো সক্রিয় রসিদ বই বরাদ্দ নেই');
+
+  await page.getByTestId('head-chip-DONATION').click();
+  await page.getByTestId('quick-amount-100').click();
+  await page.getByTestId('entry-review-btn').click();
+  await page.getByTestId('entry-confirm-btn').click();
+  await expect(page.getByTestId('entry-receipt-card')).toBeVisible();
+
+  // 2. Assign books 01 [101..150] & 05 [555..600] to admin, and book 09 [901..950] to another member
+  const [adminMem] = await rows('SELECT id FROM memberships WHERE tenant_id = ? AND user_id = ?', [tenantId, userId]);
+  const ts = Date.now();
+  const otherUserId = `u-other-${rnd(6)}`;
+  const otherMemId = `m-other-${rnd(6)}`;
+  await run(async (c) => {
+    await c.execute({
+      sql: 'INSERT INTO users (id,name,email,is_super_admin,is_active,created_at,updated_at) VALUES (?,?,?,0,1,?,?)',
+      args: [otherUserId, 'Other Staff', `${otherUserId}@example.com`, ts, ts] as never,
+    });
+    await c.execute({
+      sql: 'INSERT INTO memberships (id,tenant_id,user_id,role,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
+      args: [otherMemId, tenantId, otherUserId, 'cashier', 'active', ts, ts] as never,
+    });
+    await c.execute({
+      sql: `INSERT INTO receipt_books (id,tenant_id,book_no,page_from,page_to,created_by,status,created_at,updated_at) VALUES
+            (?,?,?,?,?,?,'assigned',?,?),
+            (?,?,?,?,?,?,'assigned',?,?),
+            (?,?,?,?,?,?,'assigned',?,?)`,
+      args: [
+        `rb01-${tenantId}`, tenantId, '01', 101, 150, userId, ts, ts,
+        `rb05-${tenantId}`, tenantId, '05', 555, 600, userId, ts, ts,
+        `rb09-${tenantId}`, tenantId, '09', 901, 950, userId, ts, ts,
+      ] as never,
+    });
+    await c.execute({
+      sql: `INSERT INTO receipt_book_assignments (id,tenant_id,book_id,membership_id,page_from,page_to,status,assigned_by,assigned_at) VALUES
+            (?,?,?,?,?,?,'active',?,?),
+            (?,?,?,?,?,?,'active',?,?),
+            (?,?,?,?,?,?,'active',?,?)`,
+      args: [
+        `rba01-${tenantId}`, tenantId, `rb01-${tenantId}`, adminMem!.id, 101, 150, userId, ts,
+        `rba05-${tenantId}`, tenantId, `rb05-${tenantId}`, adminMem!.id, 555, 600, userId, ts,
+        `rba09-${tenantId}`, tenantId, `rb09-${tenantId}`, otherMemId, 901, 950, userId, ts,
+      ] as never,
+    });
+  });
+
+  await page.goto(`/bn/t/${slug}/entry`);
+  await expect(slipInput).toBeEnabled();
+  await expect(page.evaluate(() => document.documentElement.scrollWidth)).resolves.toBeLessThanOrEqual(vw);
+
+  // Valid Bangla page '১২০' -> matches Book 01
+  await page.getByTestId('head-chip-DONATION').click();
+  await page.getByTestId('quick-amount-500').click();
+  await slipInput.fill('১২০');
+  await expect(page.getByTestId('slip-book-hint')).toContainText('বই ০১');
+  await expect(page.getByTestId('slip-book-error')).toHaveCount(0);
+  const reviewBtn = page.getByTestId('entry-review-btn');
+  await expect(reviewBtn).toBeEnabled();
+  await reviewBtn.click();
+  await expect(page.getByTestId('confirm-slip')).toContainText('বই ০১ · পৃষ্ঠা ১২০');
+  await page.getByTestId('entry-confirm-btn').click();
+  await expect(page.getByTestId('entry-receipt-card')).toBeVisible();
+  await expect(page.getByTestId('entry-receipt-slip')).toContainText('বই ০১ · পৃষ্ঠা ১২০');
+
+  // Another entry -> page 120 now marked used; out-of-range, other member's book & non-digits disable save
+  await page.getByTestId('entry-another-btn').click();
+  for (const badSlip of ['120', '151', '300', '910', 'abc']) {
+    await slipInput.fill(badSlip);
+    await expect(page.getByTestId('slip-book-error')).toBeVisible();
+    await expect(reviewBtn).toBeDisabled();
+  }
+
+  // Page 560 -> matches Book 05 and saves
+  await page.getByTestId('quick-amount-100').click();
+  await slipInput.fill('560');
+  await expect(page.getByTestId('slip-book-hint')).toContainText('বই ০৫');
+  await expect(reviewBtn).toBeEnabled();
+  await reviewBtn.click();
+  await page.getByTestId('entry-confirm-btn').click();
+  await expect(page.getByTestId('entry-receipt-card')).toBeVisible();
+
+  // Goods receive with page 125 -> staff receipt shows Book 01 · Page 125; public receipt hides it
+  await page.getByTestId('entry-another-btn').click();
+  await page.getByTestId('mode-toggle-goods').click();
+  await page.getByTestId('goods-description-input').fill('চাল');
+  await page.getByTestId('goods-quantity-input').fill('৫');
+  await slipInput.fill('125');
+  await expect(page.getByTestId('slip-book-hint')).toContainText('বই ০১');
+  await reviewBtn.click();
+  await page.getByTestId('entry-confirm-btn').click();
+  await expect(page.getByTestId('entry-receipt-card')).toBeVisible();
+  await page.getByTestId('entry-view-receipt-link').click();
+  await expect(page.getByTestId('receipt-title')).toContainText('বই ০১ · পৃষ্ঠা ১২৫');
+
+  const [goodsRcpt] = await rows(
+    "SELECT r.share_token FROM receipts r JOIN journal_entries j ON j.id = r.entry_id WHERE r.tenant_id = ? AND j.slip_number = '125'",
+    [tenantId],
+  );
+  const anonCtx = await browser.newContext({ viewport: page.viewportSize()! });
+  const anonPage = await anonCtx.newPage();
+  await anonPage.goto(`/bn/receipt/${String(goodsRcpt!.share_token)}`);
+  await expect(anonPage.getByTestId('receipt-no')).toBeVisible();
+  await expect(anonPage.getByTestId('receipt-card')).not.toContainText('বই ০১');
+  await expect(anonPage.getByTestId('receipt-card')).not.toContainText('পৃষ্ঠা ১২৫');
+  await anonCtx.close();
+
+  // Transactions shows book + page and searches by page ('১২০') & book number ('০৫')
+  await page.goto(`/bn/t/${slug}/transactions`);
+  const rowLoc = isDesktop ? page.getByTestId('tx-table-row') : page.getByTestId('tx-row');
+  await expect(rowLoc).toHaveCount(4);
+
+  await page.getByTestId('tx-search').fill('১২০');
+  await page.getByTestId('tx-search-submit').click();
+  await expect(rowLoc).toHaveCount(1);
+  await expect(rowLoc.first()).toContainText('বই ০১ · পৃষ্ঠা ১২০');
+  await rowLoc.first().getByRole('button').first().click();
+  await expect(page.getByTestId('tx-details-sheet')).toContainText('বই ০১ · পৃষ্ঠা ১২০');
+  await page.getByTestId('bottom-sheet-close').click();
+
+  await page.getByTestId('tx-search').fill('০৫');
+  await page.getByTestId('tx-search-submit').click();
+  await expect(rowLoc).toHaveCount(1);
+  await expect(rowLoc.first()).toContainText('বই ০৫ · পৃষ্ঠা ৫৬০');
+
+  expect(await violations()).toEqual([]);
+});

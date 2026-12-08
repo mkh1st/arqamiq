@@ -3,33 +3,27 @@
   "stack": "Next.js 16 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
   "current_phase": "P13",
   "current_task": {
-    "id": "P13-S15",
-    "title": "Check paper receipt page numbers against the user’s assigned books at entry (CR13)",
-    "details": "The optional receipt/slip number on income, pledge payment and goods receipt is the page number of a book assigned to the person posting. The book is found from the page automatically. A page outside the user’s active books, or one already used, shows an error at once and the save button stays disabled; the server refuses it too.",
-    "next_action": "Wire the optional paper page through income, pledge and goods posting using the user’s active book assignments. Start with the P13-S15 refs and transaction checks.",
+    "id": "P13-S16",
+    "title": "Admin-editable role permissions per institution (CR14)",
+    "details": "Each institution’s admin can give or take away permissions for the cashier and collector roles (for example let a cashier manage receipt books). The server reads these settings on every check; the code matrix stays the default.",
+    "next_action": "Read P13-S16 refs (src/server/auth/rbac.ts, CONTEXT.md §5, LEDGER_RULES.md I13) and implement role_permissions (0018) + requireCan() settings.",
     "files": [
-      "src/server/ledger/receipt-book-page.ts",
-      "src/server/ledger/post.ts",
-      "src/server/ledger/pledge.ts",
-      "src/server/ledger/goods.ts",
-      "src/server/ledger/schemas.ts",
+      "src/db/schema.ts",
+      "drizzle/0018_*.sql",
       "src/db/triggers.sql",
-      "src/app/[locale]/(app)/t/[slug]/entry/",
-      "src/components/entry/entry-form.tsx",
-      "src/components/entry/entry-submit.ts",
-      "src/components/pledges/pledges-view.tsx",
-      "src/components/goods/",
-      "src/components/receipt/receipt-view.tsx",
-      "src/components/transactions/transactions-view.tsx",
-      "src/server/ledger/transactions.ts",
+      "src/server/auth/rbac.ts",
+      "src/server/auth/ctx.ts",
+      "src/server/auth/rbac.test.ts",
+      "src/server/settings/permissions.ts",
+      "src/app/[locale]/(app)/t/[slug]/settings/permissions/",
+      "src/components/settings/permissions-view.tsx",
       "src/i18n/messages/bn.json",
       "src/i18n/messages/en.json",
-      "e2e/entry.spec.ts",
-      "e2e/pledges.spec.ts",
-      "scripts/ledger-smoke.ts"
+      "e2e/permissions.spec.ts"
     ],
     "notes": [
-      "2026-12-09 raised in CR13 by the owner: receipt number = page of an assigned book only, book auto-detected, out-of-range shows error and disables save, slip stays optional."
+      "2026-12-09 owner: \"all function based on user role & permission based. if admin gives the access to do this to any role, then he can.\" Donors are not a staff role; they keep using the donor portal (Donor ID + PIN).",
+      "2026-12-09 from the P13-S14 check: the register page loads members and active assignments only with receipt_book.view_all, so granting receipt_book.manage alone would hide assign and return. Make manage imply view_all."
     ]
   },
   "meta": {
@@ -102,7 +96,8 @@
       "2026-12-03: P13-S08 closed — resolved CR02 (`imp_reason_ck`/`imp_write_ck` `WS_SQL` + 0011 migration), CR04 (D17 `bn-words.ts`), CR05 (D18 Super Admin audited `inst_admin` recovery + `signIn()` stale-cookie fix), CR08 (D19 `inst_admin` receipt share-link rotation), reconciled `.ai/` docs/scripts, and closed all 20 pending `review_state` items. Gates green: typecheck 0, eslint src/e2e/scripts 0, i18n ok, 128 ledger smoke, 52 Vitest/718 tests, 9/9 Chrome Playwright (360/375/1280px).",
       "2026-12-03: P13-S07 local drills & hardening (D20/D21) — `integrity_runs` heartbeat (0012), `/admin/health` cron card, cursor-bounded cron, chunked cashbook + 366d limit, `je_after_post` `+l.account_id` O(1) fix, 10k-entry/100-tenant drills (3/3), `integrity.test.ts` (15/15), `test:ledger` (128/128), Chrome `admin-console` (3/3). Live staging Turso/R2 restore & Android 4G LCP remain open.",
       "2026-12-09: CR13 accepted. Appended P13-S13 (compact photo buttons), P13-S14 (receipt book register: books, multi-book assignments, reassignment, verified return; migration 0017 replaces receipt_books) and P13-S15 (page-checked slip numbers at entry). Next moved to P13-S13; P13-S07 stays in_progress waiting for staging infrastructure.",
-      "2026-12-09: Owner confirmed CR13 defaults; return note made optional; receipt book functions use capabilities receipt_book.manage/view_all. CR14 accepted, appended P13-S16 (admin-editable role permissions)."
+      "2026-12-09: Owner confirmed CR13 defaults; return note made optional; receipt book functions use capabilities receipt_book.manage/view_all. CR14 accepted, appended P13-S16 (admin-editable role permissions).",
+      "2026-12-09: P13-S15 done (paper receipt book page validation on income, pledge payment & goods receive; triggers, unique-index mapping, bilingual inline validation, staff-only Book·Page display & SQL search; review_state=pending). Verified: typecheck 0, lint 0, i18n ok, test:ledger 142/142, vitest 13 files/98 tests, Chrome 45/45 (360/375/1280px) + launch-journey (/entry 149,863 B gzip). Next: P13-S16."
     ]
   },
   "agent_protocol": [
@@ -3885,9 +3880,9 @@
       "id": "P13-S15",
       "phase": "P13",
       "title": "Check paper receipt page numbers against the user’s assigned books at entry (CR13)",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P13-S14"
       ],
@@ -3960,16 +3955,19 @@
         "npx playwright test e2e/entry.spec.ts e2e/pledges.spec.ts at 360/375/1280 px"
       ],
       "notes": [
-        "2026-12-09 raised in CR13 by the owner: receipt number = page of an assigned book only, book auto-detected, out-of-range shows error and disables save, slip stays optional."
+        "2026-12-09 raised in CR13 by the owner: receipt number = page of an assigned book only, book auto-detected, out-of-range shows error and disables save, slip stays optional.",
+        "2026-12-09 plan: strengthen je_before_post for income/goods_receipt, build pure client-safe page parser/checker and shared server resolver, wire into postEntry/recordPledgePayment/receiveGoods, receipts, transactions, donor history, and UI forms while keeping /entry < 150 KB gzip.",
+        "2026-12-09 done: Added shared paper-receipt page resolver (src/server/ledger/receipt-book-page.ts) and client-safe helper (src/lib/receipt-book-page.ts), wired range loading & enforcement across postEntry, recordPledgePayment, and receiveGoods (supporting Bangla/English digits, canonicalization, idempotent replay checks, write-impersonation effective-member books, optional blank slip, and post-return cutoffs), strengthened je_before_post in src/db/triggers.sql and mapped je_receipt_book_page_uq to RECEIPT_PAGE_ALREADY_USED, formatted Book·Page display on staff receipt, print/PDF, transactions (with SQL book+page search), and donor history while hiding from public /receipt/[token], and kept /entry initial JS under budget by lazy-loading the slip helper and upload orchestration. Verified: typecheck 0, lint 0, i18n ok, db:generate no drift, test:ledger 142/142, vitest 13 files / 98 tests, Chrome Playwright 45/45 (360/375/1280px) + launch-journey 1/1 (entry 149,863 B gzip, dashboard 142,331 B gzip)."
       ],
-      "completed_at": null
+      "completed_at": "2026-12-08T23:19:46.266Z",
+      "review_state": "pending"
     },
     {
       "id": "P13-S16",
       "phase": "P13",
       "title": "Admin-editable role permissions per institution (CR14)",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "todo",
       "depends_on": [
         "P13-S15"
@@ -4037,6 +4035,6 @@
       "completed_at": null
     }
   ],
-  "last_saved": "2026-12-08T22:18:26Z",
+  "last_saved": "2026-12-08T23:19:46Z",
   "last_full_progress_save": "2026-12-01T00:34:44Z"
 }

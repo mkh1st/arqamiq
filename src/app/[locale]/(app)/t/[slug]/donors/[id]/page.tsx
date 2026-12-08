@@ -5,6 +5,7 @@ import { createTenantDb, tables } from '@/db/repo';
 import { Link } from '@/i18n/navigation';
 import { displayName } from '@/lib/display-name';
 import { formatTaka } from '@/lib/money';
+import { formatPaperSlipDisplay } from '@/lib/receipt-book-page';
 import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
 import { can } from '@/server/auth/rbac';
@@ -60,7 +61,7 @@ export default async function DonorHistoryPage({
                   <td className="px-3 py-2">{types(entry.type)}</td>
                   <td className="whitespace-nowrap px-3 py-2 tabular-nums">{formatTaka(entry.amount, lang)}</td>
                   <td className="break-words px-3 py-2">{entry.paymentMethod}</td>
-                  <td className="break-words px-3 py-2">{entry.slipNumber}</td>
+                  <td className="break-words px-3 py-2">{formatPaperSlipDisplay(entry.slipNumber, entry.receiptBookNumber, lang)}</td>
                   <td className="break-words px-3 py-2">{entry.memo}</td>
                 </tr>
               ))}

@@ -16,6 +16,7 @@ import { migrateDb } from '@/db/migrate';
 import { resolveCtx, type Ctx, type CtxUser } from '@/db/repo';
 import * as schema from '@/db/schema';
 import { seedTenant } from '@/db/seed';
+import { assignBook, createBook, readRegister } from '@/server/receipt-books/service';
 import { postEntry } from './post';
 import { reverseEntry } from './reverse';
 import { getTransactionFilterOptions, listTransactions } from './transactions';
@@ -96,11 +97,15 @@ beforeAll(async () => {
   await exec('INSERT INTO donors (id,tenant_id,donor_code,name,name_bn,mobile,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)', [
     'tx-search-donor', 'ten-tx-a', 'TX-D01', 'Farida Rahman', 'ফরিদা রহমান', '+8801712345678', uAdmA.id, ts, ts,
   ]);
+  await createBook(adminA, { db, client }, { bookNumber: 'BK-79', pageFrom: 1, pageTo: 100 });
+  const bk79 = (await readRegister(adminA, { db, client })).books.find((b) => b.bookNumber === 'BK-79')!;
+  await assignBook(adminA, { db, client }, { bookId: bk79.id, membershipId: adminA.membership.id });
+
   // Seed 25 entries across DAY1 and DAY2
   const rAdm1 = await postEntry(adminA, { db, client }, {
     type: 'income', fundId: gfId, headId: donHeadId, paymentMethodId: cashId, amount: 100_000,
     entryDate: '2026-11-26', idempotencyKey: 'tx-adm-d1-123456',
-    donorId: 'tx-search-donor', slipNumber: 'Paper-042',
+    donorId: 'tx-search-donor', slipNumber: '42',
   }, { now: DAY1 });
   if (!rAdm1.ok) throw new Error('rAdm1 failed');
   adminDay1Id = rAdm1.data.entry.id;
@@ -148,11 +153,15 @@ afterAll(async () => {
 });
 
 describe('listTransactions()', () => {
-  it('finds bilingual donor names, normalized mobile numbers, and both receipt numbers within scope', async () => {
+  it('finds bilingual donor names, normalized mobile numbers, book/page numbers, and receipt numbers within scope', async () => {
     const [receipt] = await rows('SELECT receipt_no FROM receipts WHERE entry_id = ?', [adminDay1Id]);
-    for (const search of ['farida', 'ফরিদা', '০১৭১২৩৪৫৬৭৮', 'paper-০৪২', String(receipt!.receipt_no)]) {
+    for (const search of ['farida', 'ফরিদা', '০১৭১২৩৪৫৬৭৮', '42', '৪২', 'BK-79', 'bk-79', '৭৯', String(receipt!.receipt_no)]) {
       const result = await listTransactions(adminA, { db, client }, { search }, DAY2);
       expect(result.ok && result.data.items.map((item) => item.id)).toEqual([adminDay1Id]);
+      if (result.ok) {
+        expect(result.data.items[0]!.slipNumber).toBe('42');
+        expect(result.data.items[0]!.receiptBookNumber).toBe('BK-79');
+      }
       for (const actor of [adminB, collectorA]) {
         const denied = await listTransactions(actor, { db, client }, { search }, DAY2);
         expect(denied.ok && denied.data.items).toEqual([]);
@@ -235,5 +244,28 @@ describe('listTransactions()', () => {
     expect(afterMap.get(cashierDay2Id)?.isReversed).toBe(true);
     expect(afterMap.get(cashierDay2Id)?.canReverse).toBe(false);
     expect(after.data.items.some((i) => i.type === 'reversal' && !i.canReverse)).toBe(true);
+  });
+
+  it('keeps legacy free-text slips searchable and preserves receiptBookNumber=null', async () => {
+    const ts = DAY2.getTime() + 60_000;
+    await exec(
+      "INSERT INTO journal_entries (id,tenant_id,type,status,entry_date,fiscal_year,fund_id,head_id,payment_method_id,amount,is_in_kind,slip_number,idempotency_key,created_by,actor_user_id,created_at) VALUES (?,?,?,'draft',?,?,?,?,?,10000,0,'Paper-042',?,?,?,?)",
+      ['legacy-slip-row', 'ten-tx-a', 'income', '2026-11-25', 2026, gfId, donHeadId, cashId, 'idem-legacy-slip', adminA.user.id, adminA.user.id, ts],
+    );
+    await exec(
+      `INSERT INTO journal_lines (id,tenant_id,entry_id,line_no,account_id,fund_id,head_id,debit,credit)
+       SELECT 'jl-leg-1', 'ten-tx-a', 'legacy-slip-row', 1, id, fund_id, head_id, 10000, 0 FROM ledger_accounts WHERE tenant_id = 'ten-tx-a' AND key = ?
+       UNION ALL
+       SELECT 'jl-leg-2', 'ten-tx-a', 'legacy-slip-row', 2, id, fund_id, head_id, 0, 10000 FROM ledger_accounts WHERE tenant_id = 'ten-tx-a' AND key = ?`,
+      [`${gfId}:asset_cash:-`, `${gfId}:income:${donHeadId}`],
+    );
+    await exec("UPDATE journal_entries SET status = 'posted', posted_at = ? WHERE id = 'legacy-slip-row'", [ts]);
+
+    const res = await listTransactions(adminA, { db, client }, { search: 'paper-০৪২' }, DAY2);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data.items.map((i) => i.id)).toEqual(['legacy-slip-row']);
+    expect(res.data.items[0]!.slipNumber).toBe('Paper-042');
+    expect(res.data.items[0]!.receiptBookNumber).toBeNull();
   });
 });

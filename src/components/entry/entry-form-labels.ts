@@ -42,7 +42,12 @@ export const ENTRY_LABEL_KEYS = [
   'readOnlyNotice',
   'reviewSubmit',
   'searchChipPlaceholder',
+  'slipBookMatched',
+  'slipNoActiveBook',
   'slipNumber',
+  'slipPageAlreadyUsed',
+  'slipPageInvalid',
+  'slipPageOutOfRange',
   'step1Title',
   'step2Title',
   'subtypeLabel',
@@ -55,6 +60,14 @@ export const ENTRY_LABEL_KEYS = [
 ] as const;
 
 export type EntryLabelKey = (typeof ENTRY_LABEL_KEYS)[number];
+
+export interface EntryGoodsDraft {
+  description: string;
+  quantityRaw: string;
+  unitId: string;
+  estimatedRaw: string;
+  location: string;
+}
 
 export interface EntryFormLabels {
   text: Record<EntryLabelKey, string>;

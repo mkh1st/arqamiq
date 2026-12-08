@@ -108,7 +108,7 @@ test('pledge creation, 12-cell matrix, partial + advance payment + receipt link,
     if (msg.type() === 'error') consoleErrors.push(msg.text());
   });
 
-  const { slug, tenantId, donorMobile } = await setupAdminWithDonor(page);
+  const { slug, tenantId, userId, donorMobile } = await setupAdminWithDonor(page);
   const vw = page.viewportSize()!.width;
   const isDesktop = vw >= 1024;
   const curYm = dhakaToday().slice(0, 7);
@@ -180,10 +180,48 @@ test('pledge creation, 12-cell matrix, partial + advance payment + receipt link,
   }
   await page.reload();
 
-  // 2. Partial payment of 200 -> curYm becomes partial + receipt link works
+  // 2. Without an assigned book, slip input is disabled; after assigning books 01 & 05, valid page 120 posts
+  await page.getByTestId(`pledge-pay-${pledgeId}`).click();
+  await expect(page.getByTestId('pledge-pay-slip-number')).toBeDisabled();
+  await expect(page.getByTestId('pledge-slip-book-hint')).toContainText('কোনো সক্রিয় রসিদ বই বরাদ্দ নেই');
+  await page.getByTestId('bottom-sheet-close').click();
+
+  const [adminMem] = await rows('SELECT id FROM memberships WHERE tenant_id = ? AND user_id = ?', [tenantId, userId]);
+  const rbTs = Date.now();
+  await run(async (c) => {
+    await c.execute({
+      sql: `INSERT INTO receipt_books (id,tenant_id,book_no,page_from,page_to,created_by,status,created_at,updated_at) VALUES
+            (?,?,?,?,?,?,'assigned',?,?),
+            (?,?,?,?,?,?,'assigned',?,?)`,
+      args: [
+        `rb01-${tenantId}`, tenantId, '01', 101, 150, userId, rbTs, rbTs,
+        `rb05-${tenantId}`, tenantId, '05', 555, 600, userId, rbTs, rbTs,
+      ] as never,
+    });
+    await c.execute({
+      sql: `INSERT INTO receipt_book_assignments (id,tenant_id,book_id,membership_id,page_from,page_to,status,assigned_by,assigned_at) VALUES
+            (?,?,?,?,?,?,'active',?,?),
+            (?,?,?,?,?,?,'active',?,?)`,
+      args: [
+        `rba01-${tenantId}`, tenantId, `rb01-${tenantId}`, adminMem!.id, 101, 150, userId, rbTs,
+        `rba05-${tenantId}`, tenantId, `rb05-${tenantId}`, adminMem!.id, 555, 600, userId, rbTs,
+      ] as never,
+    });
+  });
+  await page.reload();
+  if (!(await page.getByTestId(`pledge-matrix-${pledgeId}`).isVisible())) {
+    await page.getByTestId(`pledge-card-${pledgeId}`).locator('summary').click();
+  }
+
+  // Partial payment of 200 -> out-of-range 151 disables save; valid 120 matches Book 01 & receipt link works
   await page.getByTestId(`pledge-pay-${pledgeId}`).click();
   await page.getByTestId('pledge-pay-amount').fill('200');
-  await page.getByTestId('pledge-pay-slip-number').fill('PLEDGE-42');
+  await page.getByTestId('pledge-pay-slip-number').fill('151');
+  await expect(page.getByTestId('pledge-slip-book-error')).toBeVisible();
+  await expect(page.getByTestId('pledge-pay-submit')).toBeDisabled();
+  await page.getByTestId('pledge-pay-slip-number').fill('120');
+  await expect(page.getByTestId('pledge-slip-book-hint')).toContainText('বই ০১');
+  await expect(page.getByTestId('pledge-pay-submit')).toBeEnabled();
   const fixture = join('node_modules', '.cache', 'arqamiq-e2e-r2');
   await mkdir(fixture, { recursive: true });
   await page.route('https://e2e-only-account.r2.cloudflarestorage.com/**', async (route) => {
@@ -216,7 +254,7 @@ test('pledge creation, 12-cell matrix, partial + advance payment + receipt link,
   await page.getByTestId('pledge-payment-receipt-link').click();
   await expect(page).toHaveURL(new RegExp(`/bn/t/${slug}/receipts/`));
   await expect(page.getByTestId('receipt-card')).toBeVisible();
-  await expect(page.getByTestId('receipt-title')).toContainText('PLEDGE-42');
+  await expect(page.getByTestId('receipt-title')).toContainText('বই ০১ · পৃষ্ঠা ১২০');
   await expect.poll(() => page.getByTestId('receipt-attachment').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   await page.emulateMedia({ media: 'print' });
   await expect(page.getByTestId('receipt-attachment')).toBeVisible();
@@ -230,9 +268,15 @@ test('pledge creation, 12-cell matrix, partial + advance payment + receipt link,
   const periodSummary = page.getByTestId(`pledge-card-${pledgeId}`).locator('summary');
   if (!(await page.getByTestId(`pledge-matrix-${pledgeId}`).isVisible())) await periodSummary.click();
 
-  // 3. Advance payment of 800 -> finishes curYm (300) + pays nextYm (500)
+  // 3. Advance payment of 800 -> already-used 120 disables save; clearing slip (optional) allows saving
   await page.getByTestId(`pledge-pay-${pledgeId}`).click();
   await page.getByTestId('pledge-pay-amount').fill('800');
+  await page.getByTestId('pledge-pay-slip-number').fill('120');
+  await expect(page.getByTestId('pledge-slip-book-error')).toBeVisible();
+  await expect(page.getByTestId('pledge-pay-submit')).toBeDisabled();
+  await page.getByTestId('pledge-pay-slip-number').fill('');
+  await expect(page.getByTestId('pledge-slip-book-error')).toHaveCount(0);
+  await expect(page.getByTestId('pledge-pay-submit')).toBeEnabled();
   await page.getByTestId('pledge-pay-submit').click();
   await expect(page.getByTestId('bottom-sheet')).toHaveCount(0);
 

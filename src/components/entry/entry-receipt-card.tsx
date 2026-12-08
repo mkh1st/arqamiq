@@ -21,6 +21,7 @@ export interface EntryReceiptSummary {
   subtypeLabel: string | null;
   methodLabel: string | null;
   payerName: string | null;
+  paperSlipDisplay?: string | null;
   replay: boolean;
   goods?: {
     description: string;
@@ -155,6 +156,14 @@ export function EntryReceiptCard({
           <>
             <dt className="text-slate-500">{t('confirmFields.payer')}</dt>
             <dd className="text-right font-medium text-slate-900">{summary.payerName}</dd>
+          </>
+        )}
+        {summary.paperSlipDisplay && (
+          <>
+            <dt className="text-slate-500">{t('confirmFields.slip')}</dt>
+            <dd data-testid="entry-receipt-slip" className="text-right font-medium tabular-nums text-slate-900">
+              {summary.paperSlipDisplay}
+            </dd>
           </>
         )}
       </dl>

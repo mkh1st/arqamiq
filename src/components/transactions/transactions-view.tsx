@@ -12,6 +12,7 @@ import { Link, useRouter } from '@/i18n/navigation';
 import { attachmentUrl } from '@/lib/attachment-url';
 import { isEntryDate } from '@/lib/date';
 import { displayName } from '@/lib/display-name';
+import { formatPaperSlipDisplay } from '@/lib/receipt-book-page';
 import { trimText } from '@/lib/text';
 import { cn } from '@/lib/utils';
 import { loadMoreTransactionsAction, reverseEntryAction } from '@/server/ledger/actions';
@@ -42,10 +43,14 @@ function typeBadgeClass(type: TransactionItemDto['type']): string {
   return 'bg-slate-100 text-slate-700 border border-slate-200';
 }
 
-function formatReceiptSlip(it: Pick<TransactionItemDto, 'receiptNo' | 'slipNumber'>): string | null {
-  if (it.receiptNo && it.slipNumber) return `${it.receiptNo} / ${it.slipNumber}`;
+function formatReceiptSlip(
+  it: Pick<TransactionItemDto, 'receiptNo' | 'slipNumber' | 'receiptBookNumber'>,
+  locale: 'bn' | 'en',
+): string | null {
+  const slip = formatPaperSlipDisplay(it.slipNumber, it.receiptBookNumber, locale);
+  if (it.receiptNo && slip) return `${it.receiptNo} / ${slip}`;
   if (it.receiptNo) return it.receiptNo;
-  if (it.slipNumber) return it.slipNumber;
+  if (slip) return slip;
   return null;
 }
 
@@ -285,6 +290,7 @@ export function TransactionsView({
           receiptId: null,
           receiptNo: null,
           slipNumber: null,
+          receiptBookNumber: null,
           attachments: [],
           isReversed: false,
           canReverse: false,
@@ -567,7 +573,7 @@ export function TransactionsView({
           <ul data-testid="tx-mobile-list" className="flex flex-col gap-2 lg:hidden">
             {items.map((it) => {
               const mKind = moneyKindForType(it.type);
-              const receiptSlip = formatReceiptSlip(it);
+              const receiptSlip = formatReceiptSlip(it, locale);
               return (
                 <li
                   key={it.id}
@@ -657,7 +663,7 @@ export function TransactionsView({
               <tbody className="divide-y divide-slate-100">
                 {items.map((it) => {
                   const mKind = moneyKindForType(it.type);
-                  const receiptSlip = formatReceiptSlip(it);
+                  const receiptSlip = formatReceiptSlip(it, locale);
                   const payer = payerLabelForItem(it);
                   return (
                     <tr key={it.id} data-testid="tx-table-row" data-tx-id={it.id} className="hover:bg-slate-50/60">
@@ -810,11 +816,11 @@ export function TransactionsView({
                 </>
               )}
 
-              {formatReceiptSlip(detailTarget) && (
+              {formatReceiptSlip(detailTarget, locale) && (
                 <>
                   <dt className="text-slate-500">{t('details.receiptSlip')}</dt>
                   <dd className="break-all text-right font-medium tabular-nums text-slate-900">
-                    {formatReceiptSlip(detailTarget)}
+                    {formatReceiptSlip(detailTarget, locale)}
                   </dd>
                 </>
               )}

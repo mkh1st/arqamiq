@@ -62,7 +62,7 @@ test('donor directory CRUD, PIN reset (no plain PIN in DB/audit), quick-add in /
     if (msg.type() === 'error') consoleErrors.push(msg.text());
   });
 
-  const { slug, tenantId } = await setupAdmin(page);
+  const { slug, tenantId, userId } = await setupAdmin(page);
   const vw = page.viewportSize()!.width;
   const isDesktop = vw >= 1024;
 
@@ -161,7 +161,20 @@ test('donor directory CRUD, PIN reset (no plain PIN in DB/audit), quick-add in /
   await expect(page.getByTestId('donor-code-D-0002')).toBeVisible();
   await page.getByTestId('donor-search-input').fill('');
 
-  // 6. Navigate to /entry, quick-add donor D-0003 inside EntryForm, and post income linked to donor
+  // 6. Assign book 01 (301..350), navigate to /entry, quick-add donor D-0003 inside EntryForm, and post income linked to donor
+  const [adminMem] = await rows('SELECT id FROM memberships WHERE tenant_id = ? AND user_id = ?', [tenantId, userId]);
+  const rbTs = Date.now();
+  await run(async (c) => {
+    await c.execute({
+      sql: "INSERT INTO receipt_books (id,tenant_id,book_no,page_from,page_to,created_by,status,created_at,updated_at) VALUES (?,?,?,?,?,?,'assigned',?,?)",
+      args: [`rb01-${tenantId}`, tenantId, '01', 301, 350, userId, rbTs, rbTs] as never,
+    });
+    await c.execute({
+      sql: "INSERT INTO receipt_book_assignments (id,tenant_id,book_id,membership_id,page_from,page_to,status,assigned_by,assigned_at) VALUES (?,?,?,?,?,?,'active',?,?)",
+      args: [`rba01-${tenantId}`, tenantId, `rb01-${tenantId}`, adminMem!.id, 301, 350, userId, rbTs] as never,
+    });
+  });
+
   await page.goto(`/bn/t/${slug}/entry`);
   expect(await page.evaluate(() => document.documentElement.scrollWidth), 'entry no horizontal scroll').toBeLessThanOrEqual(vw);
 
@@ -180,7 +193,7 @@ test('donor directory CRUD, PIN reset (no plain PIN in DB/audit), quick-add in /
   await expect(page.getByTestId('selected-donor-chip')).toBeVisible();
   await expect(page.getByTestId('selected-donor-chip')).toContainText('D-0003');
 
-  await page.locator('input[name=slipNumber]').fill('SLIP-321');
+  await page.locator('input[name=slipNumber]').fill('321');
   await page.getByTestId('entry-review-btn').click();
   await expect(page.getByTestId('bottom-sheet')).toContainText('মাওলানা জালাল (D-0003)');
   await page.getByTestId('entry-confirm-btn').click();
@@ -200,7 +213,7 @@ test('donor directory CRUD, PIN reset (no plain PIN in DB/audit), quick-add in /
 
   await page.goto(`/bn/t/${slug}/donors`);
   await page.getByRole('link', { name: 'মাওলানা জালাল' }).click();
-  await expect(page.getByRole('table').filter({ hasText: 'SLIP-321' })).toBeVisible();
+  await expect(page.getByRole('table').filter({ hasText: 'বই ০১ · পৃষ্ঠা ৩২১' })).toBeVisible();
 
   expect(consoleErrors, 'zero console errors').toEqual([]);
   expect(await violations(), 'zero CSP violations').toEqual([]);

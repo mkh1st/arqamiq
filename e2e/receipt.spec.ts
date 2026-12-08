@@ -46,11 +46,25 @@ async function setupWithIncomeReceipt(page: Page) {
   const tenantId = String(ten!.id);
   const userId = String(usr!.id);
 
+  // Assign paper receipt book 01 (1..100) to admin before recording entry
+  const [adminMem] = await rows('SELECT id FROM memberships WHERE tenant_id = ? AND user_id = ?', [tenantId, userId]);
+  const rbTs = Date.now();
+  await run(async (c) => {
+    await c.execute({
+      sql: "INSERT INTO receipt_books (id,tenant_id,book_no,page_from,page_to,created_by,status,created_at,updated_at) VALUES (?,?,?,?,?,?,'assigned',?,?)",
+      args: [`rb01-${tenantId}`, tenantId, '01', 1, 100, userId, rbTs, rbTs] as never,
+    });
+    await c.execute({
+      sql: "INSERT INTO receipt_book_assignments (id,tenant_id,book_id,membership_id,page_from,page_to,status,assigned_by,assigned_at) VALUES (?,?,?,?,?,?,'active',?,?)",
+      args: [`rba01-${tenantId}`, tenantId, `rb01-${tenantId}`, adminMem!.id, 1, 100, userId, rbTs] as never,
+    });
+  });
+
   // Navigate to /entry, type memo & payer, post ৳500 receipt
   await page.goto(`/bn/t/${slug}/entry`);
   await page.getByTestId('head-chip-DONATION').click();
   await page.getByTestId('quick-amount-500').click();
-  await page.locator('input[name=slipNumber]').fill('BOOK-A / 042');
+  await page.locator('input[name=slipNumber]').fill('42');
   await page.getByTestId('entry-details-toggle').click();
   await page.getByTestId('donor-search-input').fill('হাজী রহমতুল্লাহ');
   await page.getByPlaceholder('সংক্ষিপ্ত মন্তব্য লিখুন').fill('SECRET_STAFF_MEMO_991');
@@ -91,7 +105,7 @@ test('staff receipt, WhatsApp share, lazy <60 KB Bangla PDF, public share PII is
   expect(await page.evaluate(() => document.documentElement.scrollWidth), 'no horizontal scroll').toBeLessThanOrEqual(vw);
 
   await expect(page.getByTestId('receipt-no')).toHaveText(receiptNo);
-  await expect(page.getByTestId('receipt-title')).toContainText('BOOK-A / 042');
+  await expect(page.getByTestId('receipt-title')).toContainText('বই ০১ · পৃষ্ঠা ৪২');
   await expect(page.getByTestId('receipt-words')).toContainText('পাঁচশত টাকা মাত্র');
   await expect(page.getByTestId('receipt-qr')).toBeVisible();
   await expect(page.getByTestId('receipt-void-watermark')).toHaveCount(0);
@@ -124,7 +138,8 @@ test('staff receipt, WhatsApp share, lazy <60 KB Bangla PDF, public share PII is
   const anonViolations = await watchViolations(anonPage);
   await anonPage.goto(`/bn/receipt/${shareToken}`);
   await expect(anonPage.getByTestId('receipt-no')).toHaveText(receiptNo);
-  await expect(anonPage.getByTestId('receipt-card')).not.toContainText('BOOK-A / 042');
+  await expect(anonPage.getByTestId('receipt-card')).not.toContainText('বই ০১');
+  await expect(anonPage.getByTestId('receipt-card')).not.toContainText('পৃষ্ঠা ৪২');
   await expect(anonPage.getByTestId('receipt-words')).toContainText('পাঁচশত টাকা মাত্র');
   await expect(anonPage.getByTestId('receipt-qr')).toBeVisible();
   expect(await anonPage.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(vw);

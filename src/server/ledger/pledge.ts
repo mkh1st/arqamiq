@@ -2,10 +2,12 @@ import { and, eq, type InferSelectModel } from 'drizzle-orm';
 import { z } from 'zod';
 import { createTenantDb, tables, type Ctx, type TenantDbDeps, type TenantWriter } from '@/db/repo';
 import { todayDhaka } from '@/lib/date';
+import type { ActiveReceiptBookRanges } from '@/lib/receipt-book-page';
 import { ulid } from '@/lib/ulid';
 import { audit } from '@/server/audit';
 import { assertWritable, can, requireCan } from '@/server/auth/rbac';
 import { LedgerError, mapLedgerError, type ActionResult } from './errors';
+import { loadUserReceiptBookRanges, sameReceiptBookPageForReplay } from './receipt-book-page';
 import {
   DEFAULT_BACKDATE_DAYS,
   postEntryTx,
@@ -344,6 +346,7 @@ export interface PledgesPageDataDto {
   heads: PledgeHeadOptionDto[];
   subtypes: PledgeSubtypeOptionDto[];
   paymentMethods: PledgePaymentMethodOptionDto[];
+  receiptBookPages: ActiveReceiptBookRanges;
 }
 
 function zodFieldErrors(err: z.ZodError): Record<string, string[]> {
@@ -799,9 +802,11 @@ export async function recordPledgePayment(
           existingEntry.paymentMethodId !== input.paymentMethodId ||
           existingEntry.amount !== input.amount ||
           existingEntry.memo !== (input.memo ?? null) ||
-          existingEntry.slipNumber !== (input.slipNumber ?? null) ||
           (input.entryDate !== undefined && existingEntry.entryDate !== input.entryDate)
         ) {
+          throw new LedgerError('IDEMPOTENCY_CONFLICT');
+        }
+        if (!(await sameReceiptBookPageForReplay(w, ctx, existingEntry, input.slipNumber))) {
           throw new LedgerError('IDEMPOTENCY_CONFLICT');
         }
         const existingAtts = await w.select(
@@ -1081,6 +1086,7 @@ export async function listPledgesData(
     rawHeadFunds,
     rawSubtypes,
     rawPms,
+    receiptBookPages,
   ] = await Promise.all([
     tdb.tenantMeta(),
     tdb.select(tables.pledges),
@@ -1094,6 +1100,7 @@ export async function listPledgesData(
     tdb.select(tables.headFunds),
     tdb.select(tables.headSubtypes),
     tdb.select(tables.paymentMethods),
+    loadUserReceiptBookRanges(ctx, deps),
   ]);
 
   const backdateDays = readIntSetting(tenantMeta.settings, 'backdateDays', DEFAULT_BACKDATE_DAYS);
@@ -1329,5 +1336,6 @@ export async function listPledgesData(
     heads,
     subtypes,
     paymentMethods,
+    receiptBookPages,
   };
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { FileText, Trash2 } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import type { PreviewAttachment } from './upload-client';
 
 export function AttachmentPreviewList({
@@ -12,6 +13,17 @@ export function AttachmentPreviewList({
   removeLabel: string;
   onRemove: (r2Key: string) => void;
 }) {
+  const itemsRef = useRef(items);
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+  useEffect(() => {
+    return () => {
+      for (const it of itemsRef.current) {
+        if (it.previewUrl) URL.revokeObjectURL(it.previewUrl);
+      }
+    };
+  }, []);
   return (
     <ul data-testid="upload-preview-list" className="flex flex-col gap-2">
       {items.map((it) => (
@@ -34,7 +46,10 @@ export function AttachmentPreviewList({
           <button
             type="button"
             aria-label={removeLabel}
-            onClick={() => onRemove(it.r2Key)}
+            onClick={() => {
+              if (it.previewUrl) URL.revokeObjectURL(it.previewUrl);
+              onRemove(it.r2Key);
+            }}
             className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-600 active:bg-slate-100"
           >
             <Trash2 aria-hidden className="size-4" />

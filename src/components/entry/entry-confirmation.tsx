@@ -28,6 +28,7 @@ interface EntryConfirmationProps {
   date: string;
   selectedDonor: DonorDto | null;
   payerName: string;
+  paperSlipDisplay?: string | null;
   attachmentCount: number;
   submitting: boolean;
   serverErr: string | null;
@@ -37,7 +38,7 @@ interface EntryConfirmationProps {
 
 export function EntryConfirmation({
   locale, mode, kind, amountPoisha, goodsDescription, goodsConfirmQtyDisplay, goodsEstimatedPoisha, goodsLocation,
-  selectedFund, selectedHead, selectedSubtype, selectedMethod, date, selectedDonor, payerName, attachmentCount,
+  selectedFund, selectedHead, selectedSubtype, selectedMethod, date, selectedDonor, payerName, paperSlipDisplay, attachmentCount,
   submitting, serverErr, onClose, onConfirm,
 }: EntryConfirmationProps) {
   const t = useTranslations('entry');
@@ -127,6 +128,14 @@ export function EntryConfirmation({
                 {selectedDonor
                   ? `${displayName({ name: selectedDonor.name, nameBn: selectedDonor.nameBn }, locale)} (${selectedDonor.donorCode})`
                   : payerName.trim()}
+              </dd>
+            </>
+          )}
+          {paperSlipDisplay && (
+            <>
+              <dt className="text-slate-500">{t('confirmFields.slip')}</dt>
+              <dd data-testid="confirm-slip" className="text-right font-medium tabular-nums text-slate-900">
+                {paperSlipDisplay}
               </dd>
             </>
           )}

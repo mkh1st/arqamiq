@@ -486,6 +486,95 @@ Number(vfbGf.liquid) - Number(vfbGf.payable) + Number(vfbGf.receivable) === expe
   ? ok(`v_fund_balances GF matches (liquid=${vfbGf.liquid}, inv=${vfbGf.inventory}, payable=${vfbGf.payable}, recv=${vfbGf.receivable})`)
   : bad('v_fund_balances GF', JSON.stringify(vfbGf));
 
+console.log('\nPaper receipt books');
+await run([
+  `INSERT INTO receipt_books (id,tenant_id,book_no,page_from,page_to,created_by,status,created_at,updated_at)
+   VALUES ('rb_01','t1','01',101,150,'u_admin','assigned',${now},${now})`,
+  `INSERT INTO receipt_book_assignments (id,tenant_id,book_id,membership_id,page_from,page_to,status,assigned_by,assigned_at)
+   VALUES ('rba_01','t1','rb_01','m1',101,150,'active','u_admin',${now})`,
+  `INSERT INTO memberships (id,tenant_id,user_id,role,created_at,updated_at) VALUES ('m_t2','t2','u_admin','inst_admin',${now},${now})`,
+  `INSERT INTO receipt_books (id,tenant_id,book_no,page_from,page_to,created_by,status,created_at,updated_at)
+   VALUES ('rb_t2','t2','01',101,150,'u_admin','assigned',${now},${now})`,
+  `INSERT INTO receipt_book_assignments (id,tenant_id,book_id,membership_id,page_from,page_to,status,assigned_by,assigned_at)
+   VALUES ('rba_t2','t2','rb_t2','m_t2',101,150,'active','u_admin',${now})`,
+]);
+
+function bookEntry(o: {
+  id?: string;
+  type?: string;
+  createdBy?: string;
+  slip?: string | null;
+  bookId?: string | null;
+  assignmentId?: string | null;
+  reverses?: string;
+}, lines: Line[], amount = 5000): InStatement[] {
+  const id = o.id ?? nid('je_rb');
+  const who = o.createdBy ?? 'u_admin';
+  return [
+    {
+      sql: `INSERT INTO journal_entries (id,tenant_id,type,status,entry_date,fiscal_year,fund_id,amount,slip_number,receipt_book_id,receipt_book_assignment_id,reverses_entry_id,reversal_reason,idempotency_key,created_by,actor_user_id,created_at)
+            VALUES (?,?,?,'draft','2026-11-20',2026,'GF',?,?,?,?,?,?,?,?,'u_admin',?)`,
+      args: [
+        id, 't1', o.type ?? 'income', amount,
+        o.slip === undefined ? '105' : o.slip,
+        o.bookId === undefined ? 'rb_01' : o.bookId,
+        o.assignmentId === undefined ? 'rba_01' : o.assignmentId,
+        o.reverses ?? null,
+        o.reverses ? 'wrong page' : null,
+        nid('idem_rb'),
+        who,
+        now,
+      ],
+    },
+    ...lines.map(([acc, fund, head, dr, cr], i) => ({
+      sql: `INSERT INTO journal_lines (id,tenant_id,entry_id,line_no,account_id,fund_id,head_id,debit,credit) VALUES (?,?,?,?,?,?,?,?,?)`,
+      args: [nid('jl_rb'), 't1', id, i + 1, acc, fund, head, dr, cr],
+    })),
+    { sql: `UPDATE journal_entries SET status='posted', posted_at=? WHERE id=?`, args: [now, id] },
+  ];
+}
+
+await expectOk('paper book valid page 105 posts', bookEntry({ id: 'je_rb_105', slip: '105' }, [
+  ['a_gf_cash', 'GF', null, 5000, 0], ['a_gf_don', 'GF', 'h_don', 0, 5000]]));
+await expectErr('paper book page below range (100)', 'LEDGER:RECEIPT_BOOK_INVALID', bookEntry({ slip: '100' }, [
+  ['a_gf_cash', 'GF', null, 5000, 0], ['a_gf_don', 'GF', 'h_don', 0, 5000]]));
+await expectErr('paper book page above range (151)', 'LEDGER:RECEIPT_BOOK_INVALID', bookEntry({ slip: '151' }, [
+  ['a_gf_cash', 'GF', null, 5000, 0], ['a_gf_don', 'GF', 'h_don', 0, 5000]]));
+await expectErr('paper book non-canonical leading zero (0106)', 'LEDGER:RECEIPT_BOOK_INVALID', bookEntry({ slip: '0106' }, [
+  ['a_gf_cash', 'GF', null, 5000, 0], ['a_gf_don', 'GF', 'h_don', 0, 5000]]));
+await expectErr('paper book non-digit slip (BK-106)', 'LEDGER:RECEIPT_BOOK_INVALID', bookEntry({ slip: 'BK-106' }, [
+  ['a_gf_cash', 'GF', null, 5000, 0], ['a_gf_don', 'GF', 'h_don', 0, 5000]]));
+await expectErr('paper book expense rejected', 'LEDGER:RECEIPT_BOOK_INVALID', bookEntry({ type: 'expense', slip: '106' }, [
+  ['a_gf_food', 'GF', 'h_food', 5000, 0], ['a_gf_cash', 'GF', null, 0, 5000]]));
+await expectErr('paper book assigned to another member', 'LEDGER:RECEIPT_BOOK_INVALID', bookEntry({ createdBy: 'u_cash', slip: '106' }, [
+  ['a_gf_cash', 'GF', null, 5000, 0], ['a_gf_don', 'GF', 'h_don', 0, 5000]]));
+await expectErr('paper book cross-tenant assignment rejected', 'LEDGER:RECEIPT_BOOK_INVALID', bookEntry({ bookId: 'rb_t2', assignmentId: 'rba_t2', slip: '106' }, [
+  ['a_gf_cash', 'GF', null, 5000, 0], ['a_gf_don', 'GF', 'h_don', 0, 5000]]));
+await expectErr('paper book duplicate page 105 blocked by unique index', 'UNIQUE constraint failed', bookEntry({ slip: '105' }, [
+  ['a_gf_cash', 'GF', null, 5000, 0], ['a_gf_don', 'GF', 'h_don', 0, 5000]]));
+await expectOk('reversing page-105 entry succeeds', bookEntry({
+  id: 'je_rb_105_rev', type: 'reversal', reverses: 'je_rb_105', slip: null, bookId: null, assignmentId: null,
+}, [['a_gf_don', 'GF', 'h_don', 5000, 0], ['a_gf_cash', 'GF', null, 0, 5000]]));
+await expectErr('reused page 105 remains blocked after reversal', 'UNIQUE constraint failed', bookEntry({ slip: '105' }, [
+  ['a_gf_cash', 'GF', null, 5000, 0], ['a_gf_don', 'GF', 'h_don', 0, 5000]]));
+
+// Return rba_01 at page 120 and reassign 121..150 to u_cash (m2)
+await run([
+  `UPDATE receipt_book_assignments SET status='returned', amount_collected=0, last_used_page=120, returned_by='u_admin', returned_at=${now} WHERE id='rba_01'`,
+  `UPDATE receipt_books SET status='assigned', updated_at=${now} WHERE id='rb_01'`,
+  `INSERT INTO receipt_book_assignments (id,tenant_id,book_id,membership_id,page_from,page_to,status,assigned_by,assigned_at)
+   VALUES ('rba_02','t1','rb_01','m2',121,150,'active','u_admin',${now})`,
+]);
+await expectErr('old holder cannot post on returned assignment', 'LEDGER:RECEIPT_BOOK_INVALID', bookEntry({
+  createdBy: 'u_admin', slip: '110', bookId: 'rb_01', assignmentId: 'rba_01',
+}, [['a_gf_cash', 'GF', null, 5000, 0], ['a_gf_don', 'GF', 'h_don', 0, 5000]]));
+await expectErr('new holder cannot use page <= 120', 'LEDGER:RECEIPT_BOOK_INVALID', bookEntry({
+  createdBy: 'u_cash', slip: '120', bookId: 'rb_01', assignmentId: 'rba_02',
+}, [['a_gf_cash', 'GF', null, 5000, 0], ['a_gf_don', 'GF', 'h_don', 0, 5000]]));
+await expectOk('new holder can use reassigned page 121', bookEntry({
+  id: 'je_rb_121', createdBy: 'u_cash', slip: '121', bookId: 'rb_01', assignmentId: 'rba_02',
+}, [['a_gf_cash', 'GF', null, 5000, 0], ['a_gf_don', 'GF', 'h_don', 0, 5000]]));
+
 // final reconciliation: cached balances == Σ posted lines
 const drift = await one(`SELECT COUNT(*) n FROM ledger_accounts a WHERE a.balance <> COALESCE((SELECT SUM(l.debit-l.credit) FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id AND e.status='posted' WHERE l.account_id=a.id),0)`);
 Number(drift.n) === 0 ? ok('reconciliation: cached balances == Σ posted lines') : bad('reconciliation', `${drift.n} accounts drifted`);

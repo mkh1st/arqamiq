@@ -32,6 +32,7 @@ import { AttachmentPicker, type UploadedAttachment } from '@/components/upload/a
 import { Link, useRouter } from '@/i18n/navigation';
 import { displayName } from '@/lib/display-name';
 import { formatTaka, MoneyError, toPoisha } from '@/lib/money';
+import { checkReceiptBookPage, localizeDigits } from '@/lib/receipt-book-page';
 import { trimText } from '@/lib/text';
 import { ulid } from '@/lib/ulid';
 import { cn } from '@/lib/utils';
@@ -217,6 +218,7 @@ export function PledgesView({
   const [payDate, setPayDate] = useState(data.today);
   const [payMemo, setPayMemo] = useState('');
   const [paySlipNumber, setPaySlipNumber] = useState('');
+  const [extraUsedPages, setExtraUsedPages] = useState<number[]>([]);
   const [payAttachment, setPayAttachment] = useState<UploadedAttachment[]>([]);
   const [payUploading, setPayUploading] = useState(false);
   const [payIdemKey, setPayIdemKey] = useState('');
@@ -282,6 +284,26 @@ export function PledgesView({
   }, [data.pledges, statusFilter, overdueOnly, query]);
 
   const activeCount = useMemo(() => data.pledges.filter((p) => p.status === 'active').length, [data.pledges]);
+  const hasActiveBooks = Object.keys(data.receiptBookPages.ranges).length > 0;
+  const paySlipCheck = useMemo(
+    () => checkReceiptBookPage(paySlipNumber, data.receiptBookPages, extraUsedPages),
+    [paySlipNumber, data.receiptBookPages, extraUsedPages],
+  );
+  const paySlipInvalid =
+    paySlipCheck.status === 'invalid_format' ||
+    paySlipCheck.status === 'out_of_range' ||
+    paySlipCheck.status === 'already_used' ||
+    paySlipCheck.status === 'no_books';
+  const paySlipErrorText =
+    paySlipCheck.status === 'invalid_format'
+      ? t('paymentSheet.slipPageInvalid')
+      : paySlipCheck.status === 'out_of_range'
+        ? t('paymentSheet.slipPageOutOfRange')
+        : paySlipCheck.status === 'already_used'
+          ? t('paymentSheet.slipPageAlreadyUsed')
+          : paySlipCheck.status === 'no_books'
+            ? t('paymentSheet.slipNoActiveBook')
+            : null;
   const totalArrearsPeriods = useMemo(
     () => data.pledges.reduce((sum, p) => sum + p.arrearsCount, 0),
     [data.pledges],
@@ -410,7 +432,7 @@ export function PledgesView({
 
   const handlePaymentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!payTarget || payPending || payUploading) return;
+    if (!payTarget || payPending || payUploading || paySlipInvalid) return;
 
     const errs: Record<string, string[]> = {};
     const amountPoisha = parsePositiveAmount(payAmount);
@@ -445,11 +467,17 @@ export function PledgesView({
     setPayPending(false);
 
     if (!res.ok) {
+      if (res.code === 'RECEIPT_PAGE_ALREADY_USED' && paySlipCheck.status === 'valid') {
+        setExtraUsedPages((prev) => (prev.includes(paySlipCheck.page) ? prev : [...prev, paySlipCheck.page]));
+      }
       setPayFieldErrs(res.fieldErrors);
       setPayErr(tErr(res.code));
       return;
     }
 
+    if (paySlipCheck.status === 'valid') {
+      setExtraUsedPages((prev) => (prev.includes(paySlipCheck.page) ? prev : [...prev, paySlipCheck.page]));
+    }
     setPayTarget(null);
     setBanner(null);
     setPaymentResult({
@@ -1476,15 +1504,39 @@ export function PledgesView({
               />
             </div>
 
-            <label className="grid gap-1.5 text-sm font-medium text-slate-800">
-              {t('paymentSheet.slipNumber')}
-              <Input data-testid="pledge-pay-slip-number" maxLength={80} value={paySlipNumber}
-                onChange={(event) => setPaySlipNumber(event.target.value)} />
-            </label>
+            <div className="flex flex-col gap-1">
+              <label className="grid gap-1.5 text-sm font-medium text-slate-800">
+                {t('paymentSheet.slipNumber')}
+                <Input
+                  data-testid="pledge-pay-slip-number"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={10}
+                  disabled={!writable || payPending || !hasActiveBooks}
+                  aria-invalid={paySlipInvalid ? 'true' : undefined}
+                  value={paySlipNumber}
+                  onChange={(event) => setPaySlipNumber(event.target.value)}
+                />
+              </label>
+              {!hasActiveBooks ? (
+                <p data-testid="pledge-slip-book-hint" className="text-xs text-slate-600">
+                  {t('paymentSheet.slipNoActiveBook')}
+                </p>
+              ) : paySlipCheck.status === 'valid' ? (
+                <p data-testid="pledge-slip-book-hint" aria-live="polite" className="text-xs font-medium text-brand">
+                  {t('paymentSheet.slipBookMatched', { book: localizeDigits(paySlipCheck.bookNumber, locale) })}
+                </p>
+              ) : null}
+              {paySlipErrorText && (
+                <p role="alert" data-testid="pledge-slip-book-error" className="text-xs font-medium text-expense">
+                  {paySlipErrorText}
+                </p>
+              )}
+            </div>
             <AttachmentPicker key={payIdemKey} slug={slug} entryKey={payIdemKey} maxFiles={1}
               disabled={payPending} onUploadingChange={setPayUploading} onUploaded={setPayAttachment}
               onRemoved={() => setPayAttachment([])} />
-            <Button type="submit" size="lg" data-testid="pledge-pay-submit" disabled={payPending || payUploading}>
+            <Button type="submit" size="lg" data-testid="pledge-pay-submit" disabled={payPending || payUploading || paySlipInvalid}>
               {payPending ? t('paymentSheet.submitting') : t('paymentSheet.submit')}
             </Button>
           </form>

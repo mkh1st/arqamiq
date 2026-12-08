@@ -3,13 +3,14 @@
 import type { UploadedAttachment } from '@/components/upload/upload-client';
 import { displayName } from '@/lib/display-name';
 import { formatQuantity, parseQuantitySafe } from '@/lib/goods';
+import { formatPaperSlipDisplay } from '@/lib/receipt-book-page';
 import { trimText } from '@/lib/text';
 import type { DonorDto } from '@/server/donors/service';
 import { postEntryAction } from '@/server/ledger/actions';
 import type { LedgerErrorCode } from '@/server/ledger/error-codes';
 import { receiveGoodsAction } from '@/server/ledger/goods-actions';
 import type { EntryFormOptions } from '@/server/reports/entry-options';
-import type { EntryLabelKey } from './entry-form-labels';
+import type { EntryGoodsDraft, EntryLabelKey } from './entry-form-labels';
 import { parseAmountSafe } from './entry-helpers';
 import type { EntryReceiptSummary } from './entry-receipt-card';
 
@@ -38,9 +39,7 @@ export function validateEntryReview(input: {
   voucherRequiredAbove: number;
   attachmentCount: number;
   amountRaw: string;
-  goodsDescription: string;
-  goodsQuantityRaw: string;
-  goodsEstimatedRaw: string;
+  goods: EntryGoodsDraft;
   selectedUnit: { name: string; nameBn: string | null } | undefined;
 }):
   | {
@@ -52,19 +51,19 @@ export function validateEntryReview(input: {
     }
   | { ok: false; errorKey: EntryLabelKey; voucherRequired?: boolean } {
   if (input.mode === 'goods') {
-    if (trimText(input.goodsDescription).length < 1) {
+    if (trimText(input.goods.description).length < 1) {
       return { ok: false, errorKey: 'goodsErrors.descriptionRequired' };
     }
     if (!input.selectedUnit) {
       return { ok: false, errorKey: 'goodsErrors.unitRequired' };
     }
-    const qtyCheck = validateAndFormatGoodsQuantity(input.goodsQuantityRaw, input.selectedUnit, input.locale);
+    const qtyCheck = validateAndFormatGoodsQuantity(input.goods.quantityRaw, input.selectedUnit, input.locale);
     if (!qtyCheck.ok) {
       return { ok: false, errorKey: `quantityErrors.${qtyCheck.error}` };
     }
     let goodsEstimatedPoisha: number | null = null;
-    if (input.goodsEstimatedRaw.trim() !== '') {
-      const estParsed = parseAmountSafe(input.goodsEstimatedRaw);
+    if (input.goods.estimatedRaw.trim() !== '') {
+      const estParsed = parseAmountSafe(input.goods.estimatedRaw);
       if (estParsed.error) {
         return { ok: false, errorKey: `amountErrors.${estParsed.error}` };
       }
@@ -110,19 +109,22 @@ export async function submitEntry(input: {
   selectedMethod: EntryFormOptions['paymentMethods'][number] | undefined;
   selectedUnit: EntryFormOptions['goodsUnits'][number] | undefined;
   amountPoisha: number | null;
-  goodsDescription: string;
+  goods: EntryGoodsDraft;
   goodsQtyMilli: number | null;
   goodsEstimatedPoisha: number | null;
-  goodsLocation: string;
   entryDate: string;
   selectedDonor: DonorDto | null;
   payerName: string;
   memo: string;
   slipNumber: string;
+  paperSlip?: { canonical: string; bookNumber: string } | null;
   attachments: UploadedAttachment[];
   idempotencyKey: string;
 }): Promise<{ ok: true; receipt: EntryReceiptSummary } | { ok: false; code: LedgerErrorCode }> {
   const { options, selectedFund, selectedHead, selectedSubtype } = input;
+  const paperSlipDisplay = input.paperSlip
+    ? formatPaperSlipDisplay(input.paperSlip.canonical, input.paperSlip.bookNumber, options.locale)
+    : null;
   const fundLabel = displayName({ name: selectedFund.name, nameBn: selectedFund.nameBn }, options.locale);
   const headLabel = displayName({ name: selectedHead.name, nameBn: selectedHead.nameBn }, options.locale);
   const subtypeLabel = selectedSubtype
@@ -133,12 +135,12 @@ export async function submitEntry(input: {
     if (input.goodsQtyMilli === null || !input.selectedUnit) {
       return { ok: false, code: 'INVALID_INPUT' };
     }
-    const trimmedLoc = trimText(input.goodsLocation);
+    const trimmedLoc = trimText(input.goods.location);
     const res = await receiveGoodsAction(options.slug, {
       fundId: selectedFund.id,
       headId: selectedHead.id,
       subtypeId: selectedSubtype?.id ?? null,
-      description: trimText(input.goodsDescription),
+      description: trimText(input.goods.description),
       unitId: input.selectedUnit.id,
       quantityMilli: input.goodsQtyMilli,
       estimatedValue: input.goodsEstimatedPoisha,
@@ -175,6 +177,7 @@ export async function submitEntry(input: {
         subtypeLabel,
         methodLabel: null,
         payerName: payerSummary,
+        paperSlipDisplay: res.data.entry.slipNumber ? paperSlipDisplay : null,
         replay: res.data.replay,
         goods: {
           description: res.data.item.description,
@@ -246,6 +249,7 @@ export async function submitEntry(input: {
       subtypeLabel,
       methodLabel: input.selectedMethod.label,
       payerName: payerSummary,
+      paperSlipDisplay: res.data.entry.slipNumber ? paperSlipDisplay : null,
       replay: res.data.replay,
     },
   };

@@ -39,6 +39,7 @@ export interface TenantMemberRow {
 
 type DonorEntryRow = Pick<Row<typeof tables.journalEntries>, 'id' | 'entryDate' | 'type' | 'amount' | 'memo' | 'slipNumber'> & {
   paymentMethod: string | null;
+  receiptBookNumber: string | null;
 };
 
 export interface TenantReader {
@@ -185,13 +186,18 @@ export function createTenantDb(ctx: Ctx, { db, client }: TenantDbDeps, opts: { l
       listDonorEntries(donorId, offset, limit) {
         const entries = tables.journalEntries;
         const methods = tables.paymentMethods;
+        const books = tables.receiptBooks;
         return d.select({
           id: entries.id, entryDate: entries.entryDate, type: entries.type,
           amount: entries.amount, memo: entries.memo, slipNumber: entries.slipNumber,
           paymentMethod: methods.label,
+          receiptBookNumber: books.bookNumber,
         }).from(entries).leftJoin(methods, and(
           eq(methods.tenantId, tenantId),
           eq(methods.id, entries.paymentMethodId),
+        )).leftJoin(books, and(
+          eq(books.tenantId, tenantId),
+          eq(books.id, entries.receiptBookId),
         )).where(and(
           eq(entries.tenantId, tenantId),
           eq(entries.donorId, donorId),

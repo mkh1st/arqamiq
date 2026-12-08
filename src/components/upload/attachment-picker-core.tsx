@@ -1,7 +1,7 @@
 'use client';
 
 import { Camera, ImagePlus } from 'lucide-react';
-import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { PreviewAttachment, UploadErrorCode, UploadedAttachment } from './upload-client';
 
 export type { UploadedAttachment, UploadErrorCode };
@@ -56,19 +56,12 @@ export function LocalizedAttachmentPicker({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [items, setItems] = useState<PreviewAttachment[]>([]);
 
-  const itemsRef = useRef<PreviewAttachment[]>([]);
   const mounted = useRef(false);
-  useEffect(() => {
-    itemsRef.current = items;
-  }, [items]);
 
   useLayoutEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      for (const it of itemsRef.current) {
-        if (it.previewUrl) URL.revokeObjectURL(it.previewUrl);
-      }
     };
   }, []);
 
@@ -77,56 +70,29 @@ export function LocalizedAttachmentPicker({
     e.target.value = '';
     if (!file || disabled) return;
 
-    setErrorMsg(null);
-    onUploadingChange?.(true);
-    setStage('compressing');
-
-    try {
-      const { uploadAttachmentFile } = await import('./upload-client');
-      const result = await uploadAttachmentFile({
-        file,
-        slug,
-        entryKey,
-        expenseEntryKey,
-        maxFiles,
-        existingCount: items.length,
-        isMounted: () => mounted.current,
-        onStageChange: (nextStage) => {
-          if (mounted.current) setStage(nextStage);
-        },
-      });
-      if (!mounted.current) return;
-
-      if (!result.ok) {
-        if ('cancelled' in result) return;
-        setErrorMsg(result.errorCode === 'TOO_MANY_FILES' ? labels.tooManyFiles : labels.errors[result.errorCode]);
-        return;
-      }
-
-      await onUploaded?.(
-        result.items.map(({ r2Key, mime, sizeBytes, width, height }) => ({ r2Key, mime, sizeBytes, width, height })),
-      );
-      if (!mounted.current) return;
-      setItems((prev) => [...prev, ...result.items]);
-    } catch {
-      if (mounted.current) {
-        setErrorMsg(labels.errors.UPLOAD_FAILED);
-      }
-    } finally {
-      if (mounted.current) {
-        setStage('idle');
-        onUploadingChange?.(false);
-      }
-    }
+    const { runAttachmentUpload } = await import('./upload-client');
+    await runAttachmentUpload({
+      file,
+      slug,
+      entryKey,
+      expenseEntryKey,
+      maxFiles,
+      existingCount: items.length,
+      labels,
+      isMounted: () => mounted.current,
+      onStageChange: (nextStage) => {
+        if (mounted.current) setStage(nextStage);
+      },
+      onError: setErrorMsg,
+      onUploadingChange,
+      onUploaded,
+      onSuccess: (uploaded) => setItems((prev) => [...prev, ...uploaded]),
+    });
   }
 
   function removeItem(r2Key: string) {
     onRemoved?.(r2Key);
-    setItems((prev) => {
-      const target = prev.find((i) => i.r2Key === r2Key);
-      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
-      return prev.filter((i) => i.r2Key !== r2Key);
-    });
+    setItems((prev) => prev.filter((i) => i.r2Key !== r2Key));
   }
 
   const busy = stage !== 'idle';

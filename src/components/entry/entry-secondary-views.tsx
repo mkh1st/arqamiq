@@ -2,6 +2,7 @@
 
 import type { AbstractIntlMessages } from 'next-intl';
 import type { EntryMode } from '@/components/fund/fund-pills-controls';
+import { formatPaperSlipDisplay } from '@/lib/receipt-book-page';
 import type { DonorDto } from '@/server/donors/service';
 import type {
   EntryFundOption,
@@ -12,7 +13,7 @@ import type {
 } from '@/server/reports/entry-options';
 import { DonorCombobox } from './donor-combobox';
 import { EntryConfirmation } from './entry-confirmation';
-import type { EntryLabelKey } from './entry-form-labels';
+import type { EntryGoodsDraft, EntryLabelKey } from './entry-form-labels';
 import { EntryLocale } from './entry-locale';
 import { EntryReceiptCard, type EntryReceiptSummary } from './entry-receipt-card';
 import { EntryDetails, EntryPaymentMethods, GoodsFields } from './entry-secondary-fields';
@@ -32,10 +33,9 @@ type EntrySecondaryViewProps =
       mode: EntryMode;
       kind: 'income' | 'expense';
       amountPoisha: number | null;
-      goodsDescription: string;
+      goods: EntryGoodsDraft;
       goodsConfirmQtyDisplay: string;
       goodsEstimatedPoisha: number | null;
-      goodsLocation: string;
       selectedFund?: EntryFundOption;
       selectedHead?: EntryHeadOption;
       selectedSubtype?: EntrySubtypeOption;
@@ -43,6 +43,7 @@ type EntrySecondaryViewProps =
       date: string;
       selectedDonor: DonorDto | null;
       payerName: string;
+      paperSlip?: { canonical: string; bookNumber: string } | null;
       attachmentCount: number;
       submitting: boolean;
       serverErr: string | null;
@@ -72,16 +73,9 @@ type EntrySecondaryViewProps =
       view: 'goods';
       locale: 'bn' | 'en';
       units: readonly GoodsUnitOption[];
-      goodsDescription: string;
-      goodsQuantityRaw: string;
+      goods: EntryGoodsDraft;
       unitId: string;
-      goodsEstimatedRaw: string;
-      goodsLocation: string;
-      setGoodsDescription(value: string): void;
-      setGoodsQuantityRaw(value: string): void;
-      setGoodsUnitId(value: string): void;
-      setGoodsEstimatedRaw(value: string): void;
-      setGoodsLocation(value: string): void;
+      onGoodsChange(patch: Partial<EntryGoodsDraft>): void;
       t(key: EntryLabelKey): string;
     }
   | {
@@ -112,10 +106,10 @@ export default function EntrySecondaryView(props: EntrySecondaryViewProps) {
             mode={props.mode}
             kind={props.kind}
             amountPoisha={props.amountPoisha}
-            goodsDescription={props.goodsDescription}
+            goodsDescription={props.goods.description}
             goodsConfirmQtyDisplay={props.goodsConfirmQtyDisplay}
             goodsEstimatedPoisha={props.goodsEstimatedPoisha}
-            goodsLocation={props.goodsLocation}
+            goodsLocation={props.goods.location}
             selectedFund={props.selectedFund}
             selectedHead={props.selectedHead}
             selectedSubtype={props.selectedSubtype}
@@ -123,6 +117,7 @@ export default function EntrySecondaryView(props: EntrySecondaryViewProps) {
             date={props.date}
             selectedDonor={props.selectedDonor}
             payerName={props.payerName}
+            paperSlipDisplay={props.paperSlip ? formatPaperSlipDisplay(props.paperSlip.canonical, props.paperSlip.bookNumber, props.locale) : null}
             attachmentCount={props.attachmentCount}
             submitting={props.submitting}
             serverErr={props.serverErr}
@@ -162,16 +157,16 @@ export default function EntrySecondaryView(props: EntrySecondaryViewProps) {
         <GoodsFields
           units={props.units}
           locale={props.locale}
-          goodsDescription={props.goodsDescription}
-          goodsQuantityRaw={props.goodsQuantityRaw}
+          goodsDescription={props.goods.description}
+          goodsQuantityRaw={props.goods.quantityRaw}
           unitId={props.unitId}
-          goodsEstimatedRaw={props.goodsEstimatedRaw}
-          goodsLocation={props.goodsLocation}
-          setGoodsDescription={props.setGoodsDescription}
-          setGoodsQuantityRaw={props.setGoodsQuantityRaw}
-          setGoodsUnitId={props.setGoodsUnitId}
-          setGoodsEstimatedRaw={props.setGoodsEstimatedRaw}
-          setGoodsLocation={props.setGoodsLocation}
+          goodsEstimatedRaw={props.goods.estimatedRaw}
+          goodsLocation={props.goods.location}
+          setGoodsDescription={(description) => props.onGoodsChange({ description })}
+          setGoodsQuantityRaw={(quantityRaw) => props.onGoodsChange({ quantityRaw })}
+          setGoodsUnitId={(unitId) => props.onGoodsChange({ unitId })}
+          setGoodsEstimatedRaw={(estimatedRaw) => props.onGoodsChange({ estimatedRaw })}
+          setGoodsLocation={(location) => props.onGoodsChange({ location })}
           t={props.t}
         />
       );

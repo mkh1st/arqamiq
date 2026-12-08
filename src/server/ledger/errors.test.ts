@@ -94,6 +94,13 @@ describe('mapLedgerError()', () => {
       ok: false,
       code: 'INVALID_ATTACHMENT',
     });
+    expect(
+      mapLedgerError(
+        new Error(
+          'SQLITE_CONSTRAINT_UNIQUE: UNIQUE constraint failed: journal_entries.tenant_id, journal_entries.receipt_book_id, journal_entries.slip_number (je_receipt_book_page_uq)',
+        ),
+      ),
+    ).toEqual({ ok: false, code: 'RECEIPT_PAGE_ALREADY_USED' });
 
     expect(mapLedgerError(new Error('Failed query: SELECT * FROM secret_table'))).toEqual({
       ok: false,

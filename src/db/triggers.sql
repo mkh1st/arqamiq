@@ -43,6 +43,7 @@ BEGIN
       JOIN memberships m ON m.id = a.membership_id AND m.tenant_id = a.tenant_id
       WHERE a.id = NEW.receipt_book_assignment_id AND b.id = NEW.receipt_book_id
         AND a.tenant_id = NEW.tenant_id AND m.user_id = NEW.created_by
+        AND NEW.type IN ('income', 'goods_receipt')
         AND a.status = 'active' AND b.status = 'assigned' AND m.status = 'active'
         AND NEW.reverses_entry_id IS NULL
         AND CAST(CAST(NEW.slip_number AS INTEGER) AS TEXT) = NEW.slip_number

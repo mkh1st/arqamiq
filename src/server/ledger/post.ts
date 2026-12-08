@@ -8,6 +8,7 @@ import { audit } from '@/server/audit';
 import { assertWritable, requireCan, requireRole } from '@/server/auth/rbac';
 import { readR2Env, verifyVoucherUpload } from '@/server/uploads/r2';
 import { LedgerError, mapLedgerError, type ActionResult } from './errors';
+import { resolveReceiptBookPageTx, sameReceiptBookPageForReplay } from './receipt-book-page';
 import { postEntrySchema, type AttachmentInput, type PostEntryInput } from './schemas';
 
 export const DEFAULT_VOUCHER_REQUIRED_ABOVE = 100_000; // ৳1,000 in poisha (LEDGER_RULES §5.2)
@@ -102,7 +103,6 @@ function sameEntryPayload(
   if (existing.subtypeId !== (input.subtypeId ?? null)) return false;
   if (existing.paymentMethodId !== input.paymentMethodId) return false;
   if (existing.amount !== input.amount || existing.isInKind !== false) return false;
-  if (existing.slipNumber !== (input.type === 'income' ? input.slipNumber ?? null : null)) return false;
   if (existing.memo !== (input.memo ?? null)) return false;
 
   const expectedDonor = input.type === 'income' ? (input.donorId ?? null) : null;
@@ -215,7 +215,13 @@ export async function postEntryTx(
       tables.attachments,
       and(eq(tables.attachments.entityType, 'journal_entry'), eq(tables.attachments.entityId, existing.id)),
     );
-    if (!sameEntryPayload(existing, existingAtts, input)) {
+    const slipMatches =
+      input.type === 'income'
+        ? await sameReceiptBookPageForReplay(w, ctx, existing, input.slipNumber)
+        : existing.slipNumber === null &&
+          existing.receiptBookId === null &&
+          existing.receiptBookAssignmentId === null;
+    if (!sameEntryPayload(existing, existingAtts, input) || !slipMatches) {
       throw new LedgerError('IDEMPOTENCY_CONFLICT');
     }
     const [receipt] = await w.select(tables.receipts, eq(tables.receipts.entryId, existing.id));
@@ -269,6 +275,11 @@ export async function postEntryTx(
     }
   }
 
+  const paperPage =
+    input.type === 'income'
+      ? await resolveReceiptBookPageTx(w, ctx, input.slipNumber)
+      : { slipNumber: null, receiptBookId: null, receiptBookAssignmentId: null, bookNumber: null };
+
   // Step 3: Resolve / auto-create ledger accounts
   const liqType = liquidAccountType(paymentMethod.type);
   const liqPmId = liqType === 'asset_cash' ? null : paymentMethod.id;
@@ -305,7 +316,9 @@ export async function postEntryTx(
     amount: input.amount,
     isInKind: false,
     memo: input.memo,
-    slipNumber: input.type === 'income' ? input.slipNumber ?? null : null,
+    slipNumber: paperPage.slipNumber,
+    receiptBookId: paperPage.receiptBookId,
+    receiptBookAssignmentId: paperPage.receiptBookAssignmentId,
     payerName: input.type === 'income' ? input.payerName : null,
     reversesEntryId: null,
     reversalReason: null,
@@ -370,6 +383,9 @@ export async function postEntryTx(
       amount: posted.amount,
       isInKind: posted.isInKind,
       receiptNo: receipt?.receiptNo ?? null,
+      slipNumber: posted.slipNumber,
+      receiptBookId: posted.receiptBookId,
+      receiptBookAssignmentId: posted.receiptBookAssignmentId,
       attachmentCount: input.attachments.length,
       idempotencyKey: posted.idempotencyKey,
     },

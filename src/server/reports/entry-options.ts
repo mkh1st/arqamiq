@@ -8,8 +8,10 @@ import {
   type TenantDbDeps,
 } from '@/db/repo';
 import { todayDhaka } from '@/lib/date';
+import type { ActiveReceiptBookRanges } from '@/lib/receipt-book-page';
 import { can } from '@/server/auth/rbac';
 import { DEFAULT_BACKDATE_DAYS, DEFAULT_VOUCHER_REQUIRED_ABOVE } from '@/server/ledger/post';
+import { loadUserReceiptBookRanges } from '@/server/ledger/receipt-book-page';
 
 export interface EntryFundOption {
   id: string;
@@ -66,6 +68,7 @@ export interface EntryFormOptions {
   subtypes: EntrySubtypeOption[];
   paymentMethods: EntryPaymentMethodOption[];
   goodsUnits: GoodsUnitOption[];
+  receiptBookPages: ActiveReceiptBookRanges;
 }
 
 function readIntSetting(settings: Readonly<Record<string, unknown>>, key: string, fallback: number): number {
@@ -99,7 +102,7 @@ export async function getEntryFormOptions(
 
   await ensureSystemGoodsUnits(deps.db);
 
-  const [tenantMeta, rawFunds, rawHeads, rawHeadFunds, rawSubtypes, rawPms, rawScopes, rawEntries, rawUnits] = await Promise.all([
+  const [tenantMeta, rawFunds, rawHeads, rawHeadFunds, rawSubtypes, rawPms, rawScopes, rawEntries, rawUnits, receiptBookPages] = await Promise.all([
     tdb.tenantMeta(),
     tdb.select(tables.funds, eq(tables.funds.isActive, true)),
     tdb.select(tables.heads, eq(tables.heads.isActive, true)),
@@ -109,6 +112,7 @@ export async function getEntryFormOptions(
     isCollector ? tdb.select(tables.memberHeadScopes, eq(tables.memberHeadScopes.membershipId, ctx.membership.id)) : Promise.resolve([]),
     tdb.select(tables.journalEntries),
     listGoodsUnits(ctx, deps),
+    loadUserReceiptBookRanges(ctx, deps),
   ]);
 
   const headFundMap = new Map<string, string[]>();
@@ -212,5 +216,6 @@ export async function getEntryFormOptions(
     subtypes,
     paymentMethods,
     goodsUnits,
+    receiptBookPages,
   };
 }
