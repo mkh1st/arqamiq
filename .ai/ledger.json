@@ -3,43 +3,37 @@
   "stack": "Next.js 16 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
   "current_phase": "P13",
   "current_task": {
-    "id": "P13-S07",
-    "title": "Prove report capacity and rehearse production recovery",
-    "details": "The release has a measured operating envelope and a rehearsed recovery path for database and attachment failures.",
-    "next_action": "Confirm the isolated staging deployment, database and recovery targets, then run staged report capacity and Turso/R2 recovery drills.",
+    "id": "P13-S14",
+    "title": "Receipt book register: books, multi-book assignments, reassignment of half-used books and verified return (CR13)",
+    "details": "Paper receipt books (রশিদ বই) are kept as a register. Each book has a number and page range. One staff member can hold several books, a half-used returned book can go to another staff member, and every return records the verified last page and collected amount so a book’s full history can be found.",
+    "next_action": "Implement the receipt book register, assignment and verified return for P13-S14. Start with the ledger refs and the migration design.",
     "files": [
-      "src/db/migrate.ts",
-      "src/server/admin/integrity.ts",
-      "src/db/repo/integrity.ts",
-      "src/server/reports/reports.ts",
-      "src/app/api/reports/export/route.ts",
-      "vercel.json",
-      "playwright.config.ts",
+      "drizzle/0017_*.sql",
+      "drizzle/meta/",
+      "src/db/schema.ts",
       "src/db/triggers.sql",
-      "docs/runbooks/recovery-and-monitoring.md"
+      "src/db/repo/tables.ts",
+      "src/server/receipt-books/service.ts",
+      "src/server/receipt-books/actions.ts",
+      "src/server/receipt-books/service.test.ts",
+      "src/app/[locale]/(app)/t/[slug]/receipt-books/",
+      "src/components/receipt/receipt-book-*.tsx",
+      "src/server/admin/integrity.ts",
+      "src/i18n/messages/bn.json",
+      "src/i18n/messages/en.json",
+      "e2e/receipt-books.spec.ts",
+      ".ai/LEDGER_RULES.md"
     ],
     "notes": [
-      "2026-12-01: cash book hydrates several whole-tenant tables and Excel export buffers the workbook. The cron scans every tenant per invocation and keeps progress in memory.",
-      "2026-12-01: Disposable SQLite snapshot test restores the earlier balance, receipt, attachment reference and mutation guard, excludes a later source write, and passes the integrity scan. Remaining: agreed volumes and recovery targets, isolated Turso and R2 recovery and load proof, missed-cron signal and alert ownership, and real-device Android measurements.",
-      "2026-12-01: Local commit f4c83e8. Integrity Vitest passed 12/12 and production Chrome admin-console passed 3/3 for operator alert visibility. That evidence covers the local snapshot and existing console; missed-run monitoring and staged recovery are still open.",
-      "2026-12-01: Local commit 608c324 emits correlated integrity cron start, completion and failure events with run ID, method, timing and aggregate completion counts, without exception text. Thirteen focused integrity tests passed. A staging monitor still needs a named owner, absent nightly GET completion detection after 20:00 UTC, and proof that missed and partial runs alert.",
-      "2026-12-01: Final production Chrome admin-console checks passed 3/3 at 360/375/1280 px for existing operator alert visibility. Cron event delivery and absence/partial-run detection still require an isolated staging log monitor. Backup/restore and launch-envelope criteria remain open.",
-      "2026-12-02: Resumed after deferred bKash verification. Fresh isolated SQLite integrity, reports, P&L and export tests passed 27/27. Staged load, Turso restore, R2 reference recovery, cron alert delivery, and Android network proof remain open.",
-      "2026-12-02: The pre-push local verification caught a stale fake voucher in the P5-S03 overdraft fixture. The test tenant now uses a voucher threshold above the test expenses, so the overdraft test reaches the ledger guard without R2. Overdraft and voucher posting suites passed 17/17. Production code and voucher validation were unchanged. Full Vitest rerun passed 710/710 across 52 files.",
-      "2026-12-03 local capacity, bounding & recovery drills: (1) Owner approved D20 (<= 100 tenants, <= 10,000 entries/tenant/year, p95 report < 2s, RPO <= 24h, RTO <= 4h) and D21 (DB-backed `integrity_runs` heartbeat + `/admin/health` `cron-health-card`, 45s cursor-resumable cron, chunked cash-book hydration, 366-day custom report span). (2) Capacity drill caught an O(N) SQLite planner scan in `src/db/triggers.sql` (`je_after_post` scanning `jl_account_idx`); fixed with `+l.account_id` forcing `jl_entry_line_uq` (`O(1)` per post, 10k entries posted in ~1.4s vs >110s). (3) On a 10,000-entry / 20,000-line / 500-receipt / 200-donor SQLite fixture (`capacity.test.ts` 3/3): `cashbook` 113ms, `fund` 72ms, `head` 74ms, `pnl` 70ms, `position` 3ms, ExcelJS `.xlsx` 118ms (8.8 MB heap delta), 100-tenant cron scan + 4-slice cursor resume passed. (4) `integrity.test.ts` (15/15) proved `integrity_runs` heartbeats (`completed`/`partial`/`missed`), idempotent `migrateDb` re-run, and R2 attachment key reconciliation. (5) Added `docs/runbooks/recovery-and-monitoring.md` and `e2e/admin-console.spec.ts` `cron-health-card` check (3/3 Chrome 360/375/1280px). Remaining live-only items (P13-S07 stays `in_progress`, `.env` untouched): isolated staging Turso PITR restore & load proof, real R2 object recovery drill, and real-device Android 4G network LCP.",
-      "2026-12-03: Deployed 2e756c5, applied and verified production Turso migrations 0010–0012 and ledger triggers. User confirmed institute creation. Added bilingual pending status and skeleton with Chrome regression coverage. Live institute route executed in iad1 while Turso is in Mumbai; pinned Vercel functions to bom1. Deployment and measured latency verification remain open.",
-      "2026-12-03: Production institute creation fails at the unsupported recursive_triggers pragma. Local fix retains SQLite protection and uses the existing replacement SQL ban for remote application writes. Focused tests 149/149 and ledger smoke 128/128 passed. Hosted database proof and rollout remain open.",
-      "2026-12-03: Entry fund pills wrap without horizontal scrolling, restricted status has a lock icon and localized accessible name, and Cash/Goods labels stay on one line. Shared skeletons retain immediate appearance and use a softer pulse. Focused production Chrome passed 6/6 across 360/375/1280px. Live rollout remains open.",
-      "2026-12-03: Shared bottom sheets preserve keyboard focus. Personal bKash sharing and optional merchant setup are covered, transaction-bound attachments are available in entry and loans, migration 0013 adds the optional slip number, and the donor directory links to paginated payment history. Local Vitest passed 725/725 and ledger smoke passed 128/128. On 2026-12-04 the final local production Chrome run passed 36/36 at 360, 375 and 1280 px. Production migration and rollout remain open.",
-      "2026-12-04: Full Chrome run returned 317 passed, 1 failed, and 1 skipped. The transaction fixture reused short random IDs across the shared test database; tenant-scoped journal IDs and ULID account and membership IDs now prevent the observed collision. Typecheck, lint, and the transaction spec passed on all three Chrome viewports. Full Chrome rerun, production migration 0013, and rollout remain open.",
-      "2026-12-04: Released 93a718d to Vercel production (dpl_338RKBvajrzQpZCfQTuYFtH8EZoD, bom1). Full Webpack Chrome run passed 318/319; launch budget failed under the opt-in Webpack build. The same launch test with the default production Turbopack build passed: dashboard 141464 B gzip / 1328 ms LCP, entry 149660 B gzip / 1084 ms LCP. Vitest 725/725, ledger 128/128, typecheck, lint and i18n passed. Confirmed the production Turso integration, applied 0013 from 0012, and verified its journal hash, nullable slip_number column and posting trigger. Production Chrome at 375 px returned 200 without horizontal overflow on landing, login and signup. Android assetlinks returned 200. Staging recovery and device measurements remain open.",
-      "2026-12-04: Refreshed the isolated SQLite capacity and recovery baseline on the collections release. Capacity and integrity tests passed 18/18. Vercel lists the arqamiq project and one Turso integration whose variables are shared across Preview and Production; separate staging database, R2 source/backup buckets and management access are unconfirmed. No physical Android device appeared in adb. Updated recovery runbook to drill PITR from synthetic staging data and recover R2 objects from a separate backup bucket because R2 S3 bucket versioning is unsupported. Hosted restore, benchmarks, cron alert proof and device 4G measurements remain open."
+      "2026-12-09 raised in CR13 by the owner.",
+      "2026-12-09 proposed defaults (owner may change before implementation): (a) book_no unique per tenant and page ranges never overlap across the tenant's books, so a page number maps to exactly one book; (b) a page can be used by one posted entry only, and a reversed entry keeps its page (the paper slip is void, not reused); (c) only cash (Taka) income counts toward collected amounts, goods receipts use a page but add no money; (d) book create, assign, reassign and return are inst_admin only; (e) return is allowed with unused or unrecorded pages below the declared last page only after the admin types a reason (at least 10 characters), which is audited; (f) a staff member with no active book sees the slip field disabled with a hint, and old free-text slips on past entries stay as they are.",
+      "2026-12-09 owner confirmed the defaults with two changes: (e) the return note is optional, no 10-character reason, because most returned books simply have pages that were not needed; (d) book functions follow role permissions: inst_admin by default, and any role the admin grants the permission to (see P13-S16)."
     ]
   },
   "meta": {
     "schema_version": "2.0",
     "created": "2026-11-24",
-    "updated": "2026-12-03",
+    "updated": "2026-12-09",
     "bootstrapped_by": "Claude Code (Opus 5.5) following .ai/protocols/bootstrap.md",
     "phase_sources": [
       ".ai/CONTEXT.md",
@@ -104,7 +98,9 @@
       "2026-12-01: Recorded P13-S04 independent review and approved interruption fix d9c7a84. Local checks are green. Real R2 acceptance remains blocked on isolated configuration.",
       "2026-12-01: Closed P13-S06 at 2aba90f after independent review and fresh targeted gates, advanced P13-S07 at 608c324 with cron telemetry, and recorded a preliminary P13-S08 trace. P13 remains open; the next ledger item stays P13-S04 pending isolated R2 credentials.",
       "2026-12-03: P13-S08 closed — resolved CR02 (`imp_reason_ck`/`imp_write_ck` `WS_SQL` + 0011 migration), CR04 (D17 `bn-words.ts`), CR05 (D18 Super Admin audited `inst_admin` recovery + `signIn()` stale-cookie fix), CR08 (D19 `inst_admin` receipt share-link rotation), reconciled `.ai/` docs/scripts, and closed all 20 pending `review_state` items. Gates green: typecheck 0, eslint src/e2e/scripts 0, i18n ok, 128 ledger smoke, 52 Vitest/718 tests, 9/9 Chrome Playwright (360/375/1280px).",
-      "2026-12-03: P13-S07 local drills & hardening (D20/D21) — `integrity_runs` heartbeat (0012), `/admin/health` cron card, cursor-bounded cron, chunked cashbook + 366d limit, `je_after_post` `+l.account_id` O(1) fix, 10k-entry/100-tenant drills (3/3), `integrity.test.ts` (15/15), `test:ledger` (128/128), Chrome `admin-console` (3/3). Live staging Turso/R2 restore & Android 4G LCP remain open."
+      "2026-12-03: P13-S07 local drills & hardening (D20/D21) — `integrity_runs` heartbeat (0012), `/admin/health` cron card, cursor-bounded cron, chunked cashbook + 366d limit, `je_after_post` `+l.account_id` O(1) fix, 10k-entry/100-tenant drills (3/3), `integrity.test.ts` (15/15), `test:ledger` (128/128), Chrome `admin-console` (3/3). Live staging Turso/R2 restore & Android 4G LCP remain open.",
+      "2026-12-09: CR13 accepted. Appended P13-S13 (compact photo buttons), P13-S14 (receipt book register: books, multi-book assignments, reassignment, verified return; migration 0017 replaces receipt_books) and P13-S15 (page-checked slip numbers at entry). Next moved to P13-S13; P13-S07 stays in_progress waiting for staging infrastructure.",
+      "2026-12-09: Owner confirmed CR13 defaults; return note made optional; receipt book functions use capabilities receipt_book.manage/view_all. CR14 accepted, appended P13-S16 (admin-editable role permissions)."
     ]
   },
   "agent_protocol": [
@@ -425,6 +421,22 @@
       "title": "Staff auto-donor, 6-digit WhatsApp invites, instant skeletons, password reset, and minimal transactions",
       "detail": "Automatically enroll active role holders as donors, switch staff temporary passwords to 6-digit numbers with ArqamiQ logo/link previews and WhatsApp auto-open, show instant navigation skeletons, allow profile password change on /me, keep the 3 default fund buttons in one row on mobile /entry, remove the year from auto receipt numbers, and overhaul /transactions with fund/type/range filters, 2-line mobile rows with combined receipt/slip number, and a details popup.",
       "raised_by_step": "P13-S12"
+    },
+    {
+      "id": "CR13",
+      "date": "2026-12-09",
+      "status": "accepted",
+      "title": "Paper receipt book register with page-checked entry, half-used book reassignment, verified return, and compact photo buttons",
+      "detail": "Owner request 2026-12-09: (1) receipt book entry with book_no, page_from, page_to, total_collected_amount; (2) assign books to users with amount_collected and last_used_page, several books per user; (3) during entry the optional receipt/slip number is the page of the user’s assigned book only, the book is detected from the page, a page outside the assigned ranges or from another user’s book shows an error and disables save, ranges are loaded when the entry page opens; (4) existing receipt book data on Turso may be removed; (5) choose-photo and take-photo buttons small and in one row; (6) a half-used returned book can be assigned to another user; (7) on return the book total is recorded for history and the last page and other details are verified. Planned as P13-S13, P13-S14 and P13-S15.",
+      "raised_by_step": "P13-S07"
+    },
+    {
+      "id": "CR14",
+      "date": "2026-12-09",
+      "status": "accepted",
+      "title": "Admin-editable role permissions per institution",
+      "detail": "Owner request 2026-12-09: every function is controlled by role permissions; the institution admin can give a permission (for example receipt book management) to any staff role. Planned as P13-S16; receipt book capabilities from P13-S14 become grantable there.",
+      "raised_by_step": "P13-S14"
     }
   ],
   "open_questions_ref": "No open-questions file yet. Ask the human; record each answer as a new decisions[] entry.",
@@ -3368,7 +3380,7 @@
       "phase": "P13",
       "title": "Prove report capacity and rehearse production recovery",
       "done": false,
-      "next": true,
+      "next": false,
       "status": "in_progress",
       "depends_on": [
         "P9-S03",
@@ -3708,10 +3720,6 @@
         "Verify continuous year=0 receipt sequencing and integrity year snapshots.",
         "Verify /entry (< 150 KB gzip), instant skeleton navigation, 3-fund single row at 360px/375px, and 2-line mobile /transactions rows with details bottom sheet."
       ],
-      "refs": [
-        ".ai/LEDGER_RULES.md",
-        ".ai/CONTEXT.md"
-      ],
       "deliverables": [
         "src/db/repo/member-donor.ts",
         "src/server/auth/staff.ts",
@@ -3731,8 +3739,297 @@
         "2026-12-08: All CR12 deliverables implemented and verified locally (no push per AGENTS.md §3b). typecheck, lint, i18n:check passed; ledger smoke 128/128 passed; Vitest 54 files / 735 tests passed; full production Chrome Playwright 328/328 passed (dashboard 142007 B gzip / 716 ms LCP; entry 149256 B gzip / 552 ms LCP). No schema migration."
       ],
       "completed_at": "2026-12-07T18:25:00.000Z"
+    },
+    {
+      "id": "P13-S13",
+      "phase": "P13",
+      "title": "Compact photo picker: small choose-photo and take-photo buttons in one row (CR13)",
+      "done": true,
+      "next": false,
+      "status": "done",
+      "depends_on": [
+        "P13-S12"
+      ],
+      "refs": [
+        "CONTEXT.md §8 (touch targets ≥ 44 px)",
+        "src/components/upload/attachment-picker-core.tsx"
+      ],
+      "goal": "The two attachment buttons (choose photo, take photo) are small and sit side by side in a single row on every screen that uses the shared picker (entry, loans, pledge payment, goods, bank slips).",
+      "actions": [
+        "Change the shared button container in attachment-picker-core.tsx from a stacked column to one row with two equal compact buttons (icon + short label, text-sm, min-h-11, no dashed full-width block).",
+        "Keep labels in bn and en; on 360 px both labels fit without wrapping or horizontal scroll (shorten copy if needed).",
+        "Add or extend a Playwright check that both buttons share one row and stay at least 44 px tall at 360/375/1280 px."
+      ],
+      "files": [
+        "src/components/upload/attachment-picker-core.tsx",
+        "src/i18n/messages/bn.json",
+        "src/i18n/messages/en.json",
+        "e2e/entry.spec.ts"
+      ],
+      "acceptance": [
+        "Both buttons render in one row with equal width at 360, 375 and 1280 px, with no overflow.",
+        "Touch targets stay at least 44×44 px and keyboard focus is visible.",
+        "Choose-photo and take-photo (capture=environment) still upload and preview as before; /entry stays under 150 KB gzip."
+      ],
+      "security": [
+        "No change to presign, tenant checks or attachment binding."
+      ],
+      "risk": "routine",
+      "review": "none",
+      "pitfalls": [
+        "Shrinking below the 44 px touch target, or breaking the hidden capture input wiring."
+      ],
+      "review_focus": [],
+      "verify": [
+        "npx playwright test e2e/entry.spec.ts at 360/375/1280 px."
+      ],
+      "notes": [
+        "2026-12-09 raised in CR13 by the owner: \"make small & keep in a single row\".",
+        "2026-12-09: Verify the existing layout fails the bilingual Chrome check, then switch the shared controls to equal compact columns and verify both upload inputs.",
+        "2026-12-09: Chrome reproduced the stacked row at 360 px before the fix. Entry and upload specs passed 24/24 at 360/375/1280 px with both Bangla and English layout checks, visible keyboard focus, file chooser and rear-camera input wiring, and upload preview. Initial /entry JavaScript: 149,230 gzip bytes. Typecheck, lint, i18n, targeted Vitest (15/15) and ledger smoke (128/128) passed."
+      ],
+      "completed_at": "2026-12-08T21:44:16.553Z"
+    },
+    {
+      "id": "P13-S14",
+      "phase": "P13",
+      "title": "Receipt book register: books, multi-book assignments, reassignment of half-used books and verified return (CR13)",
+      "done": false,
+      "next": true,
+      "status": "todo",
+      "depends_on": [
+        "P13-S13"
+      ],
+      "refs": [
+        "LEDGER_RULES.md I2, I14, I16 and §0 audit rules",
+        "AGENT_SKILLS.md §0",
+        "CONTEXT.md §4 (tenancy), §5 (RBAC), §8 (mobile)",
+        "P13-S09 notes (current receipt_books table)",
+        "drizzle/0014_receipt_books.sql"
+      ],
+      "goal": "Paper receipt books (রশিদ বই) are kept as a register. Each book has a number and page range. One staff member can hold several books, a half-used returned book can go to another staff member, and every return records the verified last page and collected amount so a book’s full history can be found.",
+      "actions": [
+        "Replace the P13-S09 single table. Write migration 0017 that drops `receipt_books` (owner allowed removing existing data on Turso, 2026-12-09) and creates: `receipt_books` (id, tenant_id, book_no NFKC upper-case, page_from, page_to, total_collected_amount poisha default 0, status available|assigned|completed, created_by, created_at, updated_at; unique (tenant_id, book_no); CHECK page_from ≥ 1 AND page_to ≥ page_from AND total ≥ 0) and `receipt_book_assignments` (id, tenant_id, book_id, membership_id, page_from, page_to, amount_collected poisha nullable until return, last_used_page nullable, status active|returned, assigned_by, assigned_at, returned_by, returned_at, return_note; CHECK page bounds inside the assignment; at most one active assignment per book via partial unique index (book_id) WHERE status = active).",
+        "Add nullable `receipt_book_id` and `receipt_book_assignment_id` to `journal_entries` with a partial unique index (tenant_id, receipt_book_id, slip_number) WHERE receipt_book_id IS NOT NULL AND reverses_entry_id IS NULL. Extend the posting-immutability check in src/db/triggers.sql to cover the two new columns (strengthen only), and add tenant-consistency triggers for books and assignments (book, member and entry share tenant_id). Run npm run db:generate and commit the migration.",
+        "Add capabilities to MATRIX in src/server/auth/rbac.ts: `receipt_book.manage` (create, assign, return; default inst_admin) and `receipt_book.view_all` (all books and histories; default inst_admin). Every staff member can always see their own active books. P13-S16 makes these grantable to other roles.",
+        "Service in src/server/receipt-books/: createBook (no tenant-wide page overlap, unique book_no), assignBook (book available; first assignment covers the full range, later ones start at previous last_used_page + 1 and end at page_to; a member may hold many books, but their active ranges must not overlap), returnBook, bookHistory. Every write runs requireCan(ctx, 'receipt_book.manage') + assertWritable inside one tenantDb write with an audit row (receipt_book.create / assign / return).",
+        "Return verification in one transaction: compute from posted, non-reversed entries of that assignment the net cash collected and the highest used page. The admin enters the paper last page: it must be ≥ the highest recorded page and ≤ the assignment page_to. Show the recorded pages, the gaps (pages below the last page with no entry) and the total. The return note is optional (most books come back with unused pages that were simply not needed). Save amount_collected and last_used_page on the assignment, add the amount to receipt_books.total_collected_amount, and set the book to completed when last_used_page = page_to, otherwise back to available for reassignment.",
+        "Rewrite /t/[slug]/receipt-books for mobile: admin list with filters (available / assigned / completed, member, book number search), create book form, assign sheet with the remaining range pre-filled, return sheet with the verification summary, and a book history view (every assignment: who, page range, last page, amount, dates, assigned and returned by, note, plus a link to its entries). Staff see only their own active books with used and remaining pages and the live total. Every list has skeleton, empty and error states; bn + en strings.",
+        "Integrity cron: report any returned assignment whose saved amount no longer matches its posted entries (for example a later reversal), and any book whose total differs from the sum of its returned assignments. Report only; never rewrite money."
+      ],
+      "files": [
+        "drizzle/0017_*.sql",
+        "drizzle/meta/",
+        "src/db/schema.ts",
+        "src/db/triggers.sql",
+        "src/db/repo/tables.ts",
+        "src/server/receipt-books/service.ts",
+        "src/server/receipt-books/actions.ts",
+        "src/server/receipt-books/service.test.ts",
+        "src/app/[locale]/(app)/t/[slug]/receipt-books/",
+        "src/components/receipt/receipt-book-*.tsx",
+        "src/server/admin/integrity.ts",
+        "src/i18n/messages/bn.json",
+        "src/i18n/messages/en.json",
+        "e2e/receipt-books.spec.ts",
+        ".ai/LEDGER_RULES.md"
+      ],
+      "acceptance": [
+        "Admin can create a book (book_no, page_from, page_to); duplicate numbers and overlapping page ranges are refused with a clear message and leave the data unchanged.",
+        "One member can hold two or more active books; overlapping active ranges for one member are refused.",
+        "Return shows recorded pages, gaps and the collected total; a last page below the highest recorded page, or above page_to, is refused; unused pages are listed and the return is allowed with or without a note.",
+        "A half-used book returned at page 120 of 101–150 can be assigned to another member for 121–150, and its history lists both assignments with amounts and the book total equals their sum.",
+        "A role without `receipt_book.manage` cannot create, assign or return books (server refuses, UI hides). Tenant B cannot read or change tenant A books, assignments or history.",
+        "Integrity cron reports a post-return reversal mismatch without changing stored amounts."
+      ],
+      "security": [
+        "Fail-closed capability check (`receipt_book.manage` / `receipt_book.view_all`) on every read and write; without view_all, staff see only their own assignments.",
+        "All ids loaded through tenantDb before use; tenant-consistency triggers back it up.",
+        "Audit row in the same transaction for create, assign and return; state is byte-identical when a write is refused.",
+        "Race-safe: partial unique index stops two active assignments of one book; concurrent returns are idempotent."
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Storing a running collected counter that drifts from the ledger: derive live totals from posted entries and only freeze them at return.",
+        "Dropping receipt_books without also removing the old 0014 references in schema.ts, tables.ts, the page and bottom-nav.",
+        "Letting a reassignment restart at the original page_from instead of last_used_page + 1.",
+        "Forgetting that a reversal after return changes the derived total: report it, do not rewrite the frozen amount.",
+        "Weakening any existing trigger while adding columns to journal_entries."
+      ],
+      "review_focus": [
+        "Tenant isolation and RBAC on every book read/write.",
+        "Return math: net cash from posted non-reversed entries, highest page, gaps and the book total.",
+        "Migration safety on Turso (drop + create, new journal_entries columns, unique index) and trigger changes that only strengthen."
+      ],
+      "verify": [
+        "npx vitest run src/server/receipt-books src/server/admin/integrity.test.ts",
+        "npm run test:ledger",
+        "npm run db:generate (no drift) and migration readback on a throw-away DB",
+        "npx playwright test e2e/receipt-books.spec.ts at 360/375/1280 px"
+      ],
+      "notes": [
+        "2026-12-09 raised in CR13 by the owner.",
+        "2026-12-09 proposed defaults (owner may change before implementation): (a) book_no unique per tenant and page ranges never overlap across the tenant's books, so a page number maps to exactly one book; (b) a page can be used by one posted entry only, and a reversed entry keeps its page (the paper slip is void, not reused); (c) only cash (Taka) income counts toward collected amounts, goods receipts use a page but add no money; (d) book create, assign, reassign and return are inst_admin only; (e) return is allowed with unused or unrecorded pages below the declared last page only after the admin types a reason (at least 10 characters), which is audited; (f) a staff member with no active book sees the slip field disabled with a hint, and old free-text slips on past entries stay as they are.",
+        "2026-12-09 owner confirmed the defaults with two changes: (e) the return note is optional, no 10-character reason, because most returned books simply have pages that were not needed; (d) book functions follow role permissions: inst_admin by default, and any role the admin grants the permission to (see P13-S16)."
+      ],
+      "completed_at": null
+    },
+    {
+      "id": "P13-S15",
+      "phase": "P13",
+      "title": "Check paper receipt page numbers against the user’s assigned books at entry (CR13)",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P13-S14"
+      ],
+      "refs": [
+        "LEDGER_RULES.md I2, I15, I16",
+        "src/server/ledger/post.ts, pledge.ts, goods.ts",
+        "CONTEXT.md §8–9",
+        "P13-S14"
+      ],
+      "goal": "The optional receipt/slip number on income, pledge payment and goods receipt is the page number of a book assigned to the person posting. The book is found from the page automatically. A page outside the user’s active books, or one already used, shows an error at once and the save button stays disabled; the server refuses it too.",
+      "actions": [
+        "When /entry, the pledge payment sheet and goods receive open, load the posting user’s active assignments as a range map, for example {\"01\": [101, 150], \"05\": [555, 600]}, plus the pages already used in them, and pass it to the client.",
+        "Client: the slip field accepts digits only (Bangla or English digits), shows the matched book number as a hint (\"বই ০১\"), and on a page outside every range or an already used page shows an inline bn/en error and disables save. With no active book the field is disabled with a hint. Empty stays valid (optional).",
+        "Server: one shared resolver in src/server/ledger/ (used by postEntry, pledge payment and goods receive) maps the page to the createdBy member’s active assignment inside the posting transaction, rejects out-of-range, not-assigned and already-used pages with typed errors, and writes slip_number (canonical digits), receipt_book_id and receipt_book_assignment_id. Idempotent retries must compare these fields too. Under impersonation the target member’s books apply.",
+        "Add a DB guard (trigger) so an entry with a receipt_book_assignment_id must belong to the same tenant, an active assignment of the createdBy member, with the page inside its range. The partial unique index from P13-S14 blocks double use under races; map its error to \"page already used\".",
+        "Show \"book 01 · page 105\" on the staff receipt, print/PDF, transaction rows, details popup and donor history; keep it off the public receipt. Transaction search finds entries by page or book number. Old free-text slips display unchanged."
+      ],
+      "files": [
+        "src/server/ledger/receipt-book-page.ts",
+        "src/server/ledger/post.ts",
+        "src/server/ledger/pledge.ts",
+        "src/server/ledger/goods.ts",
+        "src/server/ledger/schemas.ts",
+        "src/db/triggers.sql",
+        "src/app/[locale]/(app)/t/[slug]/entry/",
+        "src/components/entry/entry-form.tsx",
+        "src/components/entry/entry-submit.ts",
+        "src/components/pledges/pledges-view.tsx",
+        "src/components/goods/",
+        "src/components/receipt/receipt-view.tsx",
+        "src/components/transactions/transactions-view.tsx",
+        "src/server/ledger/transactions.ts",
+        "src/i18n/messages/bn.json",
+        "src/i18n/messages/en.json",
+        "e2e/entry.spec.ts",
+        "e2e/pledges.spec.ts",
+        "scripts/ledger-smoke.ts"
+      ],
+      "acceptance": [
+        "With books 01 [101–150] and 05 [555–600] assigned, page 120 saves with book 01 and page 560 with book 05; page 151, page 300, a page of another member’s book and an already used page show the error and keep save disabled.",
+        "Calling the server action directly with those bad pages is refused, writes nothing and returns a typed error; an idempotent retry of a good entry returns the same entry.",
+        "Two concurrent posts with the same page: exactly one succeeds.",
+        "A returned book’s pages can no longer be used by its old holder; the new holder can use only the reassigned remainder.",
+        "Receipt, transactions and search show book and page; the public receipt does not.",
+        "/entry stays under 150 KB gzip."
+      ],
+      "security": [
+        "Server is authoritative; client checks are only for speed.",
+        "Range map only contains the requesting member’s own books, within their tenant.",
+        "No page or book data on the public receipt; validated before write with no partial state on refusal.",
+        "Posting with a page also requires the existing entry capability (entry.income, goods.receive or donor.manage) for that path."
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Trusting the client-detected book id instead of resolving it on the server.",
+        "Checking against the actor (super admin) instead of createdBy during impersonation.",
+        "Counting reversal entries as page use, or letting the unique index fire on reversals.",
+        "Making the slip mandatory: it stays optional.",
+        "Bloating the /entry bundle with the range map logic."
+      ],
+      "review_focus": [
+        "Single shared resolver used by every posting path that accepts a slip.",
+        "Idempotency comparison including the new columns.",
+        "Trigger and unique index behaviour under races and reversals."
+      ],
+      "verify": [
+        "npx vitest run src/server/ledger",
+        "npm run test:ledger (new smoke cases for page range, foreign book and duplicate page)",
+        "npx playwright test e2e/entry.spec.ts e2e/pledges.spec.ts at 360/375/1280 px"
+      ],
+      "notes": [
+        "2026-12-09 raised in CR13 by the owner: receipt number = page of an assigned book only, book auto-detected, out-of-range shows error and disables save, slip stays optional."
+      ],
+      "completed_at": null
+    },
+    {
+      "id": "P13-S16",
+      "phase": "P13",
+      "title": "Admin-editable role permissions per institution (CR14)",
+      "done": false,
+      "next": false,
+      "status": "todo",
+      "depends_on": [
+        "P13-S15"
+      ],
+      "refs": [
+        "src/server/auth/rbac.ts (MATRIX, can, requireCan)",
+        "CONTEXT.md §5 (RBAC)",
+        "LEDGER_RULES.md I13 (restricted transfers)",
+        "P5-S02 (users, roles and collector head scopes)"
+      ],
+      "goal": "Each institution’s admin can give or take away permissions for the cashier and collector roles (for example let a cashier manage receipt books). The server reads these settings on every check; the code matrix stays the default.",
+      "actions": [
+        "Add table `role_permissions` (id, tenant_id, role cashier|collector, capability, allowed boolean, updated_by, updated_at; unique (tenant_id, role, capability)) with migration and tenant-consistency trigger.",
+        "Load the tenant’s overrides once in getCtx and make can()/requireCan() use override → MATRIX default. An unknown capability or role is still denied (fail closed). inst_admin always keeps every capability so an institution can never lock itself out.",
+        "Mark some capabilities as not grantable and always inst_admin only: user.manage, transfer.manage (I13 approvals depend on the admin count), period.manage, goods.writeoff, receipt.rotate_link. Grantable ones may carry a condition (for example collector entry.income stays limited to assigned heads and today unless the admin chooses the unconditional option).",
+        "Settings page \"Roles and permissions\": a table of capabilities × roles with switches, bn + en plain-language labels and a short description of each permission, a reset-to-default button, and an audit row (role_permission.update with before/after) in the same transaction.",
+        "Replace remaining requireRole() calls on feature actions with requireCan() for the matching capability, so every function follows the permission table, and hide buttons in the UI by the same check."
+      ],
+      "files": [
+        "src/db/schema.ts",
+        "drizzle/0018_*.sql",
+        "src/db/triggers.sql",
+        "src/server/auth/rbac.ts",
+        "src/server/auth/ctx.ts",
+        "src/server/auth/rbac.test.ts",
+        "src/server/settings/permissions.ts",
+        "src/app/[locale]/(app)/t/[slug]/settings/permissions/",
+        "src/components/settings/permissions-view.tsx",
+        "src/i18n/messages/bn.json",
+        "src/i18n/messages/en.json",
+        "e2e/permissions.spec.ts"
+      ],
+      "acceptance": [
+        "Admin grants receipt_book.manage to cashier: a cashier can then create, assign and return books; after revoking it the server refuses again.",
+        "Non-grantable capabilities show as locked and a direct server call to grant them is refused.",
+        "Overrides in tenant A do not affect tenant B; a cashier or collector cannot change permissions.",
+        "With no overrides, behaviour is identical to today (existing rbac tests unchanged and green)."
+      ],
+      "security": [
+        "Fail closed on unknown capability, role or a failed override load.",
+        "Permission changes need user.manage (inst_admin only), are audited, and are blocked in read-only impersonation.",
+        "Never let an override lower inst_admin or bypass ledger triggers."
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Caching overrides across requests or tenants.",
+        "Letting a grant bypass the collector head-scope or same-day conditions by accident.",
+        "Missing a requireRole() call so one action ignores the table."
+      ],
+      "review_focus": [
+        "can()/requireCan() precedence and fail-closed behaviour.",
+        "Every server action uses the capability check.",
+        "Tenant isolation of overrides and audit rows."
+      ],
+      "verify": [
+        "npx vitest run src/server/auth",
+        "npm run test:ledger",
+        "npx playwright test e2e/permissions.spec.ts at 360/375/1280 px"
+      ],
+      "notes": [
+        "2026-12-09 owner: \"all function based on user role & permission based. if admin gives the access to do this to any role, then he can.\" Donors are not a staff role; they keep using the donor portal (Donor ID + PIN)."
+      ],
+      "completed_at": null
     }
   ],
-  "last_saved": "2026-12-07T18:25:00Z",
+  "last_saved": "2026-12-08T21:44:16Z",
   "last_full_progress_save": "2026-12-01T00:34:44Z"
 }

@@ -543,7 +543,7 @@
   "uploads": {
     "title": "Upload attachments",
     "intro": "Upload voucher photos, bank slips, or goods images. Images are compressed to WebP in your browser.",
-    "pickLabel": "Choose photo or PDF",
+    "pickLabel": "Photo or PDF",
     "takePhoto": "Take photo",
     "cameraHint": "JPG, PNG, WebP, or PDF (large PDFs up to 3 pages)",
     "compressing": "Preparing file...",

@@ -57,7 +57,7 @@ async function watchViolations(page: Page) {
   return () => page.evaluate(() => (window as unknown as { __csp: string[] }).__csp);
 }
 
-test('entry fund and mode controls fit in Bangla and English', async ({ page }) => {
+test('entry fund, mode and photo controls fit in Bangla and English', async ({ page }) => {
   const { slug } = await signUpAndCreateInstitution(page);
   for (const locale of ['bn', 'en']) {
     await page.goto(`/${locale}/t/${slug}/entry`);
@@ -85,6 +85,28 @@ test('entry fund and mode controls fit in Bangla and English', async ({ page }) 
       })).toBe(1);
       expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
+    await page.getByTestId('entry-type-expense').click();
+    const choose = page.getByTestId('upload-pick-btn');
+    const camera = page.getByTestId('upload-camera-btn');
+    const [chooseBox, cameraBox] = await Promise.all([choose.boundingBox(), camera.boundingBox()]);
+    expect(chooseBox!.y).toBe(cameraBox!.y);
+    expect(chooseBox!.width).toBeCloseTo(cameraBox!.width, 0);
+    expect(cameraBox!.x - chooseBox!.x - chooseBox!.width).toBeGreaterThanOrEqual(8);
+    for (const button of [choose, camera]) {
+      const box = (await button.boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(await button.locator('span').evaluate((label) => {
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        return range.getClientRects().length;
+      })).toBe(1);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+    await choose.focus();
+    await page.keyboard.press('Tab');
+    await expect(camera).toBeFocused();
+    await expect(camera).toHaveCSS('outline-style', 'solid');
   }
 });
 
@@ -206,7 +228,9 @@ test('expense requires a verified voucher and blocks overdraft (I6)', async ({ p
     mimeType: 'image/png',
     buffer: Buffer.from(pngB64, 'base64'),
   };
-  await page.getByTestId('upload-file-input').setInputFiles(voucherFile);
+  const chooseFile = page.waitForEvent('filechooser');
+  await page.getByTestId('upload-pick-btn').click();
+  await (await chooseFile).setFiles(voucherFile);
   await firstUploadStarted;
   const firstUploadFinished = page.waitForEvent('requestfinished', {
     predicate: (request) => request.url().startsWith('https://e2e-only-account.r2.cloudflarestorage.com/'),
@@ -228,7 +252,11 @@ test('expense requires a verified voucher and blocks overdraft (I6)', async ({ p
   await page.getByTestId('entry-another-btn').click();
   await page.getByTestId('entry-type-expense').click();
   await page.getByTestId('entry-amount-input').fill('4000');
-  await page.getByTestId('upload-file-input').setInputFiles(voucherFile);
+  const capturePhoto = page.waitForEvent('filechooser');
+  await page.getByTestId('upload-camera-btn').click();
+  const cameraChooser = await capturePhoto;
+  expect(await cameraChooser.element().getAttribute('capture')).toBe('environment');
+  await cameraChooser.setFiles(voucherFile);
   await expect(page.getByTestId('upload-preview-list').locator('li')).toHaveCount(1);
 
   const uploaded = object!;

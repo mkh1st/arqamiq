@@ -130,6 +130,7 @@ export function LocalizedAttachmentPicker({
   }
 
   const busy = stage !== 'idle';
+  const buttonClass = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-2 py-2 text-sm font-medium text-slate-800 active:scale-[0.98] active:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
 
   return (
     <div className="flex flex-col gap-3">
@@ -154,18 +155,18 @@ export function LocalizedAttachmentPicker({
         onChange={handleFileChange}
         className="sr-only"
       />
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="grid max-w-sm grid-cols-2 gap-2">
         <button
           type="button"
           data-testid="upload-pick-btn"
           disabled={disabled || busy}
           onClick={() => inputRef.current?.click()}
-          className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-base font-medium text-slate-800 active:scale-[0.98] active:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          className={buttonClass}
         >
           {busy ? (
-            <span aria-hidden="true" className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+            <span aria-hidden="true" className="size-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent" />
           ) : (
-            <ImagePlus aria-hidden className="size-5" />
+            <ImagePlus aria-hidden className="size-4 shrink-0" />
           )}
           <span>{stage === 'compressing' ? labels.compressing : stage === 'uploading' ? labels.uploading : labels.pickLabel}</span>
         </button>
@@ -174,9 +175,9 @@ export function LocalizedAttachmentPicker({
           data-testid="upload-camera-btn"
           disabled={disabled || busy}
           onClick={() => cameraRef.current?.click()}
-          className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 text-base font-medium text-slate-800 active:scale-[0.98] active:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          className={buttonClass}
         >
-          <Camera aria-hidden className="size-5" />
+          <Camera aria-hidden className="size-4 shrink-0" />
           <span>{labels.takePhoto}</span>
         </button>
       </div>
