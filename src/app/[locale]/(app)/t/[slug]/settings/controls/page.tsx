@@ -5,6 +5,7 @@ import { SettingsNav } from '@/components/settings/settings-nav';
 import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
 import { can } from '@/server/auth/rbac';
+import { settingsNavVisibility } from '@/server/settings/nav-visibility';
 import { getControlsSettingsData } from '@/server/settings/periods';
 
 export default async function TenantControlsSettingsPage({
@@ -32,7 +33,7 @@ export default async function TenantControlsSettingsPage({
         <p className="text-sm text-slate-600">{t('subtitle')}</p>
       </header>
 
-      <SettingsNav slug={ctx.tenant.slug} />
+      <SettingsNav slug={ctx.tenant.slug} visible={settingsNavVisibility(ctx)} />
       <ControlsView slug={ctx.tenant.slug} locale={lang} initialData={data} />
     </main>
   );

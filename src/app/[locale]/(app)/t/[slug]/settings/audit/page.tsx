@@ -9,6 +9,7 @@ import { AUDIT_PAGE_SIZE } from '@/db/repo';
 import { Link } from '@/i18n/navigation';
 import { isEntryDate } from '@/lib/date';
 import { getCtx, tenantDb } from '@/server/auth/ctx';
+import { settingsNavVisibility } from '@/server/settings/nav-visibility';
 
 type Query = Record<string, string | string[] | undefined>;
 const value = (query: Query, key: string, limit: number) =>
@@ -51,7 +52,7 @@ export default async function InstitutionAuditPage({ params, searchParams }: {
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-col gap-5 p-4 sm:p-6">
       <h1 className="text-xl font-semibold text-slate-900">{t('title')}</h1>
-      <SettingsNav slug={ctx.tenant.slug} />
+      <SettingsNav slug={ctx.tenant.slug} visible={settingsNavVisibility(ctx)} />
       <Link href={`${route}?action=impersonation`} className="inline-flex min-h-11 items-center text-brand underline">{access('log')}</Link>
       <form method="get" className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2">
         <SearchablePicker label={t('actor')} name="actor" defaultValue={actor} testId="audit-actor-picker"

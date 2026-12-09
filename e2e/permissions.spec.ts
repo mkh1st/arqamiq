@@ -105,11 +105,33 @@ test('admin grants receipt_book.manage to cashier -> cashier creates book -> res
     await expect(dialog).toHaveCount(0);
     await expect(cashierPage.getByTestId('receipt-book-row').filter({ hasText: 'CB-01' })).toBeVisible();
 
-    // Admin resets permissions to defaults -> cashier loses create button
+    // Cashier can open /reports without crashing (readPublishedLogo does not require inst_admin)
+    await cashierPage.goto(`/bn/t/${slug}/reports`);
+    await expect(cashierPage.getByTestId('reports-page-title')).toBeVisible();
+    expect(await cashierPage.evaluate(() => document.documentElement.scrollWidth), 'reports no horizontal scroll').toBeLessThanOrEqual(vw);
+
+    // Grant fund.manage to cashier -> cashier sees ONLY Funds & heads + Modules tabs on /settings
+    const cashierFundSwitch = page.getByTestId('perm-switch-fund.manage-cashier');
+    await expect(cashierFundSwitch).toHaveAttribute('aria-checked', 'false');
+    await cashierFundSwitch.click();
+    await expect(cashierFundSwitch).toHaveAttribute('aria-checked', 'true');
+
+    await cashierPage.goto(`/bn/t/${slug}/settings`);
+    await expect(cashierPage.getByTestId('settings-page-title')).toBeVisible();
+    await expect(cashierPage.getByTestId('settings-nav-master')).toBeVisible();
+    await expect(cashierPage.getByTestId('settings-nav-modules')).toBeVisible();
+    for (const hiddenTab of ['settings-nav-users', 'settings-nav-permissions', 'settings-nav-controls', 'settings-nav-profile', 'settings-nav-audit']) {
+      await expect(cashierPage.getByTestId(hiddenTab)).toHaveCount(0);
+    }
+
+    // Admin resets permissions to defaults -> cashier loses create button and /settings access
     await page.getByTestId('permissions-reset-btn').click();
     await expect(cashierBookSwitch).toHaveAttribute('aria-checked', 'false');
-    await cashierPage.reload();
+    await expect(cashierFundSwitch).toHaveAttribute('aria-checked', 'false');
+    await cashierPage.goto(`/en/t/${slug}/receipt-books`);
     await expect(cashierPage.getByTestId('receipt-book-create')).toHaveCount(0);
+    await cashierPage.goto(`/bn/t/${slug}/settings`);
+    await expect(cashierPage.getByRole('heading', { name: 'পৃষ্ঠাটি খুঁজে পাওয়া যায়নি' })).toBeVisible();
 
     // Audit rows recorded in SQLite
     const auditCount = await run(async (c) => {

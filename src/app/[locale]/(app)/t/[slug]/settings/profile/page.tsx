@@ -3,6 +3,7 @@ import { getTranslations } from 'next-intl/server';
 import { InstitutionForm } from '@/components/institution/institution-form';
 import { SettingsNav } from '@/components/settings/settings-nav';
 import { getCtx, tenantDb } from '@/server/auth/ctx';
+import { settingsNavVisibility } from '@/server/settings/nav-visibility';
 import { profileVersion } from '@/server/tenants/profile';
 import { InstitutionLogoUpload } from '@/components/institution/institution-logo-upload';
 
@@ -23,7 +24,7 @@ export default async function InstitutionProfilePage({ params, searchParams }: {
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-col gap-5 p-4 sm:p-6">
       <h1 className="text-xl font-semibold text-slate-900">{t('title')}</h1>
-      <SettingsNav slug={profile.slug} />
+      <SettingsNav slug={profile.slug} visible={settingsNavVisibility(ctx)} />
       <section className="w-full max-w-xl">
         <InstitutionLogoUpload slug={profile.slug} hasLogo={Boolean(logoKey)} writable={ctx.writable} />
         <InstitutionForm key={version} defaultMobile={profile.mobile} profile={{

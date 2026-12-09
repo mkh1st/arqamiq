@@ -1,10 +1,12 @@
+import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { ReportsView } from '@/components/reports/reports-view';
 import { ErrorState } from '@/components/ui/states';
+import { readPublishedLogo } from '@/db/repo';
 import { displayName } from '@/lib/display-name';
 import { getAuth } from '@/server/auth/auth';
 import { institutionLogoUrl } from '@/lib/institution-logo';
-import { getCtx, tenantDb } from '@/server/auth/ctx';
+import { getCtx } from '@/server/auth/ctx';
 import { can } from '@/server/auth/rbac';
 import { LEDGER_ERROR_CODES, type LedgerErrorCode } from '@/server/ledger/error-codes';
 import {
@@ -31,6 +33,9 @@ export default async function TenantReportsPage({
   const { locale, slug } = await params;
   const sp = await searchParams;
   const ctx = await getCtx(slug);
+  if (!can(ctx, 'report.all') && !can(ctx, 'report.own')) {
+    notFound();
+  }
   const lang = locale === 'en' ? 'en' : 'bn';
   const [t, tErr] = await Promise.all([
     getTranslations('reports'),
@@ -56,7 +61,7 @@ export default async function TenantReportsPage({
   const rawHide = firstStr(sp.hideReversed);
   const hideReversed = rawHide === '0' || rawHide === 'false' ? false : true;
 
-  const [res, profile] = await Promise.all([loadReportsWorkspace(ctx, { db, client }, {
+  const [res, logo] = await Promise.all([loadReportsWorkspace(ctx, { db, client }, {
     report,
     range,
     dateFrom: firstStr(sp.from) || null,
@@ -65,7 +70,7 @@ export default async function TenantReportsPage({
     year,
     hideReversed,
     locale: lang,
-  }), tenantDb(ctx).institutionProfile()]);
+  }), readPublishedLogo(db, ctx.tenant.slug)]);
 
   const isCollector = !can(ctx, 'report.all');
   const institutionName = displayName({ name: ctx.tenant.name, nameBn: ctx.tenant.nameBn }, lang);
@@ -86,7 +91,7 @@ export default async function TenantReportsPage({
           slug={ctx.tenant.slug}
           locale={lang}
           institutionName={institutionName}
-          logoSrc={profile.logoKey ? institutionLogoUrl(ctx.tenant.slug) : undefined}
+          logoSrc={logo?.key ? institutionLogoUrl(ctx.tenant.slug) : undefined}
           initialData={res.data}
         />
       ) : (

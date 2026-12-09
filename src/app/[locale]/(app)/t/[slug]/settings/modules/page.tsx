@@ -6,6 +6,7 @@ import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
 import { can } from '@/server/auth/rbac';
 import { getModulesAndPartiesData } from '@/server/settings/modules-parties';
+import { settingsNavVisibility } from '@/server/settings/nav-visibility';
 
 export default async function TenantModulesPartiesSettingsPage({
   params,
@@ -32,7 +33,7 @@ export default async function TenantModulesPartiesSettingsPage({
         <p className="text-sm text-slate-600">{t('subtitle')}</p>
       </header>
 
-      <SettingsNav slug={ctx.tenant.slug} />
+      <SettingsNav slug={ctx.tenant.slug} visible={settingsNavVisibility(ctx)} />
       <ModulesPartiesView slug={ctx.tenant.slug} locale={lang} initialData={data} />
     </main>
   );

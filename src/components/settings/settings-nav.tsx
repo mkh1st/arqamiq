@@ -5,7 +5,23 @@ import { useTranslations } from 'next-intl';
 import { Link, usePathname } from '@/i18n/navigation';
 import { cn } from '@/lib/utils';
 
-export function SettingsNav({ slug }: { slug: string }) {
+export interface SettingsNavVisibility {
+  masterData: boolean;
+  users: boolean;
+  permissions: boolean;
+  controls: boolean;
+  modules: boolean;
+  profile: boolean;
+  audit: boolean;
+}
+
+export function SettingsNav({
+  slug,
+  visible,
+}: {
+  slug: string;
+  visible?: Partial<SettingsNavVisibility>;
+}) {
   const t = useTranslations('settings.nav');
   const pathname = usePathname();
   const base = `/t/${slug}/settings`;
@@ -16,18 +32,26 @@ export function SettingsNav({ slug }: { slug: string }) {
   const isControls = pathname === `${base}/controls` || pathname.startsWith(`${base}/controls/`);
   const isModules = pathname === `${base}/modules` || pathname.startsWith(`${base}/modules/`);
 
-  const links = [
-    { href: base, label: t('masterData'), active: !isUsers && !isPermissions && !isControls && !isModules && !isProfile && !isAudit, Icon: Layers, testId: 'settings-nav-master' },
-    { href: `${base}/users`, label: t('users'), active: isUsers, Icon: Users, testId: 'settings-nav-users' },
-    { href: `${base}/permissions`, label: t('permissions'), active: isPermissions, Icon: KeyRound, testId: 'settings-nav-permissions' },
-    { href: `${base}/controls`, label: t('controls'), active: isControls, Icon: ShieldCheck, testId: 'settings-nav-controls' },
-    { href: `${base}/modules`, label: t('modules'), active: isModules, Icon: SlidersHorizontal, testId: 'settings-nav-modules' },
-    { href: `${base}/profile`, label: t('profile'), active: isProfile, Icon: Building2, testId: 'settings-nav-profile' },
-    { href: `${base}/audit`, label: t('audit'), active: isAudit, Icon: History, testId: 'settings-nav-audit' },
+  const allLinks = [
+    { key: 'masterData', href: base, label: t('masterData'), active: !isUsers && !isPermissions && !isControls && !isModules && !isProfile && !isAudit, Icon: Layers, testId: 'settings-nav-master' },
+    { key: 'users', href: `${base}/users`, label: t('users'), active: isUsers, Icon: Users, testId: 'settings-nav-users' },
+    { key: 'permissions', href: `${base}/permissions`, label: t('permissions'), active: isPermissions, Icon: KeyRound, testId: 'settings-nav-permissions' },
+    { key: 'controls', href: `${base}/controls`, label: t('controls'), active: isControls, Icon: ShieldCheck, testId: 'settings-nav-controls' },
+    { key: 'modules', href: `${base}/modules`, label: t('modules'), active: isModules, Icon: SlidersHorizontal, testId: 'settings-nav-modules' },
+    { key: 'profile', href: `${base}/profile`, label: t('profile'), active: isProfile, Icon: Building2, testId: 'settings-nav-profile' },
+    { key: 'audit', href: `${base}/audit`, label: t('audit'), active: isAudit, Icon: History, testId: 'settings-nav-audit' },
   ] as const;
 
+  const links = allLinks.filter((link) => visible?.[link.key] !== false);
+  const gridClass =
+    links.length <= 2
+      ? 'grid-cols-2'
+      : links.length <= 4
+        ? 'grid-cols-2 sm:grid-cols-4'
+        : 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-7';
+
   return (
-    <nav aria-label={t('label')} className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5 rounded-xl border border-slate-200 bg-slate-100 p-1">
+    <nav aria-label={t('label')} className={cn('grid gap-1.5 rounded-xl border border-slate-200 bg-slate-100 p-1', gridClass)}>
       {links.map(({ href, label, active, Icon, testId }) => (
         <Link
           key={href}
