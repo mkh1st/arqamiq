@@ -216,6 +216,10 @@ describe('Nightly integrity checks (runIntegrityChecks)', () => {
         R2_BUCKET: 'restore-vouchers',
       };
       for (const [name, value] of Object.entries(storage)) vi.stubEnv(name, value);
+      const bookDeps = { db: h.db, client: h.client };
+      await createBook(tenant.ctx, bookDeps, { bookNumber: 'R', pageFrom: 2001, pageTo: 2050 });
+      const [restoreBook] = (await readRegister(tenant.ctx, bookDeps)).books;
+      await assignBook(tenant.ctx, bookDeps, { bookId: restoreBook!.id, membershipId: tenant.ctx.membership.id });
       const entryKey = nextId('idem');
       const mime = 'image/webp';
       const sizeBytes = 200;
@@ -232,7 +236,7 @@ describe('Nightly integrity checks (runIntegrityChecks)', () => {
         paymentMethodId: tenant.cashId,
         amount: 50_000,
         idempotencyKey: entryKey,
-        slipNumber: 'SLIP-2026',
+        slipNumber: '2026',
         attachments: [{ r2Key, mime, sizeBytes }],
       });
       const snapshot = path.join(h.dir, 'restored.db').split(path.sep).join('/');
@@ -249,7 +253,7 @@ describe('Nightly integrity checks (runIntegrityChecks)', () => {
       try {
         expect((await client.execute('PRAGMA integrity_check')).rows[0]?.integrity_check).toBe('ok');
         expect((await client.execute('SELECT r2_key FROM attachments')).rows[0]?.r2_key).toBe(r2Key);
-        expect((await client.execute('SELECT slip_number FROM journal_entries')).rows[0]?.slip_number).toBe('SLIP-2026');
+        expect((await client.execute('SELECT slip_number FROM journal_entries')).rows[0]?.slip_number).toBe('2026');
         expect((await client.execute('SELECT COUNT(*) AS count FROM receipts')).rows[0]?.count).toBe(1);
         expect((await client.execute("SELECT balance FROM ledger_accounts WHERE type = 'asset_cash'")).rows[0]?.balance).toBe(50_000);
         const db = drizzle(client, { schema });
