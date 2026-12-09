@@ -45,6 +45,7 @@ const money = (name: string) => integer(name).notNull().default(0); // poisha
 // ───────────────────────── enums (TS-level; critical ones also CHECKed) ─────────────────────────
 export const INSTITUTION_TYPES = ['madrasah', 'mosque', 'school', 'orphanage', 'shop', 'club', 'committee', 'personal'] as const;
 export const MEMBER_ROLES = ['inst_admin', 'cashier', 'collector'] as const;
+export const EDITABLE_ROLES = ['cashier', 'collector'] as const;
 export const HEAD_KINDS = ['income', 'expense'] as const;
 export const ACCOUNT_TYPES = [
   'asset_cash', // physical cash box of a fund
@@ -226,6 +227,27 @@ export const memberships = sqliteTable(
     uniqueIndex('memberships_tenant_user_uq').on(t.tenantId, t.userId),
     index('memberships_user_idx').on(t.userId),
     check('memberships_role_ck', sql`${t.role} IN ('inst_admin','cashier','collector')`),
+  ],
+);
+
+export const rolePermissions = sqliteTable(
+  'role_permissions',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    role: text('role', { enum: EDITABLE_ROLES }).notNull(),
+    capability: text('capability').notNull(),
+    allowed: integer('allowed', { mode: 'boolean' }).notNull(),
+    unconditional: integer('unconditional', { mode: 'boolean' }).notNull().default(false),
+    updatedBy: text('updated_by')
+      .notNull()
+      .references(() => users.id),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('rp_tenant_role_cap_uq').on(t.tenantId, t.role, t.capability),
+    index('rp_tenant_idx').on(t.tenantId),
+    check('rp_role_ck', sql`${t.role} IN ('cashier','collector')`),
   ],
 );
 

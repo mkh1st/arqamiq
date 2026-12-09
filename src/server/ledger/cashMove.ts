@@ -4,7 +4,7 @@ import { createTenantDb, tables, type Ctx, type TenantDbDeps, type TenantWriter 
 import { fiscalYear, todayDhaka } from '@/lib/date';
 import { ulid } from '@/lib/ulid';
 import { audit } from '@/server/audit';
-import { assertWritable, can, requireRole } from '@/server/auth/rbac';
+import { assertWritable, can, requireCan } from '@/server/auth/rbac';
 import { LedgerError, mapLedgerError, type ActionResult } from './errors';
 import {
   accountKey,
@@ -209,7 +209,7 @@ export async function postCashMove(
 
   try {
     assertWritable(ctx);
-    requireRole(ctx, 'cashier');
+    requireCan(ctx, 'entry.expense');
     validateAttachments(ctx.tenant.id, input.attachments);
 
     const tdb = createTenantDb(ctx, deps, { ledgerWriter: true });
@@ -427,7 +427,7 @@ export async function getBankMoveWorkspace(
   deps: TenantDbDeps,
   now: Date = new Date(),
 ): Promise<BankMoveWorkspaceDto> {
-  requireRole(ctx, 'cashier');
+  requireCan(ctx, 'entry.expense');
 
   const tdb = createTenantDb(ctx, deps);
   const [tenantMeta, rawFunds, rawPms, rawAccounts, rawMoves, members] = await Promise.all([

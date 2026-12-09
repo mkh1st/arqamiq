@@ -5,7 +5,7 @@ import { headers } from 'next/headers';
 import { getLocale } from 'next-intl/server';
 import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
-import { assertWritable, requireRole } from '@/server/auth/rbac';
+import { assertWritable, requireCan } from '@/server/auth/rbac';
 import {
   getBankMoveWorkspace,
   postCashMove,
@@ -32,7 +32,7 @@ export async function postCashMoveAction(
 
   let result: ActionResult<PostCashMoveResultData>;
   try {
-    requireRole(ctx, 'cashier');
+    requireCan(ctx, 'entry.expense');
     assertWritable(ctx);
     const { db, client } = getAuth();
     const hdrs = await headers();
@@ -69,7 +69,7 @@ export async function getBankMoveWorkspaceAction(slug: string): Promise<ActionRe
   const ctx = await getCtx(slug);
 
   try {
-    requireRole(ctx, 'cashier');
+    requireCan(ctx, 'entry.expense');
     const { db, client } = getAuth();
     const data = await getBankMoveWorkspace(ctx, { db, client });
     return { ok: true, data };

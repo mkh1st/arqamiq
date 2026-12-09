@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { createTenantDb, tables, type Ctx, type TenantDbDeps } from '@/db/repo';
 import { normalizeWhatsappPhone } from '@/lib/whatsapp';
-import { requireRole } from '@/server/auth/rbac';
+import { requireHasCapability } from '@/server/auth/rbac';
 
 export interface ShareRecipientDto {
   id: string;
@@ -18,7 +18,7 @@ export interface ShareRecipientDto {
  * never returns `pinHash`, `notes`, emails, or cross-tenant rows.
  */
 export async function listShareRecipients(ctx: Ctx, deps: TenantDbDeps): Promise<ShareRecipientDto[]> {
-  requireRole(ctx, 'collector');
+  requireHasCapability(ctx, 'receipt.share');
   const tdb = createTenantDb(ctx, deps);
   const donorRows = await tdb.select(tables.donors, eq(tables.donors.isActive, true));
 

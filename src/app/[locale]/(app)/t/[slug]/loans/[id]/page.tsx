@@ -3,6 +3,7 @@ import { getTranslations } from 'next-intl/server';
 import { LoanDetailView } from '@/components/loans/loan-detail-view';
 import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
+import { can } from '@/server/auth/rbac';
 import { getLoanDetail } from '@/server/ledger/loan';
 
 export default async function TenantLoanDetailPage({
@@ -12,7 +13,7 @@ export default async function TenantLoanDetailPage({
 }) {
   const { locale, slug, id } = await params;
   const ctx = await getCtx(slug);
-  if (ctx.role === 'collector') {
+  if (!can(ctx, 'entry.expense')) {
     notFound();
   }
 

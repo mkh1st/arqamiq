@@ -13,7 +13,7 @@ import { MAX_POISHA } from '@/lib/money';
 import { trimText } from '@/lib/text';
 import { ulid } from '@/lib/ulid';
 import { audit } from '@/server/audit';
-import { assertWritable, requireCan, requireRole } from '@/server/auth/rbac';
+import { assertWritable, can, effectiveRule, hasCapability, requireCan, requireHasCapability } from '@/server/auth/rbac';
 import { LedgerError, mapLedgerError, type ActionResult } from '@/server/ledger/errors';
 import {
   DEFAULT_BACKDATE_DAYS,
@@ -308,7 +308,7 @@ export async function submitManualPaymentIntent(
 
   try {
     assertWritable(ctx);
-    requireRole(ctx, 'collector');
+    requireHasCapability(ctx, 'entry.income');
     validateSlipOrThrow(ctx.tenant.id, input.slip);
 
     const tdb = createTenantDb(ctx, deps, { ledgerWriter: true });
@@ -317,8 +317,9 @@ export async function submitManualPaymentIntent(
       if (tenantMeta.status !== 'active') throw new LedgerError('TENANT_SUSPENDED');
 
       const entryDate = todayDhaka(now);
+      const incomeRule = effectiveRule(ctx, 'entry.income');
       const assignedHeadIds =
-        ctx.role === 'collector'
+        incomeRule === 'assignedHeadToday' || incomeRule === 'assignedHead'
           ? (await w.select(tables.memberHeadScopes, eq(tables.memberHeadScopes.membershipId, ctx.membership.id))).map(
               (s) => s.headId,
             )
@@ -448,7 +449,7 @@ export async function reconcilePaymentIntent(
 
   try {
     assertWritable(ctx);
-    requireRole(ctx, 'cashier');
+    requireCan(ctx, 'donor.manage');
 
     const tdb = createTenantDb(ctx, deps, { ledgerWriter: true });
     const data = await tdb.write(async (w): Promise<ReconcilePaymentResultData> => {
@@ -620,7 +621,7 @@ export async function rejectPendingPaymentIntent(
 
   try {
     assertWritable(ctx);
-    requireRole(ctx, 'cashier');
+    requireCan(ctx, 'donor.manage');
 
     const tdb = createTenantDb(ctx, deps, { ledgerWriter: true });
     const updated = await tdb.write(async (w) => {
@@ -702,7 +703,7 @@ export async function getPendingPaymentSlipUrl(
   }
 
   try {
-    requireRole(ctx, 'cashier');
+    requireCan(ctx, 'donor.manage');
     const tdb = createTenantDb(ctx, deps);
     const intent = await tdb.require(tables.paymentIntents, idParsed.data);
 
@@ -750,10 +751,12 @@ export async function getPaymentsWorkspace(
   locale: 'bn' | 'en' = 'bn',
   now: Date = new Date(),
 ): Promise<PaymentsWorkspaceDto> {
-  requireRole(ctx, 'collector');
+  if (!hasCapability(ctx, 'entry.income') && !can(ctx, 'donor.manage') && !can(ctx, 'report.own') && !can(ctx, 'report.all')) {
+    requireCan(ctx, 'entry.income');
+  }
   const tdb = createTenantDb(ctx, deps);
-  const isCollector = ctx.role === 'collector';
-  const canReconcile = ctx.role === 'inst_admin' || ctx.role === 'cashier';
+  const isCollector = !can(ctx, 'report.all');
+  const canReconcile = can(ctx, 'donor.manage');
   const today = todayDhaka(now);
 
   const [

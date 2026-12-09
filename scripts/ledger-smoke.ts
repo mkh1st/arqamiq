@@ -575,6 +575,34 @@ await expectOk('new holder can use reassigned page 121', bookEntry({
   id: 'je_rb_121', createdBy: 'u_cash', slip: '121', bookId: 'rb_01', assignmentId: 'rba_02',
 }, [['a_gf_cash', 'GF', null, 5000, 0], ['a_gf_don', 'GF', 'h_don', 0, 5000]]));
 
+console.log('\nRole permissions triggers');
+await expectOk('inst_admin inserts grantable role_permission override', [
+  `INSERT INTO role_permissions (id,tenant_id,role,capability,allowed,unconditional,updated_by,updated_at)
+   VALUES ('rp_1','t1','cashier','receipt_book.manage',1,0,'u_admin',${now})`,
+]);
+await expectOk('inst_admin updates existing role_permission override', [
+  `UPDATE role_permissions SET allowed=0, updated_by='u_admin', updated_at=${now} WHERE id='rp_1'`,
+]);
+await expectErr('non-admin member cannot insert role_permission', 'SECURITY:ROLE_PERMISSION_INVALID', [
+  `INSERT INTO role_permissions (id,tenant_id,role,capability,allowed,unconditional,updated_by,updated_at)
+   VALUES ('rp_bad1','t1','cashier','fund.manage',1,0,'u_col',${now})`,
+]);
+await expectErr('cross-tenant admin cannot insert role_permission', 'SECURITY:ROLE_PERMISSION_INVALID', [
+  `INSERT INTO role_permissions (id,tenant_id,role,capability,allowed,unconditional,updated_by,updated_at)
+   VALUES ('rp_bad2','t1','cashier','fund.manage',1,0,'u_t2_admin',${now})`,
+]);
+await expectErr('locked capability user.manage rejected by trigger', 'SECURITY:ROLE_PERMISSION_INVALID', [
+  `INSERT INTO role_permissions (id,tenant_id,role,capability,allowed,unconditional,updated_by,updated_at)
+   VALUES ('rp_bad3','t1','cashier','user.manage',1,0,'u_admin',${now})`,
+]);
+await expectErr('locked capability transfer.manage rejected by trigger', 'SECURITY:ROLE_PERMISSION_INVALID', [
+  `INSERT INTO role_permissions (id,tenant_id,role,capability,allowed,unconditional,updated_by,updated_at)
+   VALUES ('rp_bad4','t1','collector','transfer.manage',1,0,'u_admin',${now})`,
+]);
+await expectErr('updating role_permission identity columns rejected by trigger', 'SECURITY:ROLE_PERMISSION_INVALID', [
+  `UPDATE role_permissions SET role='collector', updated_by='u_admin', updated_at=${now} WHERE id='rp_1'`,
+]);
+
 // final reconciliation: cached balances == Σ posted lines
 const drift = await one(`SELECT COUNT(*) n FROM ledger_accounts a WHERE a.balance <> COALESCE((SELECT SUM(l.debit-l.credit) FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id AND e.status='posted' WHERE l.account_id=a.id),0)`);
 Number(drift.n) === 0 ? ok('reconciliation: cached balances == Σ posted lines') : bad('reconciliation', `${drift.n} accounts drifted`);

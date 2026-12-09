@@ -13,7 +13,7 @@ export default async function TenantLoansPage({
 }) {
   const { locale, slug } = await params;
   const ctx = await getCtx(slug);
-  if (ctx.role === 'collector') {
+  if (!can(ctx, 'entry.expense')) {
     notFound();
   }
 

@@ -16,7 +16,7 @@ import { fiscalYear, todayDhaka } from '@/lib/date';
 import { calculateProRataBookValue, QuantityError } from '@/lib/goods';
 import { ulid } from '@/lib/ulid';
 import { audit } from '@/server/audit';
-import { assertWritable, can, requireCan, requireRole } from '@/server/auth/rbac';
+import { assertWritable, can, effectiveRule, requireCan, requireHasCapability } from '@/server/auth/rbac';
 import { LedgerError, mapLedgerError, type ActionResult } from './errors';
 import { resolveReceiptBookPageTx, sameReceiptBookPageForReplay } from './receipt-book-page';
 import {
@@ -224,7 +224,7 @@ export async function receiveGoods(
 
   try {
     assertWritable(ctx);
-    requireRole(ctx, 'collector');
+    requireHasCapability(ctx, 'goods.receive');
     validateAttachments(ctx.tenant.id, input.attachments);
 
     // Verify unit exists and is either global (tenant_id IS NULL) or owned by this tenant
@@ -242,8 +242,9 @@ export async function receiveGoods(
       const fy = fiscalYear(entryDate);
 
       // Authorise before idempotency lookup so an unauthorised collector cannot probe another user's key
+      const goodsRule = effectiveRule(ctx, 'goods.receive');
       const assignedHeadIds =
-        ctx.role === 'collector'
+        goodsRule === 'assignedHead' || goodsRule === 'assignedHeadToday'
           ? (await w.select(tables.memberHeadScopes, eq(tables.memberHeadScopes.membershipId, ctx.membership.id))).map(
               (s) => s.headId,
             )
@@ -288,7 +289,7 @@ export async function receiveGoods(
       const diffDays = (parseUtcDayMs(today) - parseUtcDayMs(entryDate)) / MS_PER_DAY;
       if (diffDays < 0) throw new LedgerError('FUTURE_DATE');
       const backdateDays =
-        ctx.role === 'collector' ? 0 : readIntSetting(tenantMeta.settings, 'backdateDays', DEFAULT_BACKDATE_DAYS);
+        goodsRule === 'assignedHead' ? 0 : readIntSetting(tenantMeta.settings, 'backdateDays', DEFAULT_BACKDATE_DAYS);
       if (diffDays > backdateDays) throw new LedgerError('BACKDATE_EXCEEDED');
 
       const [locked] = await w.select(tables.periodLocks, eq(tables.periodLocks.period, entryDate.slice(0, 7)));
@@ -1271,7 +1272,7 @@ export async function listGoodsPageData(
 ): Promise<GoodsPageDataDto> {
   await ensureSystemGoodsUnits(deps.db);
   const tdb = createTenantDb(ctx, deps);
-  const isCollector = ctx.role === 'collector';
+  const isCollector = !can(ctx, 'report.all');
 
   const [rawItems, rawMovements, rawFunds, rawHeads, rawDonors, rawEntries, rawReceipts, rawPms, units, scopes] =
     await Promise.all([

@@ -1,13 +1,27 @@
 /** RBAC: every cell of the CONTEXT §5 matrix (3 tenant roles x every capability), conditions, fail-closed paths. */
 import { describe, expect, it } from 'vitest';
-import type { Ctx, Role } from '@/db/repo';
+import type { Ctx, Role, RolePermissionOverrides } from '@/db/repo';
+import { CAPABILITY_ORDER } from '@/server/settings/permissions';
 import { ALL_MODULES_ENABLED } from '@/server/tenants/presets';
-import { AuthzError, MATRIX, assertWritable, can, requireCan, requireRole, type Capability, type Entity } from './rbac';
+import {
+  AuthzError,
+  MATRIX,
+  NON_GRANTABLE_CAPABILITIES,
+  assertWritable,
+  can,
+  requireCan,
+  requireRole,
+  type Capability,
+  type Entity,
+} from './rbac';
 
 const ROLES: Role[] = ['inst_admin', 'cashier', 'collector'];
 const ME = 'u-me';
 
-function ctxOf(role: Role, o: { writable?: boolean; status?: 'active' | 'suspended'; userId?: string } = {}): Ctx {
+function ctxOf(
+  role: Role,
+  o: { writable?: boolean; status?: 'active' | 'suspended'; userId?: string; rolePermissions?: RolePermissionOverrides } = {},
+): Ctx {
   const user = { id: o.userId ?? ME, name: 'Me', mobile: null, email: null, locale: 'bn' as const };
   return Object.freeze({
     user,
@@ -25,6 +39,7 @@ function ctxOf(role: Role, o: { writable?: boolean; status?: 'active' | 'suspend
     },
     membership: { id: 'm1', role, status: 'active' as const },
     role,
+    ...(o.rolePermissions ? { rolePermissions: o.rolePermissions } : {}),
     impersonation: null,
     writable: o.writable ?? true,
   });
@@ -204,5 +219,99 @@ describe('assertWritable', () => {
       (c as { writable: boolean }).writable = true;
     }).toThrow(TypeError);
     expect(() => assertWritable(c)).toThrow(AuthzError);
+  });
+});
+
+describe('role permission overrides (P13-S16)', () => {
+  it('CAPABILITY_ORDER covers the exact set of MATRIX capabilities', () => {
+    expect([...CAPABILITY_ORDER].sort()).toEqual(Object.keys(MATRIX).sort());
+  });
+
+  it('granting receipt_book.manage to cashier also implies receipt_book.view_all', () => {
+    const granted = ctxOf('cashier', {
+      rolePermissions: { 'receipt_book.manage': { allowed: true, unconditional: false } },
+    });
+    expect(can(granted, 'receipt_book.manage', good, NOW)).toBe(true);
+    expect(can(granted, 'receipt_book.view_all', good, NOW)).toBe(true);
+
+    const revoked = ctxOf('cashier', {
+      rolePermissions: { 'receipt_book.manage': { allowed: false, unconditional: false } },
+    });
+    expect(can(revoked, 'receipt_book.manage', good, NOW)).toBe(false);
+    expect(can(revoked, 'receipt_book.view_all', good, NOW)).toBe(false);
+  });
+
+  it('granting report.all to collector also implies report.own', () => {
+    const granted = ctxOf('collector', {
+      rolePermissions: { 'report.all': { allowed: true, unconditional: false } },
+    });
+    expect(can(granted, 'report.all', good, NOW)).toBe(true);
+    expect(can(granted, 'report.own', good, NOW)).toBe(true);
+  });
+
+  it('revoking a default capability (entry.expense for cashier) denies it', () => {
+    const restrictedCashier = ctxOf('cashier', {
+      rolePermissions: { 'entry.expense': { allowed: false, unconditional: false } },
+    });
+    expect(can(restrictedCashier, 'entry.expense', good, NOW)).toBe(false);
+    expect(() => requireCan(restrictedCashier, 'entry.expense', good, NOW)).toThrow(AuthzError);
+  });
+
+  it('locked capabilities ignore overrides and remain inst_admin only', () => {
+    const fullAttempt: Record<string, { allowed: boolean; unconditional: boolean }> = {};
+    for (const cap of NON_GRANTABLE_CAPABILITIES) {
+      fullAttempt[cap] = { allowed: true, unconditional: true };
+    }
+    for (const role of ['cashier', 'collector'] as const) {
+      const c = ctxOf(role, { rolePermissions: fullAttempt });
+      for (const cap of NON_GRANTABLE_CAPABILITIES) {
+        expect(can(c, cap, good, NOW)).toBe(false);
+      }
+    }
+  });
+
+  it('inst_admin always keeps every capability even if overrides try to revoke them', () => {
+    const denyAll: Record<string, { allowed: boolean; unconditional: boolean }> = {};
+    for (const cap of Object.keys(MATRIX)) {
+      denyAll[cap] = { allowed: false, unconditional: false };
+    }
+    const admin = ctxOf('inst_admin', { rolePermissions: denyAll });
+    for (const cap of Object.keys(MATRIX)) {
+      expect(can(admin, cap, good, NOW)).toBe(true);
+    }
+  });
+
+  it('conditional capabilities keep default conditions unless unconditional is true', () => {
+    const condCollector = ctxOf('collector', {
+      rolePermissions: { 'entry.income': { allowed: true, unconditional: false } },
+    });
+    expect(can(condCollector, 'entry.income', { ...good, headId: 'h2' }, NOW)).toBe(false);
+    expect(can(condCollector, 'entry.income', { ...good, entryDate: '2026-03-09' }, NOW)).toBe(false);
+    expect(can(condCollector, 'entry.income', good, NOW)).toBe(true);
+
+    const uncondCollector = ctxOf('collector', {
+      rolePermissions: { 'entry.income': { allowed: true, unconditional: true } },
+    });
+    expect(can(uncondCollector, 'entry.income', { headId: 'h2', entryDate: '2026-03-09' }, NOW)).toBe(true);
+
+    const condReverseCollector = ctxOf('collector', {
+      rolePermissions: { 'entry.reverse': { allowed: true, unconditional: false } },
+    });
+    expect(can(condReverseCollector, 'entry.reverse', { createdBy: 'other', postedAt: NOW }, NOW)).toBe(false);
+    expect(can(condReverseCollector, 'entry.reverse', { createdBy: ME, postedAt: NOW }, NOW)).toBe(true);
+  });
+
+  it('malformed rolePermissions object fails closed', () => {
+    const base = ctxOf('cashier');
+    const broken = Object.freeze({
+      ...base,
+      rolePermissions: null as unknown as RolePermissionOverrides,
+    });
+    expect(can(broken, 'entry.expense', good, NOW)).toBe(false);
+    const badEntry = Object.freeze({
+      ...base,
+      rolePermissions: { 'entry.expense': { allowed: 'yes' } } as unknown as RolePermissionOverrides,
+    });
+    expect(can(badEntry, 'entry.expense', good, NOW)).toBe(false);
   });
 });

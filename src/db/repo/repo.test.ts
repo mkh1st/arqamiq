@@ -452,9 +452,10 @@ describe('structural: every tenant-owned table is registered (a new table cannot
     for (const [name, reason] of Object.entries(EXEMPT_TABLES)) expect(reason.length, name).toBeGreaterThan(20);
   });
 
-  it('lists the tables it covers (30 today)', () => {
-    expect(Object.keys(tables)).toHaveLength(30);
+  it('lists the tables it covers (32 today)', () => {
+    expect(Object.keys(tables)).toHaveLength(32);
     expect(getTableName(tables.funds)).toBe('funds');
+    expect(getTableName(tables.rolePermissions)).toBe('role_permissions');
   });
 });
 

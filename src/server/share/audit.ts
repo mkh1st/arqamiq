@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { createTenantDb, tables, type Ctx, type TenantDbDeps } from '@/db/repo';
 import { audit } from '@/server/audit';
-import { assertWritable, requireCan, requireRole } from '@/server/auth/rbac';
+import { assertWritable, requireCan, requireHasCapability } from '@/server/auth/rbac';
 import { LedgerError, type ActionResult } from '@/server/ledger/errors';
 import { recordShareAuditSchema } from './schemas';
 
@@ -28,7 +28,7 @@ export async function recordShareAudit(
   rawInput: unknown,
   meta: ShareAuditMeta = {},
 ): Promise<ActionResult<RecordShareResultData>> {
-  requireRole(ctx, 'collector');
+  requireHasCapability(ctx, 'receipt.share');
   assertWritable(ctx);
 
   const parsed = recordShareAuditSchema.safeParse(rawInput);

@@ -5,7 +5,7 @@ import { headers } from 'next/headers';
 import { getLocale } from 'next-intl/server';
 import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
-import { assertWritable, requireCan, requireRole } from '@/server/auth/rbac';
+import { AuthzError, assertWritable, can, hasCapability, requireCan, requireHasCapability } from '@/server/auth/rbac';
 import { mapLedgerError, type ActionResult } from './errors';
 import { postEntry, type PostEntryResultData } from './post';
 import { rotateReceiptShareToken, type RotateReceiptShareTokenData } from './receipts';
@@ -27,7 +27,9 @@ export async function postEntryAction(slug: string, input: unknown): Promise<Act
 
   let result: ActionResult<PostEntryResultData>;
   try {
-    requireRole(ctx, 'collector');
+    if (!hasCapability(ctx, 'entry.income') && !can(ctx, 'entry.expense')) {
+      throw new AuthzError('FORBIDDEN');
+    }
     assertWritable(ctx);
     const { db, client } = getAuth();
     const hdrs = await headers();
@@ -65,7 +67,7 @@ export async function reverseEntryAction(slug: string, input: unknown): Promise<
 
   let result: ActionResult<ReverseEntryResultData>;
   try {
-    requireRole(ctx, 'cashier');
+    requireHasCapability(ctx, 'entry.reverse');
     assertWritable(ctx);
     const { db, client } = getAuth();
     const hdrs = await headers();
@@ -100,7 +102,9 @@ export async function reverseEntryAction(slug: string, input: unknown): Promise<
 export async function loadMoreTransactionsAction(slug: string, rawFilter: unknown): Promise<ActionResult<TransactionsPageDto>> {
   const ctx = await getCtx(slug);
   try {
-    requireRole(ctx, 'collector');
+    if (!can(ctx, 'report.all') && !can(ctx, 'report.own')) {
+      throw new AuthzError('FORBIDDEN');
+    }
     const { db, client } = getAuth();
     return await listTransactions(ctx, { db, client }, rawFilter);
   } catch (err) {

@@ -2,7 +2,7 @@ import { and, eq, or } from 'drizzle-orm';
 import { resolveTenantModules } from '@/server/tenants/presets';
 import * as schema from '../schema';
 import type { Db } from '../write';
-import type { Ctx, CtxUser } from './types';
+import type { Ctx, CtxUser, RolePermissionOverride, RolePermissionOverrides } from './types';
 
 // Same shape the app uses for tenant slugs in URLs: 1-64 chars, lower-case letters, digits and inner hyphens.
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
@@ -53,6 +53,28 @@ export async function resolveCtx(db: Db, user: CtxUser, slug: string): Promise<C
     .limit(1);
   if (!row) return null;
 
+  let rolePermissions: RolePermissionOverrides | undefined;
+  if (row.membership.role !== 'inst_admin') {
+    const overrideRows = await db
+      .select({
+        capability: schema.rolePermissions.capability,
+        allowed: schema.rolePermissions.allowed,
+        unconditional: schema.rolePermissions.unconditional,
+      })
+      .from(schema.rolePermissions)
+      .where(
+        and(
+          eq(schema.rolePermissions.tenantId, row.tenant.id),
+          eq(schema.rolePermissions.role, row.membership.role),
+        ),
+      );
+    const map: Record<string, RolePermissionOverride> = Object.create(null);
+    for (const r of overrideRows) {
+      map[r.capability] = Object.freeze({ allowed: Boolean(r.allowed), unconditional: Boolean(r.unconditional) });
+    }
+    rolePermissions = Object.freeze(map);
+  }
+
   const { settings, ...tenantFields } = row.tenant;
   const u = Object.freeze({ ...user });
   return Object.freeze({
@@ -61,6 +83,7 @@ export async function resolveCtx(db: Db, user: CtxUser, slug: string): Promise<C
     tenant: Object.freeze({ ...tenantFields, modules: Object.freeze(resolveTenantModules(settings)) }),
     membership: Object.freeze({ id: row.membership.id, role: row.membership.role, status: 'active' as const }),
     role: row.membership.role,
+    ...(rolePermissions ? { rolePermissions } : {}),
     impersonation: null,
     writable: row.tenant.status === 'active',
   });

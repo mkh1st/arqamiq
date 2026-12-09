@@ -4,7 +4,7 @@ import { createTenantDb, tables, type Ctx } from '@/db/repo';
 import { fiscalYear, todayDhaka } from '@/lib/date';
 import { ulid } from '@/lib/ulid';
 import { audit } from '@/server/audit';
-import { assertWritable, requireCan, requireRole } from '@/server/auth/rbac';
+import { assertWritable, requireCan, requireHasCapability } from '@/server/auth/rbac';
 import { LedgerError, mapLedgerError, type ActionResult } from './errors';
 import type { JournalEntryRow, LedgerDeps, PostEntryOpts, ReceiptRow } from './post';
 import { reverseEntrySchema } from './schemas';
@@ -35,8 +35,8 @@ export async function reverseEntry(
 
   try {
     assertWritable(ctx);
-    // Coarse role check before acquiring the write lock; same-Dhaka-day & ownership checks run inside tx.
-    requireRole(ctx, 'cashier');
+    // Coarse capability check before acquiring the write lock; same-Dhaka-day & ownership checks run inside tx.
+    requireHasCapability(ctx, 'entry.reverse');
 
     const tdb = createTenantDb(ctx, deps, { ledgerWriter: true });
 

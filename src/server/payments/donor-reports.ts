@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { createTenantDb, tables, type Ctx, type TenantDbDeps } from '@/db/repo';
 import { normalizeDigits } from '@/lib/money';
 import { audit } from '@/server/audit';
-import { assertWritable, requireRole } from '@/server/auth/rbac';
+import { assertWritable, can, requireCan } from '@/server/auth/rbac';
 import { LedgerError, mapLedgerError, type ActionResult } from '@/server/ledger/errors';
 import { postEntryTx } from '@/server/ledger/post';
 import { entryDateSchema, poishaAmountSchema } from '@/server/ledger/schemas';
@@ -26,8 +26,8 @@ const reviewSchema = z.discriminatedUnion('decision', [
 export type DonorPaymentReview = z.input<typeof reviewSchema>;
 
 export async function listPendingDonorPaymentReports(ctx: Ctx, deps: TenantDbDeps) {
-  if (ctx.role === 'collector') return [];
-  requireRole(ctx, 'cashier');
+  if (!can(ctx, 'donor.manage')) return [];
+  requireCan(ctx, 'donor.manage');
   const tdb = createTenantDb(ctx, deps);
   const reports = (await tdb.select(tables.donorPaymentReports, eq(tables.donorPaymentReports.status, 'pending')))
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
@@ -54,7 +54,7 @@ export async function reviewDonorPaymentReport(
   if (!parsed.success) return { ok: false, code: 'INVALID_INPUT' };
   const input = parsed.data;
   try {
-    requireRole(ctx, 'cashier');
+    requireCan(ctx, 'donor.manage');
     assertWritable(ctx);
     const data = await createTenantDb(ctx, deps, { ledgerWriter: true }).write(async (w) => {
       if ((await w.tenantMeta()).status !== 'active') throw new LedgerError('TENANT_SUSPENDED');

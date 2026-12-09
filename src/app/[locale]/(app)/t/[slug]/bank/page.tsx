@@ -3,7 +3,7 @@ import { getTranslations } from 'next-intl/server';
 import { BankMoveView } from '@/components/bank/bank-move-view';
 import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
-import { AuthzError, can, requireRole } from '@/server/auth/rbac';
+import { AuthzError, can, requireCan } from '@/server/auth/rbac';
 import { getBankMoveWorkspace } from '@/server/ledger/cashMove';
 
 export default async function TenantBankMovePage({
@@ -14,7 +14,7 @@ export default async function TenantBankMovePage({
   const { locale, slug } = await params;
   const ctx = await getCtx(slug);
   try {
-    requireRole(ctx, 'cashier');
+    requireCan(ctx, 'entry.expense');
   } catch (err) {
     if (err instanceof AuthzError) notFound();
     throw err;

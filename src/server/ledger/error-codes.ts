@@ -48,6 +48,7 @@ export const LEDGER_ERROR_CODES = [
   'IMPERSONATION_TOO_LONG',
   'IMPERSONATION_IMMUTABLE',
   'RECEIPT_BOOK_INVALID',
+  'ROLE_PERMISSION_INVALID',
   // App-level validation, authz, master-data & business rules
   'INVALID_INPUT',
   'FORBIDDEN',

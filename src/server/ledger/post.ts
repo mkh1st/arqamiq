@@ -5,7 +5,7 @@ import { createTenantDb, tables, type Ctx, type TenantDbDeps, type TenantWriter 
 import { fiscalYear, todayDhaka } from '@/lib/date';
 import { ulid } from '@/lib/ulid';
 import { audit } from '@/server/audit';
-import { assertWritable, requireCan, requireRole } from '@/server/auth/rbac';
+import { assertWritable, effectiveRule, requireCan, requireHasCapability } from '@/server/auth/rbac';
 import { readR2Env, verifyVoucherUpload } from '@/server/uploads/r2';
 import { LedgerError, mapLedgerError, type ActionResult } from './errors';
 import { resolveReceiptBookPageTx, sameReceiptBookPageForReplay } from './receipt-book-page';
@@ -196,8 +196,9 @@ export async function postEntryTx(
 
   // Authorise before idempotency lookup so an unauthorised collector cannot probe another user's key
   if (input.type === 'income') {
+    const incomeRule = effectiveRule(ctx, 'entry.income');
     const assignedHeadIds =
-      ctx.role === 'collector'
+      incomeRule === 'assignedHeadToday' || incomeRule === 'assignedHead'
         ? (await w.select(tables.memberHeadScopes, eq(tables.memberHeadScopes.membershipId, ctx.membership.id))).map((s) => s.headId)
         : undefined;
     requireCan(ctx, 'entry.income', { headId: input.headId, assignedHeadIds, entryDate }, now);
@@ -417,9 +418,9 @@ export async function postEntry(
 
   try {
     assertWritable(ctx);
-    // Coarse role check before acquiring the write lock; fine-grained scope/date runs inside the tx.
-    requireRole(ctx, 'collector');
+    // Coarse capability check before acquiring the write lock; fine-grained scope/date runs inside the tx.
     if (input.type === 'expense') requireCan(ctx, 'entry.expense', {}, now);
+    else requireHasCapability(ctx, 'entry.income');
     validateAttachments(ctx.tenant.id, input.attachments);
 
     const tdb = createTenantDb(ctx, deps, { ledgerWriter: true });

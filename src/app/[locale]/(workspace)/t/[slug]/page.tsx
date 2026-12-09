@@ -27,7 +27,7 @@ export default async function TenantHome({ params }: { params: Promise<{ locale:
   const ctx = await getCtx(slug);
   const lang = locale === 'en' ? 'en' : 'bn';
   const { db, client } = getAuth();
-  const showDueLoans = ctx.tenant.modules.loans && ctx.role !== 'collector';
+  const showDueLoans = ctx.tenant.modules.loans && can(ctx, 'entry.expense');
   const [data, dueLoans, t] = await Promise.all([
     getDashboardData(ctx, { db, client }),
     showDueLoans ? getUpcomingDueLoans(ctx, { db, client }) : Promise.resolve([]),

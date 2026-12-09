@@ -5,7 +5,7 @@ import { headers } from 'next/headers';
 import { getLocale } from 'next-intl/server';
 import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
-import { assertWritable, requireRole } from '@/server/auth/rbac';
+import { assertWritable, requireCan } from '@/server/auth/rbac';
 import type { ActionResult } from '@/server/ledger/errors';
 import { cancelPendingTransfer, type CancelTransferResultData } from '@/server/ledger/transfers';
 import type { AuditRequestMeta } from './service';
@@ -32,11 +32,12 @@ async function runUserMutation<T>(
   slug: string,
   actionName: string,
   fn: (ctx: Awaited<ReturnType<typeof getCtx>>, meta: AuditRequestMeta) => Promise<ActionResult<T, UserSettingsErrorCode>>,
+  capability: 'user.manage' | 'transfer.manage' = 'user.manage',
 ): Promise<ActionResult<T, UserSettingsErrorCode>> {
   const ctx = await getCtx(slug);
   let result: ActionResult<T, UserSettingsErrorCode>;
   try {
-    requireRole(ctx, 'inst_admin');
+    requireCan(ctx, capability);
     assertWritable(ctx);
     const hdrs = await headers();
     result = await fn(ctx, {
@@ -118,8 +119,13 @@ export async function cancelPendingTransferAction(
   slug: string,
   transferId: string,
 ): Promise<ActionResult<CancelTransferResultData, UserSettingsErrorCode>> {
-  return runUserMutation(slug, 'settings.transfer.cancel', (ctx, meta) => {
-    const { db, client } = getAuth();
-    return cancelPendingTransfer(ctx, { db, client }, transferId, null, meta);
-  });
+  return runUserMutation(
+    slug,
+    'settings.transfer.cancel',
+    (ctx, meta) => {
+      const { db, client } = getAuth();
+      return cancelPendingTransfer(ctx, { db, client }, transferId, null, meta);
+    },
+    'transfer.manage',
+  );
 }

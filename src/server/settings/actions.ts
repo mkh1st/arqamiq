@@ -5,7 +5,7 @@ import { headers } from 'next/headers';
 import { getLocale } from 'next-intl/server';
 import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
-import { assertWritable, requireRole } from '@/server/auth/rbac';
+import { assertWritable, requireCan } from '@/server/auth/rbac';
 import type { ActionResult } from '@/server/ledger/errors';
 import {
   createFund,
@@ -43,7 +43,7 @@ async function runSettingsMutation<T>(
   const ctx = await getCtx(slug);
   let result: ActionResult<T, SettingsErrorCode>;
   try {
-    requireRole(ctx, 'inst_admin');
+    requireCan(ctx, 'fund.manage');
     assertWritable(ctx);
     const hdrs = await headers();
     result = await fn(ctx, {

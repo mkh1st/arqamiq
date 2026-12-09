@@ -5,7 +5,7 @@ import { headers } from 'next/headers';
 import { getLocale } from 'next-intl/server';
 import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
-import { assertWritable, requireRole } from '@/server/auth/rbac';
+import { assertWritable, requireCan } from '@/server/auth/rbac';
 import { mapLedgerError, type ActionResult, type LedgerErrorCode } from '@/server/ledger/errors';
 import { postOpeningBalance, type OpeningBalanceResultData } from '@/server/ledger/opening';
 import { lockPeriod, unlockPeriod, type PeriodLockDto } from '@/server/ledger/periods';
@@ -26,7 +26,7 @@ async function runControlMutation<T>(
   const ctx = await getCtx(slug);
   let result: ActionResult<T, LedgerErrorCode>;
   try {
-    requireRole(ctx, 'inst_admin');
+    requireCan(ctx, 'period.manage');
     assertWritable(ctx);
     const hdrs = await headers();
     result = await fn(ctx, {

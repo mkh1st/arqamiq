@@ -5,7 +5,7 @@ import { headers } from 'next/headers';
 import { getLocale } from 'next-intl/server';
 import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
-import { assertWritable, requireRole } from '@/server/auth/rbac';
+import { assertWritable } from '@/server/auth/rbac';
 import { mapLedgerError, type ActionResult } from '@/server/ledger/errors';
 import { getSignedAttachmentUrl, saveAttachment, type AttachmentRow, type SignedGetData } from './service';
 
@@ -20,7 +20,6 @@ export async function saveAttachmentAction(slug: string, input: unknown): Promis
 
   let result: ActionResult<AttachmentRow>;
   try {
-    requireRole(ctx, 'collector');
     assertWritable(ctx);
     const { db, client } = getAuth();
     const hdrs = await headers();
@@ -52,7 +51,6 @@ export async function getAttachmentUrlAction(slug: string, input: unknown): Prom
   const ctx = await getCtx(slug);
 
   try {
-    requireRole(ctx, 'collector');
     const { db, client } = getAuth();
     return await getSignedAttachmentUrl(ctx, { db, client }, process.env, input);
   } catch (err) {

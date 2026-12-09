@@ -3,7 +3,7 @@
 import { headers } from 'next/headers';
 import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
-import { assertWritable, requireRole } from '@/server/auth/rbac';
+import { assertWritable, requireHasCapability } from '@/server/auth/rbac';
 import { mapLedgerError, type ActionResult } from '@/server/ledger/errors';
 import { recordShareAudit, type RecordShareResultData } from './audit';
 import { listShareRecipients, type ShareRecipientDto } from './recipients';
@@ -18,7 +18,7 @@ function clientIp(hdrs: Headers): string | null {
 export async function listShareRecipientsAction(slug: string): Promise<ActionResult<ShareRecipientDto[]>> {
   const ctx = await getCtx(slug);
   try {
-    requireRole(ctx, 'collector');
+    requireHasCapability(ctx, 'receipt.share');
     const { db, client } = getAuth();
     const items = await listShareRecipients(ctx, { db, client });
     return { ok: true, data: items };
@@ -40,7 +40,7 @@ export async function listShareRecipientsAction(slug: string): Promise<ActionRes
 export async function recordShareAuditAction(slug: string, input: unknown): Promise<ActionResult<RecordShareResultData>> {
   const ctx = await getCtx(slug);
   try {
-    requireRole(ctx, 'collector');
+    requireHasCapability(ctx, 'receipt.share');
     assertWritable(ctx);
     const { db, client } = getAuth();
     const hdrs = await headers();

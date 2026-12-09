@@ -414,3 +414,31 @@ BEGIN SELECT RAISE(ABORT, 'LEDGER:RECEIPT_BOOK_INVALID'); END;
 DROP TRIGGER IF EXISTS rb_identity;
 CREATE TRIGGER rb_identity BEFORE UPDATE OF id, tenant_id, book_no, page_from, page_to, created_by, created_at ON receipt_books
 BEGIN SELECT RAISE(ABORT, 'LEDGER:RECEIPT_BOOK_INVALID'); END;
+
+-- Per-tenant role permission overrides (CR14): only active inst_admin of that tenant may write,
+-- locked capabilities are never grantable, and identity columns stay immutable.
+DROP TRIGGER IF EXISTS rp_consistency_insert;
+CREATE TRIGGER rp_consistency_insert BEFORE INSERT ON role_permissions
+BEGIN
+  SELECT RAISE(ABORT, 'SECURITY:ROLE_PERMISSION_INVALID')
+  WHERE NEW.capability IN ('user.manage','transfer.manage','period.manage','goods.writeoff','receipt.rotate_link')
+     OR NOT EXISTS (
+       SELECT 1 FROM memberships m
+       WHERE m.tenant_id = NEW.tenant_id AND m.user_id = NEW.updated_by
+         AND m.role = 'inst_admin' AND m.status = 'active'
+     );
+END;
+
+DROP TRIGGER IF EXISTS rp_consistency_update;
+CREATE TRIGGER rp_consistency_update BEFORE UPDATE ON role_permissions
+BEGIN
+  SELECT RAISE(ABORT, 'SECURITY:ROLE_PERMISSION_INVALID')
+  WHERE OLD.id IS NOT NEW.id OR OLD.tenant_id IS NOT NEW.tenant_id
+     OR OLD.role IS NOT NEW.role OR OLD.capability IS NOT NEW.capability
+     OR NEW.capability IN ('user.manage','transfer.manage','period.manage','goods.writeoff','receipt.rotate_link')
+     OR NOT EXISTS (
+       SELECT 1 FROM memberships m
+       WHERE m.tenant_id = NEW.tenant_id AND m.user_id = NEW.updated_by
+         AND m.role = 'inst_admin' AND m.status = 'active'
+     );
+END;

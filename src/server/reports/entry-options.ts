@@ -9,7 +9,7 @@ import {
 } from '@/db/repo';
 import { todayDhaka } from '@/lib/date';
 import type { ActiveReceiptBookRanges } from '@/lib/receipt-book-page';
-import { can } from '@/server/auth/rbac';
+import { can, effectiveRule, hasCapability } from '@/server/auth/rbac';
 import { DEFAULT_BACKDATE_DAYS, DEFAULT_VOUCHER_REQUIRED_ABOVE } from '@/server/ledger/post';
 import { loadUserReceiptBookRanges } from '@/server/ledger/receipt-book-page';
 
@@ -98,7 +98,13 @@ export async function getEntryFormOptions(
   const tdb = createTenantDb(ctx, deps);
   const today = todayDhaka(now);
   const canExpense = can(ctx, 'entry.expense', {}, now);
-  const isCollector = ctx.role === 'collector';
+  const incomeRule = effectiveRule(ctx, 'entry.income');
+  const goodsRule = effectiveRule(ctx, 'goods.receive');
+  const headScopedIncome = incomeRule === 'assignedHeadToday' || incomeRule === 'assignedHead';
+  const headScopedGoods = goodsRule === 'assignedHead' || goodsRule === 'assignedHeadToday';
+  const needsScopes = headScopedIncome || headScopedGoods;
+  const dateLockedToday = incomeRule === 'assignedHeadToday';
+  const canAnyEntry = hasCapability(ctx, 'entry.income') || canExpense || hasCapability(ctx, 'goods.receive');
 
   await ensureSystemGoodsUnits(deps.db);
 
@@ -109,7 +115,7 @@ export async function getEntryFormOptions(
     tdb.select(tables.headFunds),
     tdb.select(tables.headSubtypes, eq(tables.headSubtypes.isActive, true)),
     tdb.select(tables.paymentMethods, eq(tables.paymentMethods.isActive, true)),
-    isCollector ? tdb.select(tables.memberHeadScopes, eq(tables.memberHeadScopes.membershipId, ctx.membership.id)) : Promise.resolve([]),
+    needsScopes ? tdb.select(tables.memberHeadScopes, eq(tables.memberHeadScopes.membershipId, ctx.membership.id)) : Promise.resolve([]),
     tdb.select(tables.journalEntries),
     listGoodsUnits(ctx, deps),
     loadUserReceiptBookRanges(ctx, deps),
@@ -138,7 +144,7 @@ export async function getEntryFormOptions(
     if (e.subtypeId && !subtypeRank.has(e.subtypeId)) subtypeRank.set(e.subtypeId, score);
   }
 
-  const assignedHeadIds = isCollector ? new Set(rawScopes.map((s) => s.headId)) : null;
+  const assignedHeadIds = headScopedIncome ? new Set(rawScopes.map((s) => s.headId)) : null;
 
   const funds: EntryFundOption[] = rawFunds
     .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.sortOrder - b.sortOrder || a.code.localeCompare(b.code))
@@ -154,7 +160,7 @@ export async function getEntryFormOptions(
   const heads: EntryHeadOption[] = rawHeads
     .filter((h) => !h.isSystem)
     .filter((h) => canExpense || h.kind === 'income')
-    .filter((h) => !assignedHeadIds || (h.kind === 'income' && assignedHeadIds.has(h.id)))
+    .filter((h) => h.kind !== 'income' || (hasCapability(ctx, 'entry.income') || hasCapability(ctx, 'goods.receive')) && (!assignedHeadIds || assignedHeadIds.has(h.id)))
     .sort((a, b) => {
       const ra = headRank.get(a.id) ?? Number.MAX_SAFE_INTEGER;
       const rb = headRank.get(b.id) ?? Number.MAX_SAFE_INTEGER;
@@ -198,14 +204,14 @@ export async function getEntryFormOptions(
   }));
 
   const backdateDays = readIntSetting(tenantMeta.settings, 'backdateDays', DEFAULT_BACKDATE_DAYS);
-  const minDate = isCollector ? today : shiftEntryDate(today, -backdateDays);
+  const minDate = dateLockedToday ? today : shiftEntryDate(today, -backdateDays);
   const voucherRequiredAbove = readIntSetting(tenantMeta.settings, 'voucherRequiredAbove', DEFAULT_VOUCHER_REQUIRED_ABOVE);
 
   return {
     slug: ctx.tenant.slug,
     locale,
-    writable: ctx.writable,
-    isCollector,
+    writable: ctx.writable && canAnyEntry,
+    isCollector: dateLockedToday,
     canExpense,
     canIssuePin: can(ctx, 'donor.pin.reset', {}, now),
     today,

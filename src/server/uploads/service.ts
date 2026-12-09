@@ -4,7 +4,7 @@ import { tables, type Ctx, type TenantDbDeps } from '@/db/repo';
 import { createTenantDb } from '@/db/repo';
 import { ulid } from '@/lib/ulid';
 import { audit } from '@/server/audit';
-import { assertWritable, requireCan, requireRole } from '@/server/auth/rbac';
+import { AuthzError, assertWritable, can, hasCapability, requireCan } from '@/server/auth/rbac';
 import { LedgerError, mapLedgerError, type ActionResult } from '@/server/ledger/errors';
 import { isValidTenantR2Key } from '@/server/ledger/post';
 import { bindVoucherKey, buildR2ObjectKey, MAX_GET_EXPIRES_SEC, MAX_PUT_EXPIRES_SEC, MIME_EXT, readR2Env, signR2Url } from './r2';
@@ -31,6 +31,12 @@ export interface UploadOpts {
   userAgent?: string | null;
 }
 
+function requireUploadActor(ctx: Ctx): void {
+  if (!hasCapability(ctx, 'entry.income') && !can(ctx, 'entry.expense') && !hasCapability(ctx, 'goods.receive') && !can(ctx, 'donor.manage')) {
+    throw new AuthzError('FORBIDDEN');
+  }
+}
+
 /** Issues a 5-minute presigned R2 PUT URL scoped to `${ctx.tenant.id}/...`. */
 export async function createUploadPresign(
   ctx: Ctx,
@@ -46,7 +52,7 @@ export async function createUploadPresign(
 
   try {
     assertWritable(ctx);
-    requireRole(ctx, 'collector');
+    requireUploadActor(ctx);
     const cfg = readR2Env(env);
     const { entryKey, expenseEntryKey, mime, sizeBytes } = parsed.data;
     const baseKey = buildR2ObjectKey(ctx.tenant.id, mime, now);
@@ -105,15 +111,17 @@ export async function saveAttachment(
 
   try {
     assertWritable(ctx);
-    requireRole(ctx, 'collector');
+    requireUploadActor(ctx);
     if (!isValidTenantR2Key(ctx.tenant.id, input.r2Key) || !input.r2Key.endsWith(`.${MIME_EXT[input.mime]}`)) {
       throw new LedgerError('INVALID_ATTACHMENT');
     }
 
-    if (input.entityType === 'tenant' || input.entityType === 'interfund_transfer') {
-      requireRole(ctx, 'inst_admin');
+    if (input.entityType === 'tenant') {
+      requireCan(ctx, 'fund.manage');
+    } else if (input.entityType === 'interfund_transfer') {
+      requireCan(ctx, 'transfer.manage');
     } else if (input.entityType === 'feedback') {
-      requireRole(ctx, 'cashier');
+      requireCan(ctx, 'feedback.submit');
     }
 
     const tdb = createTenantDb(ctx, deps);
@@ -126,7 +134,7 @@ export async function saveAttachment(
         if (input.entityId !== ctx.tenant.id) throw new LedgerError('NOT_FOUND');
       } else if (input.entityType === 'journal_entry') {
         const je = await w.require(tables.journalEntries, input.entityId);
-        if (ctx.role === 'collector' && je.createdBy !== ctx.user.id) {
+        if (!can(ctx, 'report.all') && je.createdBy !== ctx.user.id) {
           throw new LedgerError('FORBIDDEN');
         }
       } else if (input.entityType === 'inventory_item') {
@@ -199,13 +207,15 @@ export async function getSignedAttachmentUrl(
   }
 
   try {
-    requireRole(ctx, 'collector');
+    if (!can(ctx, 'report.all') && !can(ctx, 'report.own') && !hasCapability(ctx, 'receipt.share')) {
+      throw new AuthzError('FORBIDDEN');
+    }
     const tdb = createTenantDb(ctx, deps);
     const att = await tdb.require(tables.attachments, parsed.data.attachmentId);
     if (!isValidTenantR2Key(ctx.tenant.id, att.r2Key)) {
       throw new LedgerError('INVALID_ATTACHMENT');
     }
-    if (ctx.role === 'collector') {
+    if (!can(ctx, 'report.all')) {
       const ownUpload = att.uploadedBy === ctx.user.id || att.uploadedBy === ctx.actor.id;
       if (att.entityType === 'journal_entry') {
         const je = await tdb.require(tables.journalEntries, att.entityId);

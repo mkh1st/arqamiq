@@ -1,11 +1,33 @@
 import { ArrowLeftRight, BarChart3, Building2, CalendarCheck, Ellipsis, HandCoins, Home, Landmark, ListOrdered, MessageSquare, Package, Plus, QrCode, Settings, User, Users } from 'lucide-react';
 import { WorkspaceLink } from '@/components/layout/workspace-link';
 import { getTranslations } from 'next-intl/server';
+import type { Ctx } from '@/db/repo';
 import type { AppLocale } from '@/i18n/routing';
+import { can } from '@/server/auth/rbac';
 import type { TenantModules } from '@/server/tenants/presets';
 import { WorkspaceMore, WorkspaceNavLink } from './workspace-nav';
 
 import { BrandMark } from './brand-mark';
+
+export interface NavCapabilities {
+  pledges: boolean;
+  loans: boolean;
+  bank: boolean;
+  transfers: boolean;
+  feedback: boolean;
+  settings: boolean;
+}
+
+export function navCapabilitiesFor(ctx: Ctx): NavCapabilities {
+  return {
+    pledges: can(ctx, 'donor.manage'),
+    loans: can(ctx, 'entry.expense'),
+    bank: can(ctx, 'entry.expense'),
+    transfers: can(ctx, 'transfer.manage'),
+    feedback: can(ctx, 'feedback.submit'),
+    settings: can(ctx, 'fund.manage') || can(ctx, 'user.manage') || can(ctx, 'period.manage'),
+  };
+}
 
 const primary = [
   { key: 'home', path: '', Icon: Home },
@@ -14,9 +36,10 @@ const primary = [
   { key: 'reports', path: '/reports', Icon: BarChart3 },
 ] as const;
 
-export async function BottomNav({ slug, role, modules, locale }: {
+export async function BottomNav({ slug, role, capabilities, modules, locale }: {
   slug: string;
   role: 'inst_admin' | 'cashier' | 'collector';
+  capabilities?: NavCapabilities;
   modules: TenantModules;
   locale: AppLocale;
 }) {
@@ -24,20 +47,28 @@ export async function BottomNav({ slug, role, modules, locale }: {
   const base = `/${locale}/t/${slug}`;
   const isAdmin = role === 'inst_admin';
   const canManage = isAdmin || role === 'cashier';
+  const caps: NavCapabilities = capabilities ?? {
+    pledges: canManage,
+    loans: canManage,
+    bank: canManage,
+    transfers: isAdmin,
+    feedback: canManage,
+    settings: isAdmin,
+  };
   const primaryLinks = primary.map(({ key, path, Icon }) => ({
     key, href: base + path, Icon, label: t(`shell.nav.${key}`), nested: path !== '',
   }));
   const additional = [
     { key: 'donors', Icon: Users, label: t('shell.donors'), allowed: modules.donors },
-    { key: 'pledges', Icon: CalendarCheck, label: t('shell.pledges'), allowed: canManage && modules.pledges },
+    { key: 'pledges', Icon: CalendarCheck, label: t('shell.pledges'), allowed: caps.pledges && modules.pledges },
     { key: 'goods', Icon: Package, label: t('shell.goods'), allowed: modules.goods },
-    { key: 'loans', Icon: HandCoins, label: t('shell.loans'), allowed: canManage && modules.loans },
-    { key: 'bank', Icon: Landmark, label: t('shell.bank'), allowed: canManage },
+    { key: 'loans', Icon: HandCoins, label: t('shell.loans'), allowed: caps.loans && modules.loans },
+    { key: 'bank', Icon: Landmark, label: t('shell.bank'), allowed: caps.bank },
     { key: 'payments', Icon: QrCode, label: t('shell.payments'), allowed: modules.online_pay },
     { key: 'receipt-books', Icon: ListOrdered, label: t('receiptBooks.title'), allowed: true },
-    { key: 'transfers', Icon: ArrowLeftRight, label: t('shell.transfers'), allowed: isAdmin && modules.transfers },
-    { key: 'feedback', Icon: MessageSquare, label: t('feedback.title'), allowed: canManage },
-    { key: 'settings', Icon: Settings, label: t('shell.settings'), allowed: isAdmin },
+    { key: 'transfers', Icon: ArrowLeftRight, label: t('shell.transfers'), allowed: caps.transfers && modules.transfers },
+    { key: 'feedback', Icon: MessageSquare, label: t('feedback.title'), allowed: caps.feedback },
+    { key: 'settings', Icon: Settings, label: t('shell.settings'), allowed: caps.settings },
   ].filter(({ allowed }) => allowed).map(({ key, Icon, label }) => ({ key, Icon, label, href: `${base}/${key}`, nested: true }));
   const moreLinks = [
     ...additional.filter(({ key }) => key === 'settings'),

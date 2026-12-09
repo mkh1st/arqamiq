@@ -3,10 +3,10 @@
 import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
 import { getLocale } from 'next-intl/server';
-import type { Ctx, Role } from '@/db/repo';
+import type { Ctx } from '@/db/repo';
 import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
-import { assertWritable, requireRole } from '@/server/auth/rbac';
+import { assertWritable, requireCan, requireHasCapability, type Capability } from '@/server/auth/rbac';
 import { mapLedgerError, type ActionResult } from './errors';
 import {
   distributeGoodsItem,
@@ -39,7 +39,7 @@ export async function receiveGoodsAction(
 
   let result: ActionResult<ReceiveGoodsResultData>;
   try {
-    requireRole(ctx, 'collector');
+    requireHasCapability(ctx, 'goods.receive');
     assertWritable(ctx);
     const { db, client } = getAuth();
     const hdrs = await headers();
@@ -80,7 +80,7 @@ export async function storeGoodsItemAction(
 
   let result: ActionResult<StoreGoodsResultData>;
   try {
-    requireRole(ctx, 'cashier');
+    requireCan(ctx, 'goods.dispose');
     assertWritable(ctx);
     const { db, client } = getAuth();
     const hdrs = await headers();
@@ -111,14 +111,14 @@ export async function storeGoodsItemAction(
 
 async function runDisposalAction<T extends DisposeGoodsResultData>(
   ctx: Ctx,
-  minRole: Role,
+  capability: Capability,
   actionName: string,
   fn: (ctx: Ctx, deps: LedgerDeps, input: unknown, opts: PostEntryOpts) => Promise<ActionResult<T>>,
   input: unknown,
 ): Promise<ActionResult<T>> {
   let result: ActionResult<T>;
   try {
-    requireRole(ctx, minRole);
+    requireCan(ctx, capability);
     assertWritable(ctx);
     const { db, client } = getAuth();
     const hdrs = await headers();
@@ -156,7 +156,7 @@ export async function sellGoodsAction(
   input: unknown,
 ): Promise<ActionResult<SellGoodsResultData>> {
   const ctx = await getCtx(slug);
-  return runDisposalAction(ctx, 'cashier', 'goods.sell.action', sellGoodsItem, input);
+  return runDisposalAction(ctx, 'goods.dispose', 'goods.sell.action', sellGoodsItem, input);
 }
 
 /**
@@ -168,7 +168,7 @@ export async function distributeGoodsAction(
   input: unknown,
 ): Promise<ActionResult<DisposeGoodsResultData>> {
   const ctx = await getCtx(slug);
-  return runDisposalAction(ctx, 'cashier', 'goods.distribute.action', distributeGoodsItem, input);
+  return runDisposalAction(ctx, 'goods.dispose', 'goods.distribute.action', distributeGoodsItem, input);
 }
 
 /**
@@ -180,5 +180,5 @@ export async function writeOffGoodsAction(
   input: unknown,
 ): Promise<ActionResult<DisposeGoodsResultData>> {
   const ctx = await getCtx(slug);
-  return runDisposalAction(ctx, 'inst_admin', 'goods.writeoff.action', writeOffGoodsItem, input);
+  return runDisposalAction(ctx, 'goods.writeoff', 'goods.writeoff.action', writeOffGoodsItem, input);
 }

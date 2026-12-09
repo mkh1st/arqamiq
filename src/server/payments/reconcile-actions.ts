@@ -5,7 +5,7 @@ import { headers } from 'next/headers';
 import { getLocale } from 'next-intl/server';
 import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
-import { assertWritable, requireRole } from '@/server/auth/rbac';
+import { assertWritable, requireCan, requireHasCapability } from '@/server/auth/rbac';
 import { mapLedgerError, type ActionResult } from '@/server/ledger/errors';
 import { confirmBkashPayment, type ConfirmBkashPaymentResultData } from './bkash';
 import { reviewDonorPaymentReport } from './donor-reports';
@@ -29,7 +29,7 @@ function clientIp(hdrs: Headers): string | null {
 export async function reviewDonorTransferAction(slug: string, input: unknown) {
   const ctx = await getCtx(slug);
   try {
-    requireRole(ctx, 'cashier');
+    requireCan(ctx, 'donor.manage');
     assertWritable(ctx);
     const { db, client } = getAuth();
     const result = await reviewDonorPaymentReport(ctx, { db, client }, input);
@@ -51,7 +51,7 @@ export async function submitManualPaymentAction(
   const ctx = await getCtx(slug);
   let result: ActionResult<SubmitManualPaymentResultData>;
   try {
-    requireRole(ctx, 'collector');
+    requireHasCapability(ctx, 'entry.income');
     assertWritable(ctx);
     const { db, client } = getAuth();
     const hdrs = await headers();
@@ -87,7 +87,7 @@ export async function reconcilePaymentAction(
   const ctx = await getCtx(slug);
   let result: ActionResult<ReconcilePaymentResultData>;
   try {
-    requireRole(ctx, 'cashier');
+    requireCan(ctx, 'donor.manage');
     assertWritable(ctx);
     const { db, client } = getAuth();
     const hdrs = await headers();
@@ -123,7 +123,7 @@ export async function rejectPaymentAction(
   const ctx = await getCtx(slug);
   let result: ActionResult<RejectPaymentResultData>;
   try {
-    requireRole(ctx, 'cashier');
+    requireCan(ctx, 'donor.manage');
     assertWritable(ctx);
     const { db, client } = getAuth();
     const hdrs = await headers();
@@ -158,7 +158,7 @@ export async function getPaymentSlipUrlAction(
 ): Promise<ActionResult<PendingSlipUrlData>> {
   const ctx = await getCtx(slug);
   try {
-    requireRole(ctx, 'cashier');
+    requireCan(ctx, 'donor.manage');
     const { db, client } = getAuth();
     return await getPendingPaymentSlipUrl(ctx, { db, client }, process.env, intentId);
   } catch (err) {
@@ -183,7 +183,7 @@ export async function retryBkashPaymentAction(
   const ctx = await getCtx(slug);
   let result: ActionResult<ConfirmBkashPaymentResultData>;
   try {
-    requireRole(ctx, 'cashier');
+    requireCan(ctx, 'donor.manage');
     assertWritable(ctx);
     const { db, client } = getAuth();
     const hdrs = await headers();

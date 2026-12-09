@@ -4,7 +4,7 @@ import { createTenantDb, tables, type Ctx, type TenantDbDeps } from '@/db/repo';
 import * as schema from '@/db/schema';
 import { normalizeBdMobile } from '@/lib/mobile';
 import { normalizeDigits } from '@/lib/money';
-import { can } from '@/server/auth/rbac';
+import { AuthzError, can, hasCapability } from '@/server/auth/rbac';
 import type { ActionResult } from './errors';
 import { transactionsFilterSchema, type TransactionCursor } from './schemas';
 
@@ -69,14 +69,18 @@ export async function listTransactions(
     return { ok: false, code: 'INVALID_INPUT', fieldErrors };
   }
 
+  if (!can(ctx, 'report.all') && !can(ctx, 'report.own')) {
+    throw new AuthzError('FORBIDDEN');
+  }
+
   const f = parsed.data;
   const conditions: SQL[] = [
     eq(schema.journalEntries.tenantId, ctx.tenant.id),
     eq(schema.journalEntries.status, 'posted'),
   ];
 
-  // Collector RBAC enforced at query layer (P4-S04 security rule)
-  if (ctx.role === 'collector') {
+  // Report-own RBAC enforced at query layer (P4-S04 / P13-S16 security rule)
+  if (!can(ctx, 'report.all')) {
     conditions.push(eq(schema.journalEntries.createdBy, ctx.user.id));
   }
 
@@ -261,7 +265,7 @@ export async function listTransactions(
 /** Loads filter options for `/t/[slug]/transactions` (scoped to assigned income heads for collectors). */
 export async function getTransactionFilterOptions(ctx: Ctx, deps: TenantDbDeps): Promise<TransactionFilterOptions> {
   const tdb = createTenantDb(ctx, deps);
-  const isCollector = ctx.role === 'collector';
+  const isCollector = !can(ctx, 'report.all');
   const [rawFunds, rawHeads, rawScopes] = await Promise.all([
     tdb.select(tables.funds),
     tdb.select(tables.heads),
@@ -283,7 +287,7 @@ export async function getTransactionFilterOptions(ctx: Ctx, deps: TenantDbDeps):
   return {
     funds,
     heads,
-    canReverseAny: ctx.writable && (ctx.role === 'inst_admin' || ctx.role === 'cashier'),
+    canReverseAny: ctx.writable && hasCapability(ctx, 'entry.reverse'),
     isCollector,
   };
 }

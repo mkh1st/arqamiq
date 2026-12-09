@@ -17,7 +17,7 @@ import { MAX_POISHA, toPoisha } from '@/lib/money';
 import { trimText } from '@/lib/text';
 import { ulid } from '@/lib/ulid';
 import { audit } from '@/server/audit';
-import { assertWritable, requireCan, requireRole } from '@/server/auth/rbac';
+import { assertWritable, can, effectiveRule, requireCan, requireHasCapability } from '@/server/auth/rbac';
 import { LedgerError, mapLedgerError, type ActionResult } from '@/server/ledger/errors';
 import {
   postEntryTx,
@@ -460,7 +460,7 @@ export async function createBkashCheckoutIntent(
 
   try {
     assertWritable(ctx);
-    requireRole(ctx, 'collector');
+    requireHasCapability(ctx, 'entry.income');
 
     const tdb = createTenantDb(ctx, deps, { ledgerWriter: true });
 
@@ -470,8 +470,9 @@ export async function createBkashCheckoutIntent(
       if (tenantMeta.status !== 'active') throw new LedgerError('TENANT_SUSPENDED');
 
       const entryDate = todayDhaka(now);
+      const incomeRule = effectiveRule(ctx, 'entry.income');
       const assignedHeadIds =
-        ctx.role === 'collector'
+        incomeRule === 'assignedHeadToday' || incomeRule === 'assignedHead'
           ? (await w.select(tables.memberHeadScopes, eq(tables.memberHeadScopes.membershipId, ctx.membership.id))).map(
               (s) => s.headId,
             )
@@ -992,7 +993,7 @@ export async function confirmBkashPayment(
           const entryDate = todayDhaka(now);
           const postingCtx = input.ctx ?? sysCtx;
           const feePostingCtx =
-            input.ctx && (input.ctx.role === 'inst_admin' || input.ctx.role === 'cashier') ? input.ctx : sysCtx;
+            input.ctx && can(input.ctx, 'donor.manage') ? input.ctx : sysCtx;
 
           const incomePost = await postEntryTx(
             w,

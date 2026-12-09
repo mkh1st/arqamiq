@@ -5,6 +5,7 @@ import { displayName } from '@/lib/display-name';
 import { getAuth } from '@/server/auth/auth';
 import { institutionLogoUrl } from '@/lib/institution-logo';
 import { getCtx, tenantDb } from '@/server/auth/ctx';
+import { can } from '@/server/auth/rbac';
 import { LEDGER_ERROR_CODES, type LedgerErrorCode } from '@/server/ledger/error-codes';
 import {
   loadReportsWorkspace,
@@ -66,7 +67,7 @@ export default async function TenantReportsPage({
     locale: lang,
   }), tenantDb(ctx).institutionProfile()]);
 
-  const isCollector = ctx.role === 'collector';
+  const isCollector = !can(ctx, 'report.all');
   const institutionName = displayName({ name: ctx.tenant.name, nameBn: ctx.tenant.nameBn }, lang);
 
   return (

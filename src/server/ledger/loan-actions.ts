@@ -6,7 +6,7 @@ import { getLocale } from 'next-intl/server';
 import type { Ctx } from '@/db/repo';
 import { getAuth } from '@/server/auth/auth';
 import { getCtx } from '@/server/auth/ctx';
-import { assertWritable, requireRole } from '@/server/auth/rbac';
+import { assertWritable, requireCan } from '@/server/auth/rbac';
 import { mapLedgerError, type ActionResult } from './errors';
 import {
   collectLoan,
@@ -32,7 +32,7 @@ async function runLoanAction<T extends { replay: boolean }>(
 ): Promise<ActionResult<T>> {
   let result: ActionResult<T>;
   try {
-    requireRole(ctx, 'cashier');
+    requireCan(ctx, 'entry.expense');
     assertWritable(ctx);
     const { db, client } = getAuth();
     const hdrs = await headers();

@@ -6,7 +6,16 @@ export type { TenantDb, TenantReader, TenantWriter, TenantDbDeps, LedgerAccountS
 export { tables, EXEMPT_TABLES } from './tables';
 export type { TenantTable } from './tables';
 export { TenantError } from './types';
-export type { Ctx, CtxUser, Role, TenantMeta, TenantErrorCode } from './types';
+export type {
+  Ctx,
+  CtxUser,
+  EditableRole,
+  Role,
+  RolePermissionOverride,
+  RolePermissionOverrides,
+  TenantMeta,
+  TenantErrorCode,
+} from './types';
 export { insertAuditRow } from './audit';
 export type { AuditRow } from './audit';
 export { ensureMemberDonorTx } from './member-donor';

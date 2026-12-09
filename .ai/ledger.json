@@ -3,27 +3,34 @@
   "stack": "Next.js 16 App Router + TypeScript strict · Turso (libSQL) + Drizzle ORM + SQL triggers · Better Auth · next-intl (bn/en) · Tailwind v4 + shadcn/ui · Cloudflare R2 · Vercel · PWA → Android TWA",
   "current_phase": "P13",
   "current_task": {
-    "id": "P13-S16",
-    "title": "Admin-editable role permissions per institution (CR14)",
-    "details": "Each institution’s admin can give or take away permissions for the cashier and collector roles (for example let a cashier manage receipt books). The server reads these settings on every check; the code matrix stays the default.",
-    "next_action": "Read P13-S16 refs (src/server/auth/rbac.ts, CONTEXT.md §5, LEDGER_RULES.md I13) and implement role_permissions (0018) + requireCan() settings.",
+    "id": "P13-S07",
+    "title": "Prove report capacity and rehearse production recovery",
+    "details": "The release has a measured operating envelope and a rehearsed recovery path for database and attachment failures.",
+    "next_action": "Run live staging Turso/R2 restore rehearsal and 4G LCP telemetry verification (local 10k-entry/100-tenant drills already passed).",
     "files": [
-      "src/db/schema.ts",
-      "drizzle/0018_*.sql",
+      "src/db/migrate.ts",
+      "src/server/admin/integrity.ts",
+      "src/db/repo/integrity.ts",
+      "src/server/reports/reports.ts",
+      "src/app/api/reports/export/route.ts",
+      "vercel.json",
+      "playwright.config.ts",
       "src/db/triggers.sql",
-      "src/server/auth/rbac.ts",
-      "src/server/auth/ctx.ts",
-      "src/server/auth/rbac.test.ts",
-      "src/server/settings/permissions.ts",
-      "src/app/[locale]/(app)/t/[slug]/settings/permissions/",
-      "src/components/settings/permissions-view.tsx",
-      "src/i18n/messages/bn.json",
-      "src/i18n/messages/en.json",
-      "e2e/permissions.spec.ts"
+      "docs/runbooks/recovery-and-monitoring.md"
     ],
     "notes": [
-      "2026-12-09 owner: \"all function based on user role & permission based. if admin gives the access to do this to any role, then he can.\" Donors are not a staff role; they keep using the donor portal (Donor ID + PIN).",
-      "2026-12-09 from the P13-S14 check: the register page loads members and active assignments only with receipt_book.view_all, so granting receipt_book.manage alone would hide assign and return. Make manage imply view_all."
+      "2026-12-01: cash book hydrates several whole-tenant tables and Excel export buffers the workbook. The cron scans every tenant per invocation and keeps progress in memory.",
+      "2026-12-01: Disposable SQLite snapshot test restores the earlier balance, receipt, attachment reference and mutation guard, excludes a later source write, and passes the integrity scan. Remaining: agreed volumes and recovery targets, isolated Turso and R2 recovery and load proof, missed-cron signal and alert ownership, and real-device Android measurements.",
+      "2026-12-01: Local commit f4c83e8. Integrity Vitest passed 12/12 and production Chrome admin-console passed 3/3 for operator alert visibility. That evidence covers the local snapshot and existing console; missed-run monitoring and staged recovery are still open.",
+      "2026-12-01: Local commit 608c324 emits correlated integrity cron start, completion and failure events with run ID, method, timing and aggregate completion counts, without exception text. Thirteen focused integrity tests passed. A staging monitor still needs a named owner, absent nightly GET completion detection after 20:00 UTC, and proof that missed and partial runs alert.",
+      "2026-12-01: Final production Chrome admin-console checks passed 3/3 at 360/375/1280 px for existing operator alert visibility. Cron event delivery and absence/partial-run detection still require an isolated staging log monitor. Backup/restore and launch-envelope criteria remain open.",
+      "2026-12-02: Resumed after deferred bKash verification. Fresh isolated SQLite integrity, reports, P&L and export tests passed 27/27. Staged load, Turso restore, R2 reference recovery, cron alert delivery, and Android network proof remain open.",
+      "2026-12-02: The pre-push local verification caught a stale fake voucher in the P5-S03 overdraft fixture. The test tenant now uses a voucher threshold above the test expenses, so the overdraft test reaches the ledger guard without R2. Overdraft and voucher posting suites passed 17/17. Production code and voucher validation were unchanged. Full Vitest rerun passed 710/710 across 52 files.",
+      "2026-12-03 local capacity, bounding & recovery drills: (1) Owner approved D20 (<= 100 tenants, <= 10,000 entries/tenant/year, p95 report < 2s, RPO <= 24h, RTO <= 4h) and D21 (DB-backed `integrity_runs` heartbeat + `/admin/health` `cron-health-card`, 45s cursor-resumable cron, chunked cash-book hydration, 366-day custom report span). (2) Capacity drill caught an O(N) SQLite planner scan in `src/db/triggers.sql` (`je_after_post` scanning `jl_account_idx`); fixed with `+l.account_id` forcing `jl_entry_line_uq` (`O(1)` per post, 10k entries posted in ~1.4s vs >110s). (3) On a 10,000-entry / 20,000-line / 500-receipt / 200-donor SQLite fixture (`capacity.test.ts` 3/3): `cashbook` 113ms, `fund` 72ms, `head` 74ms, `pnl` 70ms, `position` 3ms, ExcelJS `.xlsx` 118ms (8.8 MB heap delta), 100-tenant cron scan + 4-slice cursor resume passed. (4) `integrity.test.ts` (15/15) proved `integrity_runs` heartbeats (`completed`/`partial`/`missed`), idempotent `migrateDb` re-run, and R2 attachment key reconciliation. (5) Added `docs/runbooks/recovery-and-monitoring.md` and `e2e/admin-console.spec.ts` `cron-health-card` check (3/3 Chrome 360/375/1280px). Remaining live-only items (P13-S07 stays `in_progress`, `.env` untouched): isolated staging Turso PITR restore & load proof, real R2 object recovery drill, and real-device Android 4G network LCP.",
+      "2026-12-03: Shared bottom sheets preserve keyboard focus. Personal bKash sharing and optional merchant setup are covered, transaction-bound attachments are available in entry and loans, migration 0013 adds the optional slip number, and the donor directory links to paginated payment history. Local Vitest passed 725/725 and ledger smoke passed 128/128. On 2026-12-04 the final local production Chrome run passed 36/36 at 360, 375 and 1280 px. Production migration and rollout remain open.",
+      "2026-12-04: Full Chrome run returned 317 passed, 1 failed, and 1 skipped. The transaction fixture reused short random IDs across the shared test database; tenant-scoped journal IDs and ULID account and membership IDs now prevent the observed collision. Typecheck, lint, and the transaction spec passed on all three Chrome viewports. Full Chrome rerun, production migration 0013, and rollout remain open.",
+      "2026-12-04: Released 93a718d to Vercel production (dpl_338RKBvajrzQpZCfQTuYFtH8EZoD, bom1). Full Webpack Chrome run passed 318/319; launch budget failed under the opt-in Webpack build. The same launch test with the default production Turbopack build passed: dashboard 141464 B gzip / 1328 ms LCP, entry 149660 B gzip / 1084 ms LCP. Vitest 725/725, ledger 128/128, typecheck, lint and i18n passed. Confirmed the production Turso integration, applied 0013 from 0012, and verified its journal hash, nullable slip_number column and posting trigger. Production Chrome at 375 px returned 200 without horizontal overflow on landing, login and signup. Android assetlinks returned 200. Staging recovery and device measurements remain open.",
+      "2026-12-04: Refreshed the isolated SQLite capacity and recovery baseline on the collections release. Capacity and integrity tests passed 18/18. Vercel lists the arqamiq project and one Turso integration whose variables are shared across Preview and Production; separate staging database, R2 source/backup buckets and management access are unconfirmed. No physical Android device appeared in adb. Updated recovery runbook to drill PITR from synthetic staging data and recover R2 objects from a separate backup bucket because R2 S3 bucket versioning is unsupported. Hosted restore, benchmarks, cron alert proof and device 4G measurements remain open."
     ]
   },
   "meta": {
@@ -97,7 +104,8 @@
       "2026-12-03: P13-S07 local drills & hardening (D20/D21) — `integrity_runs` heartbeat (0012), `/admin/health` cron card, cursor-bounded cron, chunked cashbook + 366d limit, `je_after_post` `+l.account_id` O(1) fix, 10k-entry/100-tenant drills (3/3), `integrity.test.ts` (15/15), `test:ledger` (128/128), Chrome `admin-console` (3/3). Live staging Turso/R2 restore & Android 4G LCP remain open.",
       "2026-12-09: CR13 accepted. Appended P13-S13 (compact photo buttons), P13-S14 (receipt book register: books, multi-book assignments, reassignment, verified return; migration 0017 replaces receipt_books) and P13-S15 (page-checked slip numbers at entry). Next moved to P13-S13; P13-S07 stays in_progress waiting for staging infrastructure.",
       "2026-12-09: Owner confirmed CR13 defaults; return note made optional; receipt book functions use capabilities receipt_book.manage/view_all. CR14 accepted, appended P13-S16 (admin-editable role permissions).",
-      "2026-12-09: P13-S15 done (paper receipt book page validation on income, pledge payment & goods receive; triggers, unique-index mapping, bilingual inline validation, staff-only Book·Page display & SQL search; review_state=pending). Verified: typecheck 0, lint 0, i18n ok, test:ledger 142/142, vitest 13 files/98 tests, Chrome 45/45 (360/375/1280px) + launch-journey (/entry 149,863 B gzip). Next: P13-S16."
+      "2026-12-09: P13-S15 done (paper receipt book page validation on income, pledge payment & goods receive; triggers, unique-index mapping, bilingual inline validation, staff-only Book·Page display & SQL search; review_state=pending). Verified: typecheck 0, lint 0, i18n ok, test:ledger 142/142, vitest 13 files/98 tests, Chrome 45/45 (360/375/1280px) + launch-journey (/entry 149,863 B gzip). Next: P13-S16.",
+      "2026-12-09: P13-S15 independent review passed (20585c8). P13-S16 done (role_permissions 0018, triggers, per-request resolveCtx overrides, requireCan() enforcement, /settings/permissions bn/en UI; review_state=pending). Verified: typecheck 0, lint 0, i18n ok, test:ledger 149/149, vitest 25 files/394 tests, Chrome Playwright 24/24 (360/375/1280px), launch-journey JS gzip 142,331/149,863 B. Next: P13-S07."
     ]
   },
   "agent_protocol": [
@@ -3377,7 +3385,7 @@
       "phase": "P13",
       "title": "Prove report capacity and rehearse production recovery",
       "done": false,
-      "next": false,
+      "next": true,
       "status": "in_progress",
       "depends_on": [
         "P9-S03",
@@ -3957,18 +3965,19 @@
       "notes": [
         "2026-12-09 raised in CR13 by the owner: receipt number = page of an assigned book only, book auto-detected, out-of-range shows error and disables save, slip stays optional.",
         "2026-12-09 plan: strengthen je_before_post for income/goods_receipt, build pure client-safe page parser/checker and shared server resolver, wire into postEntry/recordPledgePayment/receiveGoods, receipts, transactions, donor history, and UI forms while keeping /entry < 150 KB gzip.",
-        "2026-12-09 done: Added shared paper-receipt page resolver (src/server/ledger/receipt-book-page.ts) and client-safe helper (src/lib/receipt-book-page.ts), wired range loading & enforcement across postEntry, recordPledgePayment, and receiveGoods (supporting Bangla/English digits, canonicalization, idempotent replay checks, write-impersonation effective-member books, optional blank slip, and post-return cutoffs), strengthened je_before_post in src/db/triggers.sql and mapped je_receipt_book_page_uq to RECEIPT_PAGE_ALREADY_USED, formatted Book·Page display on staff receipt, print/PDF, transactions (with SQL book+page search), and donor history while hiding from public /receipt/[token], and kept /entry initial JS under budget by lazy-loading the slip helper and upload orchestration. Verified: typecheck 0, lint 0, i18n ok, db:generate no drift, test:ledger 142/142, vitest 13 files / 98 tests, Chrome Playwright 45/45 (360/375/1280px) + launch-journey 1/1 (entry 149,863 B gzip, dashboard 142,331 B gzip)."
+        "2026-12-09 done: Added shared paper-receipt page resolver (src/server/ledger/receipt-book-page.ts) and client-safe helper (src/lib/receipt-book-page.ts), wired range loading & enforcement across postEntry, recordPledgePayment, and receiveGoods (supporting Bangla/English digits, canonicalization, idempotent replay checks, write-impersonation effective-member books, optional blank slip, and post-return cutoffs), strengthened je_before_post in src/db/triggers.sql and mapped je_receipt_book_page_uq to RECEIPT_PAGE_ALREADY_USED, formatted Book·Page display on staff receipt, print/PDF, transactions (with SQL book+page search), and donor history while hiding from public /receipt/[token], and kept /entry initial JS under budget by lazy-loading the slip helper and upload orchestration. Verified: typecheck 0, lint 0, i18n ok, db:generate no drift, test:ledger 142/142, vitest 13 files / 98 tests, Chrome Playwright 45/45 (360/375/1280px) + launch-journey 1/1 (entry 149,863 B gzip, dashboard 142,331 B gzip).",
+        "2026-12-09 review passed: Independent review of commit 20585c8 confirmed shared resolver (resolveReceiptBookPageTx) across income/pledge/goods paths, canonical + book/assignment idempotency replay checks, je_before_post + je_receipt_book_page_uq guards (including permanent page consumption across reversals), staff-only Book·Page formatting + SQL book/page search (omitted from PublicReceiptDto), and /entry 149,863 B gzip."
       ],
       "completed_at": "2026-12-08T23:19:46.266Z",
-      "review_state": "pending"
+      "review_state": "passed"
     },
     {
       "id": "P13-S16",
       "phase": "P13",
       "title": "Admin-editable role permissions per institution (CR14)",
-      "done": false,
-      "next": true,
-      "status": "todo",
+      "done": true,
+      "next": false,
+      "status": "done",
       "depends_on": [
         "P13-S15"
       ],
@@ -4030,11 +4039,13 @@
       ],
       "notes": [
         "2026-12-09 owner: \"all function based on user role & permission based. if admin gives the access to do this to any role, then he can.\" Donors are not a staff role; they keep using the donor portal (Donor ID + PIN).",
-        "2026-12-09 from the P13-S14 check: the register page loads members and active assignments only with receipt_book.view_all, so granting receipt_book.manage alone would hide assign and return. Make manage imply view_all."
+        "2026-12-09 from the P13-S14 check: the register page loads members and active assignments only with receipt_book.view_all, so granting receipt_book.manage alone would hide assign and return. Make manage imply view_all.",
+        "2026-12-09 done: Added role_permissions table + migration 0018_brief_the_order.sql + rp_consistency_insert/update triggers (SECURITY:ROLE_PERMISSION_INVALID), per-request resolveCtx override loading for cashier/collector, override precedence + fail-closed checks + receipt_book.manage -> receipt_book.view_all and report.all -> report.own implications + inst_admin immunity in rbac.ts, replaced feature requireRole() / hardcoded role checks across ledger/payments/settings/reports/uploads/share/nav with capability checks, added /t/[slug]/settings/permissions bilingual UI + atomic audit updates & non-deleting resets. Verified: typecheck 0, lint 0, i18n:check ok, db:generate zero drift, test:ledger 149/149, vitest 25 files / 394 tests (incl. rbac.test.ts + permissions.test.ts + repo.test.ts), Chrome Playwright 24/24 across 360/375/1280px (permissions 3/3, entry 15/15, receipt-books 3/3, settings 3/3). launch-journey JS budgets passed (dashboard 142,331 B, entry 149,863 B gzip; entry LCP 1024ms), while dashboard LCP spiked to 3672–4168ms under Windows host CPU contention (trace confirmed zero bundle/server regression)."
       ],
-      "completed_at": null
+      "completed_at": "2026-12-09T00:50:56.990Z",
+      "review_state": "pending"
     }
   ],
-  "last_saved": "2026-12-08T23:19:46Z",
+  "last_saved": "2026-12-09T00:50:57Z",
   "last_full_progress_save": "2026-12-01T00:34:44Z"
 }

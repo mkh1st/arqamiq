@@ -78,7 +78,11 @@
     "institutionItems": "Your institution’s feedback",
     "empty": "No feedback yet.",
     "typeLabel": "Feedback type",
-    "type": { "feature": "Feature request", "bug": "Bug report", "review": "Review" },
+    "type": {
+      "feature": "Feature request",
+      "bug": "Bug report",
+      "review": "Review"
+    },
     "ratingLabel": "Rating",
     "pickRating": "Select a rating",
     "rating": "{value, number} / 5 stars",
@@ -90,7 +94,13 @@
     "voted": "Voted",
     "votes": "{count, plural, one {# vote} other {# votes}}",
     "statusLabel": "Status",
-    "status": { "open": "Open", "planned": "Planned", "in_progress": "In progress", "done": "Done", "declined": "Declined" },
+    "status": {
+      "open": "Open",
+      "planned": "Planned",
+      "in_progress": "In progress",
+      "done": "Done",
+      "declined": "Declined"
+    },
     "reply": "Reply",
     "platformReply": "Platform reply",
     "save": "Save response",
@@ -112,7 +122,10 @@
     "settings": "Platform settings",
     "suspensionHelp": "Suspended institutions can view their records but cannot post entries or make changes.",
     "emptyTenants": "No institutions yet.",
-    "status": { "active": "Active", "suspended": "Suspended" },
+    "status": {
+      "active": "Active",
+      "suspended": "Suspended"
+    },
     "suspend": "Suspend institution",
     "unsuspend": "Restore institution",
     "openAlerts": "Latest open integrity alerts",
@@ -278,7 +291,16 @@
   "me": {
     "title": "My account",
     "signedInAs": "You are signed in",
-    "edit": { "button": "Edit profile", "name": "Display name", "save": "Save changes", "cancel": "Cancel", "saved": "Profile updated.", "invalid": "Enter a display name of up to 100 characters.", "forbidden": "Editing is unavailable in this session.", "failed": "Could not save your profile. Try again." },
+    "edit": {
+      "button": "Edit profile",
+      "name": "Display name",
+      "save": "Save changes",
+      "cancel": "Cancel",
+      "saved": "Profile updated.",
+      "invalid": "Enter a display name of up to 100 characters.",
+      "forbidden": "Editing is unavailable in this session.",
+      "failed": "Could not save your profile. Try again."
+    },
     "password": {
       "button": "Change password",
       "currentLabel": "Current password",
@@ -574,7 +596,8 @@
       "RECEIPT_BOOK_INVALID": "The receipt book or assigned page is not valid.",
       "RECEIPT_PAGE_INVALID": "Enter digits only for the receipt page number.",
       "RECEIPT_PAGE_OUT_OF_RANGE": "This page number is outside your assigned receipt books.",
-      "RECEIPT_PAGE_ALREADY_USED": "This receipt page number has already been used."
+      "RECEIPT_PAGE_ALREADY_USED": "This receipt page number has already been used.",
+      "ROLE_PERMISSION_INVALID": "Only active institution admins may change grantable role permissions."
     }
   },
   "uploads": {
@@ -1045,7 +1068,8 @@
       "modules": "Modules & parties",
       "label": "Institution settings",
       "profile": "Profile",
-      "audit": "Audit log"
+      "audit": "Audit log",
+      "permissions": "Permissions"
     },
     "controls": {
       "title": "Accounting controls & opening balances",
@@ -1221,7 +1245,7 @@
         "mobile": "Institution mobile",
         "address": "Address",
         "slug": "URL name",
-      "logoReference": "Logo reference"
+        "logoReference": "Logo reference"
       }
     },
     "modulesPage": {
@@ -1297,11 +1321,134 @@
         "savedActivated": "Party activated.",
         "savedDeactivated": "Party deactivated."
       }
+    },
+    "permissions": {
+      "title": "Roles & permissions",
+      "subtitle": "Decide which actions Cashiers and Collectors may perform in this institution. Institution Admin always keeps every permission.",
+      "adminRuleTitle": "Default & safety rule",
+      "adminRuleHint": "Locked security permissions always stay Institution Admin only. Any other permission can be granted or revoked per role.",
+      "resetButton": "Reset to defaults",
+      "resetting": "Resetting...",
+      "savedBanner": "Permission updated",
+      "resetBanner": "All permissions restored to defaults",
+      "tableLabel": "Role permissions matrix",
+      "columns": {
+        "capability": "Permission"
+      },
+      "lockedBadge": "Admin only",
+      "stateAllowed": "Allowed",
+      "stateDenied": "Off",
+      "saving": "Saving...",
+      "receiptBookImpliesNote": "Allowing receipt book management automatically includes viewing all receipt books.",
+      "impliedByBookManage": "Included with book management",
+      "unconditionalActive": "Unconditional (any head / any backdate window)",
+      "conditions": {
+        "assignedHeadToday": "Assigned heads & today only (tick for all heads / dates)",
+        "assignedHead": "Assigned heads & today only (tick for all heads)",
+        "ownSameDay": "Own entries on the same day only (tick for any)",
+        "own": "Own receipts only (tick for any receipt)"
+      },
+      "capabilities": {
+        "entry_income": {
+          "label": "Record income entries",
+          "description": "Post donations, fees, and other cash or bank income."
+        },
+        "entry_expense": {
+          "label": "Record expenses & fund moves",
+          "description": "Post expenses, cash/bank moves, and loan entries."
+        },
+        "entry_reverse": {
+          "label": "Reverse posted entries",
+          "description": "Create mirrored correction reversals and void receipts."
+        },
+        "goods_receive": {
+          "label": "Receive in-kind goods",
+          "description": "Record donated or purchased inventory items (valued or memo)."
+        },
+        "goods_dispose": {
+          "label": "Store, sell, or distribute goods",
+          "description": "Move inventory into storage, sell items, or record distributions."
+        },
+        "goods_writeoff": {
+          "label": "Write off spoiled or lost goods",
+          "description": "Permanently write off damaged or missing inventory value."
+        },
+        "donor_manage": {
+          "label": "Manage donors, pledges & payment review",
+          "description": "Create/edit donors, record pledges & instalments, and verify transfers."
+        },
+        "donor_quickadd": {
+          "label": "Quick-add donor during entry",
+          "description": "Add a new donor directly from the entry screen."
+        },
+        "donor_pin_reset": {
+          "label": "Issue or reset donor portal PINs",
+          "description": "Generate temporary PINs for donor portal access."
+        },
+        "receipt_share": {
+          "label": "View & share receipts",
+          "description": "Open WhatsApp share and receipt recipient tools."
+        },
+        "receipt_rotate_link": {
+          "label": "Rotate public receipt links",
+          "description": "Invalidate old public receipt links and generate new tokens."
+        },
+        "receipt_book_manage": {
+          "label": "Manage receipt books",
+          "description": "Create paper receipt books, assign them to staff, and record returns."
+        },
+        "receipt_book_view_all": {
+          "label": "View all receipt books & holders",
+          "description": "See every receipt book, assignment history, and collected totals across staff."
+        },
+        "report_own": {
+          "label": "View own transactions & collections",
+          "description": "See entries and reports limited to what the member recorded."
+        },
+        "report_all": {
+          "label": "View all institution transactions & reports",
+          "description": "See full ledger, cashbook, fund, P&L, and balance position reports."
+        },
+        "fund_manage": {
+          "label": "Manage funds, heads, methods & modules",
+          "description": "Configure funds, income/expense heads, payment methods, parties, and modules."
+        },
+        "user_manage": {
+          "label": "Manage users, roles & permissions",
+          "description": "Invite members, change roles, reset passwords, and edit role permissions."
+        },
+        "transfer_manage": {
+          "label": "Approve & manage inter-fund transfers",
+          "description": "Request, approve, and cancel transfers between funds."
+        },
+        "period_manage": {
+          "label": "Manage period locks & overdrafts",
+          "description": "Lock/unlock months, toggle fund overdrafts, post opening balances, and set backdating."
+        },
+        "feedback_submit": {
+          "label": "Submit institution feedback",
+          "description": "Send feature requests and vote on platform feedback."
+        }
+      }
     }
   },
   "donors": {
-    "history": {"paymentMethod": "Payment method", "slipNumber": "Receipt / slip number", "title": "Transactions", "date": "Date", "type": "Type", "amount": "Amount", "note": "Note", "previous": "Previous", "next": "Next", "empty": "No transactions yet."},
-    "table": { "status": "Status", "actions": "Actions" },
+    "history": {
+      "paymentMethod": "Payment method",
+      "slipNumber": "Receipt / slip number",
+      "title": "Transactions",
+      "date": "Date",
+      "type": "Type",
+      "amount": "Amount",
+      "note": "Note",
+      "previous": "Previous",
+      "next": "Next",
+      "empty": "No transactions yet."
+    },
+    "table": {
+      "status": "Status",
+      "actions": "Actions"
+    },
     "title": "Donors",
     "subtitle": "Manage donor directory, Donor IDs, and portal PINs.",
     "searchPlaceholder": "Search by name, mobile, or Donor ID...",

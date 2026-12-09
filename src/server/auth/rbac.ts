@@ -1,4 +1,4 @@
-import type { Ctx, Role } from '@/db/repo';
+import type { Ctx, EditableRole, Role } from '@/db/repo';
 import { toEntryDate, todayDhaka } from '@/lib/date';
 
 /**
@@ -9,6 +9,9 @@ import { toEntryDate, todayDhaka } from '@/lib/date';
  * (src/server/admin, donor portal): a tenant Ctx only ever carries inst_admin, cashier or collector.
  */
 export type AuthzCode = 'FORBIDDEN' | 'READ_ONLY' | 'TENANT_SUSPENDED';
+
+export const EDITABLE_ROLES = ['cashier', 'collector'] as const;
+export type { EditableRole };
 
 export class AuthzError extends Error {
   constructor(public readonly code: AuthzCode) {
@@ -83,18 +86,99 @@ export const MATRIX = {
 
 export type Capability = keyof typeof MATRIX;
 
+export type ConditionName = keyof typeof CONDITIONS;
+
+/**
+ * Critical security/governance capabilities that can NEVER be delegated away from `inst_admin`.
+ */
+export const NON_GRANTABLE_CAPABILITIES: ReadonlySet<Capability> = new Set<Capability>([
+  'user.manage',
+  'transfer.manage',
+  'period.manage',
+  'goods.writeoff',
+  'receipt.rotate_link',
+]);
+
+/**
+ * Default safeguard condition applied when an editable role holds a conditional capability
+ * (unless the admin explicitly sets `unconditional = true`).
+ */
+export function defaultConditionFor(capability: Capability, role: EditableRole): ConditionName | null {
+  if (capability === 'entry.income' && role === 'collector') return 'assignedHeadToday';
+  if (capability === 'goods.receive' && role === 'collector') return 'assignedHead';
+  if (capability === 'entry.reverse') return 'ownSameDay';
+  if (capability === 'receipt.share' && role === 'collector') return 'own';
+  return null;
+}
+
+/**
+ * Resolves the effective rule (`true`, condition name, or `false`) for `(ctx, capability)`,
+ * combining per-tenant overrides from `ctx.rolePermissions` with the `MATRIX` defaults.
+ * Fail-closed on unknown capability, unknown role, or malformed override structure.
+ */
+export function effectiveRule(ctx: Ctx, capability: string): Rule | false {
+  if (!Object.hasOwn(MATRIX, capability)) return false;
+  if (!Object.hasOwn(RANK, ctx.role)) return false;
+
+  const cap = capability as Capability;
+  const row = MATRIX[cap] as Partial<Record<Role, Rule>>;
+  const matrixDefault: Rule | false = Object.hasOwn(row, ctx.role) ? (row[ctx.role] ?? false) : false;
+
+  // inst_admin keeps all capabilities permanently so an institution cannot lock itself out.
+  if (ctx.role === 'inst_admin') return matrixDefault;
+
+  let direct: Rule | false = matrixDefault;
+  if (!NON_GRANTABLE_CAPABILITIES.has(cap) && ctx.rolePermissions !== undefined) {
+    if (typeof ctx.rolePermissions !== 'object' || ctx.rolePermissions === null) {
+      return false;
+    }
+    if (Object.hasOwn(ctx.rolePermissions, cap)) {
+      const ov = ctx.rolePermissions[cap];
+      if (!ov || typeof ov.allowed !== 'boolean' || typeof ov.unconditional !== 'boolean') {
+        return false;
+      }
+      if (!ov.allowed) {
+        direct = false;
+      } else {
+        const cond = ov.unconditional ? null : defaultConditionFor(cap, ctx.role);
+        direct = cond ?? true;
+      }
+    }
+  }
+
+  // Receipt-book management requires seeing books/members in the register.
+  if (cap === 'receipt_book.view_all' && direct === false) {
+    if (effectiveRule(ctx, 'receipt_book.manage') !== false) return true;
+  }
+  // Viewing all reports implies seeing own reports.
+  if (cap === 'report.own' && direct === false) {
+    if (effectiveRule(ctx, 'report.all') !== false) return true;
+  }
+
+  return direct;
+}
+
+/** Whether the role has `capability` enabled (ignoring entity-level conditions). */
+export function hasCapability(ctx: Ctx, capability: string): boolean {
+  if (ctx.impersonation && capability === 'donor.pin.reset') return false;
+  return effectiveRule(ctx, capability) !== false;
+}
+
+/** Require having `capability` in general before evaluating an entity later in the transaction. */
+export function requireHasCapability(ctx: Ctx, capability: string): void {
+  if (!hasCapability(ctx, capability)) throw new AuthzError('FORBIDDEN');
+}
+
 /**
  * Can this context do `capability`, optionally on `entity`? Unknown capability, unknown role, missing
  * entity field: false. `now` is injectable for tests. Never throws.
  */
 export function can(ctx: Ctx, capability: string, entity: Entity = {}, now: Date = new Date()): boolean {
   if (ctx.impersonation && capability === 'donor.pin.reset') return false;
-  if (!Object.hasOwn(MATRIX, capability)) return false;
-  const row = MATRIX[capability as Capability] as Partial<Record<Role, Rule>>;
-  if (!Object.hasOwn(RANK, ctx.role) || !Object.hasOwn(row, ctx.role)) return false;
-  const rule = row[ctx.role];
+  const rule = effectiveRule(ctx, capability);
+  if (rule === false) return false;
   if (rule === true) return true;
-  return rule ? CONDITIONS[rule](ctx, entity, now) : false;
+  return CONDITIONS[rule](ctx, entity, now);
 }
 
 /** can(), as a guard. */

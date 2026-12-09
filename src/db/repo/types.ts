@@ -1,7 +1,15 @@
 import type { InstitutionType, TenantModules } from '@/server/tenants/presets';
-import type { MEMBER_ROLES } from '../schema';
+import type { EDITABLE_ROLES, MEMBER_ROLES } from '../schema';
 
 export type Role = (typeof MEMBER_ROLES)[number];
+export type EditableRole = (typeof EDITABLE_ROLES)[number];
+
+export interface RolePermissionOverride {
+  readonly allowed: boolean;
+  readonly unconditional: boolean;
+}
+
+export type RolePermissionOverrides = Readonly<Record<string, RolePermissionOverride>>;
 
 /** The authenticated person, as the repo needs to know them (structurally the same as auth's PublicUser). */
 export interface CtxUser {
@@ -34,6 +42,8 @@ export interface Ctx {
   };
   readonly membership: { readonly id: string; readonly role: Role; readonly status: 'active' };
   readonly role: Role;
+  /** Per-tenant role permission overrides loaded from `role_permissions` for cashier/collector. */
+  readonly rolePermissions?: RolePermissionOverrides;
   /** The audited session authorizing the effective identity. */
   readonly impersonation: { readonly id: string; readonly mode: 'read' | 'write'; readonly originalSessionId: string } | null;
   /** false for a suspended tenant (reads allowed, every write refused) and read-only impersonation. */

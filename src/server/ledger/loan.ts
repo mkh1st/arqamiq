@@ -5,7 +5,7 @@ import { createTenantDb, tables, type Ctx, type TenantDbDeps, type TenantMeta, t
 import { fiscalYear, todayDhaka } from '@/lib/date';
 import { ulid } from '@/lib/ulid';
 import { audit } from '@/server/audit';
-import { assertWritable, can, requireRole } from '@/server/auth/rbac';
+import { assertWritable, can, requireCan } from '@/server/auth/rbac';
 import { LedgerError, mapLedgerError, type ActionResult } from './errors';
 import {
   accountKey,
@@ -349,7 +349,7 @@ async function openLoan(
 
   try {
     assertWritable(ctx);
-    requireRole(ctx, 'cashier');
+    requireCan(ctx, 'entry.expense');
 
     const tdb = createTenantDb(ctx, deps, { ledgerWriter: true });
     const uploadsVerified = await verifyEntryUploads(tdb, ctx, input);
@@ -541,7 +541,7 @@ async function settleLoanPayment(
 
   try {
     assertWritable(ctx);
-    requireRole(ctx, 'cashier');
+    requireCan(ctx, 'entry.expense');
 
     const tdb = createTenantDb(ctx, deps, { ledgerWriter: true });
     const uploadsVerified = await verifyEntryUploads(tdb, ctx, input);
@@ -834,7 +834,7 @@ export async function listLoansWorkspace(
   deps: TenantDbDeps,
   now: Date = new Date(),
 ): Promise<LoansWorkspaceDto> {
-  requireRole(ctx, 'cashier');
+  requireCan(ctx, 'entry.expense');
   const tdb = createTenantDb(ctx, deps);
   const today = todayDhaka(now);
 
@@ -987,7 +987,7 @@ export async function getLoanDetail(
   loanId: string,
   now: Date = new Date(),
 ): Promise<LoanDetailDto | null> {
-  requireRole(ctx, 'cashier');
+  requireCan(ctx, 'entry.expense');
   const tdb = createTenantDb(ctx, deps);
   const today = todayDhaka(now);
 
@@ -1164,7 +1164,7 @@ export async function getUpcomingDueLoans(
   deps: TenantDbDeps,
   now: Date = new Date(),
 ): Promise<DueLoanItemDto[]> {
-  if (ctx.role === 'collector') return [];
+  if (!can(ctx, 'entry.expense')) return [];
   const tdb = createTenantDb(ctx, deps);
   const today = todayDhaka(now);
 
