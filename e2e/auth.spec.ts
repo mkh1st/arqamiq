@@ -14,6 +14,7 @@ const db = () => createClient({ url: 'file:./e2e-auth.db' });
 const rows = async (sql: string, args: unknown[] = []) => {
   const c = db();
   try {
+    await c.execute('PRAGMA busy_timeout = 15000');
     return (await c.execute({ sql, args: args as never })).rows as unknown as Record<string, unknown>[];
   } finally {
     c.close();
@@ -67,13 +68,13 @@ test('journey (Bangla): sign up with a mobile number, see /me, session persisted
   expect(String(acc!.password)).not.toContain(PW);
   expect((await rows('SELECT id FROM sessions WHERE user_id = ?', [u!.id])).length).toBe(1);
 
-  // the session cookie: HttpOnly (invisible to scripts), SameSite=Lax, 7 days, not Secure over plain http
+  // The session cookie is HttpOnly, SameSite=Lax and lasts 30 days.
   const c = (await context.cookies()).find((x) => x.name === 'aq.session_token')!;
   expect(c, 'session cookie set').toBeTruthy();
   expect(c).toMatchObject({ httpOnly: true, sameSite: 'Lax', secure: false, path: '/' });
   const days = (c.expires - Date.now() / 1000) / 86400;
-  expect(days).toBeGreaterThan(6.9);
-  expect(days).toBeLessThan(7.1);
+  expect(days).toBeGreaterThan(29.9);
+  expect(days).toBeLessThan(30.1);
   expect(await page.evaluate(() => document.cookie), 'script cannot read the session').not.toContain('session_token');
 
   expect(await violations(), 'no CSP violations through the whole form flow').toEqual([]);
@@ -280,4 +281,31 @@ test('/me, /login and /signup are served under the strict CSP with no violations
   }
   expect(await violations()).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test('expired staff session redirects on reload and after going back', async ({ page, context }) => {
+  const m = mobile();
+  await signUp(page, 'en', 'Session expiry', m);
+  await expect(page).toHaveURL(/\/en\/institution\/new$/);
+  await page.locator('input[name=name]').fill('Session expiry workspace');
+  await page.locator('input[name=nameBn]').fill('পরীক্ষা প্রতিষ্ঠান');
+  await page.locator('input[name=mobile]').fill(m);
+  await page.locator('input[name=address]').fill('Dhaka');
+  await page.locator('form button[type=submit]').click();
+  await expect(page).toHaveURL(/\/en\/t\/session-expiry-workspace/);
+  const workspace = new URL(page.url()).pathname;
+  const sessionCookies = await context.cookies();
+  await page.goto(workspace + '/transactions');
+  await rows('UPDATE sessions SET expires_at = ? WHERE user_id = (SELECT id FROM users WHERE mobile = ?)', [Date.now() - 1000, e164(m)]);
+
+  const response = await page.reload();
+  await expect(page).toHaveURL(/\/en\/login$/);
+  expect(response?.status()).toBe(200);
+  await expect(field(page, 'password')).toBeVisible();
+
+  await context.addCookies(sessionCookies);
+  await page.goBack();
+  await page.reload();
+  await expect(page).toHaveURL(/\/en\/login$/);
+  await expect(field(page, 'password')).toBeVisible();
 });

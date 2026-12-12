@@ -1,4 +1,5 @@
 import { getMessages, getTranslations } from 'next-intl/server';
+import { redirect } from 'next/navigation';
 import { LocalizedImpersonationBanner } from '@/components/admin/localized-impersonation';
 import { displayName } from '@/lib/display-name';
 import { institutionLogoUrl } from '@/lib/institution-logo';
@@ -14,9 +15,11 @@ export async function WorkspaceLayout({ children, params }: {
   children: React.ReactNode;
   params: Promise<{ locale: string }>;
 }) {
-  const [{ locale }, user, access] = await Promise.all([params, currentUser(), currentAccess()]);
-  if (!user) return children;
+  const [{ locale }, user] = await Promise.all([params, currentUser()]);
   const lang = locale === 'en' ? 'en' : 'bn';
+  if (!user) redirect(`/${lang}/login`);
+
+  const access = await currentAccess();
   const viewUser = access?.access?.target ?? user;
   const scope = access?.access ? await resolveRequestCtx(user, access.access.slug) : null;
   const [available, t] = await Promise.all([

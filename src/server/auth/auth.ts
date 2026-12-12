@@ -91,7 +91,7 @@ export function createAuth({ db, secret, baseURL, nextCookies: useNextCookies = 
       requireEmailVerification: false, // no e-mail delivery yet; invites must not trust unverified e-mails (P5-S02)
     },
     session: {
-      expiresIn: 60 * 60 * 24 * 7,
+      expiresIn: 60 * 60 * 24 * 30,
       updateAge: 60 * 60 * 24,
       cookieCache: { enabled: false }, // every request checks the DB: logout and deactivation take effect immediately
     },

@@ -205,7 +205,7 @@ describe('sign in', () => {
 });
 
 describe('sessions: cookies, expiry, logout, fixation', () => {
-  it('session cookie is HttpOnly, SameSite=Lax, Path=/ and lasts 7 days (not Secure over plain http)', async () => {
+  it('session cookie is HttpOnly, SameSite=Lax, Path=/ and lasts 30 days (not Secure over plain http)', async () => {
     const r = await signUp(deps(), { name: 'C', identifier: mobile(), password: GOOD });
     if (!r.ok) throw new Error('setup');
     const c = r.setCookies.find((x) => /session_token/.test(x))!;
@@ -213,12 +213,12 @@ describe('sessions: cookies, expiry, logout, fixation', () => {
     expect(c).toMatch(/SameSite=Lax/i);
     expect(c).toMatch(/Path=\//i);
     expect(c).not.toMatch(/;\s*Secure/i);
-    expect(Number(/Max-Age=(\d+)/i.exec(c)![1])).toBe(60 * 60 * 24 * 7);
+    expect(Number(/Max-Age=(\d+)/i.exec(c)![1])).toBe(60 * 60 * 24 * 30);
     expect(c).toMatch(/^aq\./); // our cookie prefix
     const [s] = await rows('SELECT expires_at FROM sessions WHERE user_id = ?', [r.user.id]);
     const days = (Number(s!.expires_at) - Date.now()) / 86_400_000;
-    expect(days).toBeGreaterThan(6.99);
-    expect(days).toBeLessThan(7.01);
+    expect(days).toBeGreaterThan(29.99);
+    expect(days).toBeLessThan(30.01);
   });
 
   it('over https the cookie is Secure (and __Secure- prefixed) in addition', async () => {

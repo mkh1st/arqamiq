@@ -43,7 +43,7 @@
   - Privilege flags (`isSuperAdmin`, `isActive`) are `input: false`; never add them to a sign-up body.
   - Sign-in revokes the session the browser arrived with (fixation) by deleting it directly, never via `signOut` (its cookie-clearing header would undo the new cookie).
   - Unverified e-mails exist (no e-mail delivery yet): invitations and recovery must never trust them.
-- Cookies: `aq.session_token`, HttpOnly, SameSite=Lax, 7 days, Secure (and `__Secure-` prefixed) on https; no cookie cache, so logout and deactivation take effect immediately.
+- Cookies: `aq.session_token`, HttpOnly, SameSite=Lax, 30 days, Secure (and `__Secure-` prefixed) on https; no cookie cache, so logout and deactivation take effect immediately.
 
 ## 1c. Tenancy and data access (src/db/repo, src/server/auth/ctx.ts)
 - **Every tenant page, layout, Server Action and Route Handler starts with `const ctx = await getCtx(slug)`** (`@/server/auth/ctx`). Not signed in -> login redirect. Signed in but not an active member -> **404, never 403** (unknown tenant, someone else's tenant, invited/disabled membership, deactivated user and a non-member Super Admin are indistinguishable). `sessions.active_tenant_id` is never used for authorisation. The context is frozen.
