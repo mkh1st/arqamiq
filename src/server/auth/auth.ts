@@ -2,18 +2,28 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { nextCookies } from 'better-auth/next-js';
 import type { Client } from '@libsql/client';
+import { eq } from 'drizzle-orm';
 import { drizzle, type LibSQLDatabase } from 'drizzle-orm/libsql';
 import { createDbClient } from '@/db/client';
 import * as schema from '@/db/schema';
+import { isSyntheticEmail } from '@/lib/mobile';
 import { ulid } from '@/lib/ulid';
+import { auditPlatform } from '@/server/audit';
+import { clientIp } from './client-ip';
 
 type Db = LibSQLDatabase<typeof schema>;
+
+export interface GoogleOAuthConfig {
+  clientId: string;
+  clientSecret: string;
+}
 
 export interface AuthEnv {
   secret: string;
   baseURL: string;
   databaseUrl: string;
   authToken: string | undefined;
+  google: GoogleOAuthConfig | undefined;
 }
 
 /**
@@ -46,7 +56,21 @@ export function readAuthEnv(env: Record<string, string | undefined>): AuthEnv {
   const authToken = env.TURSO_AUTH_TOKEN;
   if (prod && !local && !authToken) throw new Error('TURSO_AUTH_TOKEN is required in production');
 
-  return { secret, baseURL, databaseUrl, authToken };
+  const googleClientId = env.GOOGLE_CLIENT_ID?.trim();
+  const googleClientSecret = env.GOOGLE_CLIENT_SECRET?.trim();
+  if (Boolean(googleClientId) !== Boolean(googleClientSecret)) {
+    throw new Error('GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must both be set when configuring Google OAuth');
+  }
+  const google = googleClientId && googleClientSecret
+    ? { clientId: googleClientId, clientSecret: googleClientSecret }
+    : undefined;
+
+  return { secret, baseURL, databaseUrl, authToken, google };
+}
+
+/** True only when both Google OAuth credentials are configured in the environment. */
+export function isGoogleOAuthConfigured(env: Record<string, string | undefined> = process.env): boolean {
+  return Boolean(env.GOOGLE_CLIENT_ID?.trim() && env.GOOGLE_CLIENT_SECRET?.trim());
 }
 
 export interface CreateAuthOptions {
@@ -55,9 +79,12 @@ export interface CreateAuthOptions {
   baseURL: string;
   /** true in the app (cookies are set through next/headers); false in tests, which read Set-Cookie from the result. */
   nextCookies?: boolean;
+  google?: GoogleOAuthConfig;
 }
 
-export function createAuth({ db, secret, baseURL, nextCookies: useNextCookies = true }: CreateAuthOptions) {
+const isOAuthCallbackPath = (path?: string) => Boolean(path && (path === '/callback/:id' || path.startsWith('/callback/')));
+
+export function createAuth({ db, secret, baseURL, nextCookies: useNextCookies = true, google }: CreateAuthOptions) {
   return betterAuth({
     appName: 'ArqamiQ',
     secret,
@@ -82,6 +109,21 @@ export function createAuth({ db, secret, baseURL, nextCookies: useNextCookies = 
         isActive: { type: 'boolean', required: false, defaultValue: true, input: false },
         mustChangePassword: { type: 'boolean', required: false, defaultValue: false, input: false },
       },
+      async validateUserInfo({ user, source }) {
+        if (source.method !== 'oauth') return;
+        if (source.oauth?.providerId !== 'google') return { error: 'OAUTH_FORBIDDEN' };
+        if (user.email && isSyntheticEmail(String(user.email))) return { error: 'OAUTH_FORBIDDEN' };
+        if (source.action === 'sign-in' || source.action === 'link-account') {
+          const id = typeof user.id === 'string' ? user.id : '';
+          if (!id) return { error: 'OAUTH_FORBIDDEN' };
+          const [row] = await db
+            .select({ isActive: schema.users.isActive, isSuperAdmin: schema.users.isSuperAdmin })
+            .from(schema.users)
+            .where(eq(schema.users.id, id))
+            .limit(1);
+          if (!row || !row.isActive || row.isSuperAdmin) return { error: 'OAUTH_FORBIDDEN' };
+        }
+      },
     },
     emailAndPassword: {
       enabled: true,
@@ -90,10 +132,95 @@ export function createAuth({ db, secret, baseURL, nextCookies: useNextCookies = 
       autoSignIn: true,
       requireEmailVerification: false, // no e-mail delivery yet; invites must not trust unverified e-mails (P5-S02)
     },
+    socialProviders: google
+      ? {
+          google: {
+            clientId: google.clientId,
+            clientSecret: google.clientSecret,
+            prompt: 'select_account',
+            requireEmailVerification: true,
+          },
+        }
+      : undefined,
+    account: {
+      accountLinking: {
+        enabled: true,
+        // Never implicitly link an unverified local email/password row during Google sign-in (prevents pre-registration takeover).
+        requireLocalEmailVerified: true,
+        trustedProviders: ['google'],
+        // Authenticated users (including mobile-only accounts) can explicitly link Google from /me.
+        allowDifferentEmails: true,
+      },
+    },
     session: {
       expiresIn: 60 * 60 * 24 * 30,
       updateAge: 60 * 60 * 24,
       cookieCache: { enabled: false }, // every request checks the DB: logout and deactivation take effect immediately
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          async after(user, context) {
+            if (!isOAuthCallbackPath(context?.path)) return;
+            await auditPlatform(db, user.id, {
+              action: 'auth.signup',
+              entityType: 'user',
+              entityId: user.id,
+              after: { provider: 'google' },
+              ipAddress: clientIp(context?.headers),
+              userAgent: context?.headers?.get('user-agent') ?? null,
+            });
+          },
+        },
+      },
+      session: {
+        create: {
+          async before(session, context) {
+            if (!isOAuthCallbackPath(context?.path)) return;
+            const [row] = await db
+              .select({ isActive: schema.users.isActive, isSuperAdmin: schema.users.isSuperAdmin })
+              .from(schema.users)
+              .where(eq(schema.users.id, session.userId))
+              .limit(1);
+            if (!row || !row.isActive || row.isSuperAdmin) return false;
+          },
+          async after(session, context) {
+            if (!isOAuthCallbackPath(context?.path)) return;
+            await auditPlatform(db, session.userId, {
+              action: 'auth.signin.success',
+              entityType: 'user',
+              entityId: session.userId,
+              after: { provider: 'google' },
+              ipAddress: clientIp(context?.headers),
+              userAgent: context?.headers?.get('user-agent') ?? null,
+            });
+          },
+        },
+      },
+      account: {
+        create: {
+          async after(account, context) {
+            if (account.providerId !== 'google' || !isOAuthCallbackPath(context?.path)) return;
+            const rows = await db
+              .select({ id: schema.authAccounts.id })
+              .from(schema.authAccounts)
+              .where(eq(schema.authAccounts.userId, account.userId));
+            if (rows.length > 1) {
+              await auditPlatform(db, account.userId, {
+                action: 'auth.google.link',
+                entityType: 'user',
+                entityId: account.userId,
+                after: { provider: 'google' },
+                ipAddress: clientIp(context?.headers),
+                userAgent: context?.headers?.get('user-agent') ?? null,
+              });
+            }
+          },
+        },
+      },
+    },
+    onAPIError: {
+      errorURL: `${baseURL}/login`,
     },
     advanced: {
       // Better Auth silently turns the origin (CSRF) check OFF when NODE_ENV=test. Pin both checks ON so
@@ -107,8 +234,8 @@ export function createAuth({ db, secret, baseURL, nextCookies: useNextCookies = 
       ipAddress: { ipAddressHeaders: ['x-forwarded-for'] },
     },
     // The raw HTTP sign-up/sign-in routes would skip our validation, mobile normalisation and rate limits.
-    // Sign-up and sign-in only happen through src/server/auth/service.ts (server actions).
-    disabledPaths: ['/sign-up/email', '/sign-in/email', '/change-password'],
+    // Sign-up, sign-in, password changes, and provider unlinking only happen through src/server/auth/.
+    disabledPaths: ['/sign-up/email', '/sign-in/email', '/change-password', '/unlink-account'],
     rateLimit: { enabled: true, storage: 'database', window: 60, max: 60 },
     plugins: useNextCookies ? [nextCookies()] : [],
   });
@@ -127,7 +254,7 @@ export function getAuth(): { auth: Auth; db: Db; client: Client } {
     const db = drizzle(client, { schema });
     g.__aqClient = client;
     g.__aqDb = db;
-    g.__aqAuth = createAuth({ db, secret: env.secret, baseURL: env.baseURL });
+    g.__aqAuth = createAuth({ db, secret: env.secret, baseURL: env.baseURL, google: env.google });
   }
   return { auth: g.__aqAuth, db: g.__aqDb, client: g.__aqClient };
 }

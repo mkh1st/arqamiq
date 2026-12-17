@@ -9,6 +9,7 @@ import { isSyntheticEmail, parseIdentifier } from '@/lib/mobile';
 import { auditPlatform } from '@/server/audit';
 import { insertAuditRow } from '@/db/repo';
 import type { Auth } from './auth';
+import { clientIp } from './client-ip';
 import { hitLimit, limitKey, resetLimit, type Rule } from './limiter';
 
 /**
@@ -82,12 +83,6 @@ export async function updateOwnProfile(d: AuthDeps & { client: Client }, userId:
 const limits = (d: AuthDeps) => ({ ...LIMITS, ...d.limits });
 const nowMs = (d: AuthDeps) => (d.now ? d.now() : Date.now());
 const secretOf = (d: AuthDeps) => d.auth.options.secret as string;
-
-/** Caller IP. On Vercel x-forwarded-for is set by the platform; anywhere else it is client-controlled. */
-function clientIp(h: Headers): string {
-  const first = (h.get('x-forwarded-for') ?? h.get('x-real-ip') ?? '').split(',')[0]?.trim() ?? '';
-  return /^[0-9a-fA-F:.]{3,45}$/.test(first) ? first : 'unknown';
-}
 
 export const toPublic = (u: {
   id: string;
@@ -305,5 +300,84 @@ export async function changePassword(
   } catch (e) {
     log('auth.changePassword', e);
     return { ok: false, code: 'SERVER_ERROR' };
+  }
+}
+
+export interface AuthProviderStatus {
+  hasCredential: boolean;
+  hasGoogle: boolean;
+  allowGoogleLink: boolean;
+}
+
+/** Returns which sign-in methods a user currently has linked (without exposing provider IDs or tokens). */
+export async function getAuthProviders(db: LibSQLDatabase<typeof schema>, userId: string): Promise<AuthProviderStatus> {
+  const [userRow] = await db
+    .select({ isSuperAdmin: schema.users.isSuperAdmin })
+    .from(schema.users)
+    .where(eq(schema.users.id, userId))
+    .limit(1);
+  const accounts = await db
+    .select({ providerId: schema.authAccounts.providerId })
+    .from(schema.authAccounts)
+    .where(eq(schema.authAccounts.userId, userId));
+  return {
+    hasCredential: accounts.some((a) => a.providerId === 'credential'),
+    hasGoogle: accounts.some((a) => a.providerId === 'google'),
+    allowGoogleLink: Boolean(userRow && !userRow.isSuperAdmin),
+  };
+}
+
+export type UnlinkGoogleResult = 'unlinked' | 'no_password' | 'not_linked' | 'forbidden' | 'failed';
+
+/**
+ * Unlinks a user's Google account inside a write transaction and writes an audit row.
+ * Refuses if the user has no password credential so they cannot lock themselves out.
+ */
+export async function unlinkGoogleAccount(
+  d: AuthDeps & { client: Client },
+  userId: string,
+): Promise<UnlinkGoogleResult> {
+  try {
+    return await withWrite(d.client, async (tx) => {
+      const [u] = await tx
+        .select({
+          isActive: schema.users.isActive,
+          mustChangePassword: schema.users.mustChangePassword,
+          isSuperAdmin: schema.users.isSuperAdmin,
+        })
+        .from(schema.users)
+        .where(eq(schema.users.id, userId))
+        .limit(1);
+      if (!u?.isActive || u.mustChangePassword || u.isSuperAdmin) return 'forbidden' as const;
+
+      const accounts = await tx
+        .select({ id: schema.authAccounts.id, providerId: schema.authAccounts.providerId })
+        .from(schema.authAccounts)
+        .where(eq(schema.authAccounts.userId, userId));
+      const googleAcc = accounts.find((a) => a.providerId === 'google');
+      if (!googleAcc) return 'not_linked' as const;
+      if (!accounts.some((a) => a.providerId === 'credential')) return 'no_password' as const;
+
+      await tx
+        .delete(schema.authAccounts)
+        .where(and(eq(schema.authAccounts.id, googleAcc.id), eq(schema.authAccounts.userId, userId)));
+      await insertAuditRow(tx, {
+        tenantId: null,
+        actorUserId: userId,
+        effectiveUserId: userId,
+        impersonationSessionId: null,
+        action: 'auth.google.unlink',
+        entityType: 'user',
+        entityId: userId,
+        before: { provider: 'google' },
+        after: null,
+        ipAddress: clientIp(d.headers),
+        userAgent: d.headers.get('user-agent'),
+      });
+      return 'unlinked' as const;
+    });
+  } catch (e) {
+    log('auth.unlinkGoogle', e);
+    return 'failed';
   }
 }

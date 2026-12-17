@@ -111,7 +111,8 @@
       "2026-12-09: Owner confirmed CR13 defaults; return note made optional; receipt book functions use capabilities receipt_book.manage/view_all. CR14 accepted, appended P13-S16 (admin-editable role permissions).",
       "2026-12-09: P13-S15 done (paper receipt book page validation on income, pledge payment & goods receive; triggers, unique-index mapping, bilingual inline validation, staff-only Book·Page display & SQL search; review_state=pending). Verified: typecheck 0, lint 0, i18n ok, test:ledger 142/142, vitest 13 files/98 tests, Chrome 45/45 (360/375/1280px) + launch-journey (/entry 149,863 B gzip). Next: P13-S16.",
       "2026-12-09: P13-S15 independent review passed (20585c8). P13-S16 done (role_permissions 0018, triggers, per-request resolveCtx overrides, requireCan() enforcement, /settings/permissions bn/en UI; review_state=pending). Verified: typecheck 0, lint 0, i18n ok, test:ledger 149/149, vitest 25 files/394 tests, Chrome Playwright 24/24 (360/375/1280px), launch-journey JS gzip 142,331/149,863 B. Next: P13-S07.",
-      "2026-12-09: P13-S16 review fixed (non-admin /reports logo read via readPublishedLogo + capability-filtered SettingsNav across 7 settings pages; expanded e2e/permissions.spec.ts; launch-journey green: dashboard 142,331 B / 1380 ms, entry 149,863 B / 940 ms)."
+      "2026-12-09: P13-S16 review fixed (non-admin /reports logo read via readPublishedLogo + capability-filtered SettingsNav across 7 settings pages; expanded e2e/permissions.spec.ts; launch-journey green: dashboard 142,331 B / 1380 ms, entry 149,863 B / 940 ms).",
+      "2026-12-18: P13-S18 done (Google OAuth for staff login/signup + explicit /me link & unlink with requireLocalEmailVerified=true, Super Admin & inactive user guards, impersonation blocks, bn/en UI & error mapping; 176 auth Vitest, 39 Chrome Playwright across 360/375/1280px, 164 ledger smoke, typecheck/lint/i18n green)."
     ]
   },
   "agent_protocol": [
@@ -335,6 +336,12 @@
       "date": "2026-12-18",
       "title": "Late cash receipt book links",
       "why": "The owner confirmed that posted expenses are eligible alongside income and goods receipts, and that late links must use an active assignment."
+    },
+    {
+      "id": "D23",
+      "date": "2026-12-18",
+      "title": "Google OAuth for staff login, signup, and /me linking",
+      "why": "Owner chose Google Cloud Console self-setup via env vars, explicit /me linking for unverified local emails (keeping requireLocalEmailVerified: true to prevent pre-registration account takeover, while allowing allowDifferentEmails: true for authenticated mobile-only users), staff-only Google OAuth on /login, /signup, and /me, and keeping Super Admin password-only."
     }
   ],
   "change_requests": [
@@ -462,6 +469,14 @@
       "title": "Dedicated receipt book ledger, permanent close and late page links",
       "detail": "Open each book’s history from the register. Allow permanent close after return, and link eligible posted transactions to active assignments. Admin/cashier can link tenant transactions. Other staff must own the transaction and assignment. Planned as P13-S17.",
       "raised_by_step": "P13-S14"
+    },
+    {
+      "id": "CR16",
+      "date": "2026-12-18",
+      "status": "done",
+      "title": "Configure Google OAuth for staff login, signup, and profile linking",
+      "detail": "Owner request 2026-12-18: configure Google OAuth for easy login. Confirmed: (1) Google Cloud Console credentials configured via GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET; (2) staff login & signup on /login and /signup plus explicit linking/unlinking on /me (including mobile-only users via authenticated linkSocial); (3) keep requireLocalEmailVerified=true so unverified local email accounts require explicit linking from /me; (4) Super Admin remains password-only. Planned as P13-S18.",
+      "raised_by_step": "P13-S07"
     }
   ],
   "open_questions_ref": "No open-questions file yet. Ask the human; record each answer as a new decisions[] entry.",
@@ -4135,8 +4150,86 @@
         "2026-12-18 review fixed: Updated completeBook/UI to honor delegated receipt_book.manage permissions; hardened rba_consistency, rb_terminal_status, and rbl_consistency triggers; marked receipt_book_links as LEDGER_OWNED and fixed linkReceiptPage error classification/race mapping; restricted readRegister non-viewAll member metadata to referenced IDs with mobile/email redacted; added receipt/donor path revalidation and explicit submit type; expanded smoke and unit tests."
       ],
       "review_state": "fixed"
+    },
+    {
+      "id": "P13-S18",
+      "phase": "P13",
+      "title": "Configure Google OAuth for staff login, signup, and profile linking",
+      "done": true,
+      "next": false,
+      "status": "done",
+      "depends_on": [
+        "P2-S01"
+      ],
+      "refs": [
+        ".ai/AGENT_SKILLS.md §1b (Authentication)",
+        ".ai/CONTEXT.md §12, §13",
+        "D23",
+        "CR16"
+      ],
+      "goal": "Staff can sign up, sign in, and link/unlink Google accounts easily on web and Android TWA while preserving anti-takeover, impersonation, and Super Admin password-only guards.",
+      "actions": [
+        "Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET handling in readAuthEnv() and .env.example (fail closed on partial config, graceful disable when unset).",
+        "Configure Better Auth socialProviders.google (requireEmailVerification: true, prompt: select_account), accountLinking (requireLocalEmailVerified: true, allowDifferentEmails: true), validateUserInfo + session.create.before blocking deactivated and Super Admin users, and OAuth audit logging.",
+        "Block OAuth callbacks during active Super Admin impersonation in /api/auth/[...all], add audited unlinkGoogleAccount() / unlinkGoogleAction() requiring an existing credential account, and hide ChangeOwnPassword when no credential exists.",
+        "Add Google OAuth button on /login and /signup, localized OAuth error banners, and ConnectedAccounts link/unlink card on /me with bn/en translations.",
+        "Verify with auth unit/integration tests and Chrome Playwright across 360/375/1280 px."
+      ],
+      "files": [
+        ".env.example",
+        "src/server/auth/auth.ts",
+        "src/server/auth/service.ts",
+        "src/server/auth/actions.ts",
+        "src/app/api/auth/[...all]/route.ts",
+        "src/components/auth/google-oauth-button.tsx",
+        "src/components/auth/connected-accounts.tsx",
+        "src/app/[locale]/(public)/login/page.tsx",
+        "src/app/[locale]/(public)/signup/page.tsx",
+        "src/app/[locale]/(app)/me/page.tsx",
+        "src/i18n/messages/bn.json",
+        "src/i18n/messages/en.json",
+        "src/server/auth/auth.test.ts",
+        "e2e/auth.spec.ts",
+        "playwright.config.ts"
+      ],
+      "acceptance": [
+        "With GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET configured, /login and /signup show the Google button and initiate Better Auth PKCE+state Google authorization with callback /api/auth/callback/google.",
+        "Existing unverified local email account is NOT implicitly linked on Google login (redirects with account_not_linked error), while authenticated users on /me can explicitly link Google and unlink it only when a credential password exists.",
+        "Super Admin and deactivated users are blocked from Google OAuth sign-in and linking.",
+        "When Google env vars are unset, Google OAuth UI stays hidden and password auth + builds work normally."
+      ],
+      "security": [
+        "Fail closed if only one of GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET is set.",
+        "requireLocalEmailVerified: true blocks pre-registration account takeover.",
+        "isSuperAdmin and !isActive blocked in both validateUserInfo and databaseHooks.session.create.before.",
+        "Impersonation cookie blocks OAuth POST/callback and hides linking UI on /me.",
+        "Unlink requires an existing credential account and writes audit row in the same write transaction."
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Setting requireLocalEmailVerified: false would let an attacker pre-register a victim email and hijack their Google sign-in.",
+        "Allowing Google-only users to unlink Google without a credential would lock them out.",
+        "Letting Super Admin sign in via Google would bypass password-only admin controls.",
+        "Adding client-side better-auth SDK imports could bloat the JS bundle or break CSP."
+      ],
+      "review_focus": [
+        "Better Auth accountLinking and validateUserInfo guards for unverified emails, Super Admin, and inactive users.",
+        "Audit trail for Google signup, sign-in, link, and unlink without leaking tokens or secrets.",
+        "CSP compliance (form-action 'self') and mobile-first 44px touch targets."
+      ],
+      "verify": [
+        "npx vitest run src/server/auth",
+        "npx playwright test e2e/auth.spec.ts"
+      ],
+      "completed_at": "2026-12-17T19:30:00Z",
+      "review_state": "pending",
+      "notes": [
+        "2026-12-18 plan: configure Google OAuth in Better Auth with strict local-email-verified linking, Super Admin / inactive blocks, audited /me link & unlink, bn/en UI, and tests.",
+        "2026-12-18 done: Added optional GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET validation (fail closed on partial config) in src/server/auth/auth.ts and .env.example; configured socialProviders.google (requireEmailVerification: true, prompt: select_account), accountLinking (requireLocalEmailVerified: true, allowDifferentEmails: true), validateUserInfo + session.create.before blocking Super Admin, deactivated users, and synthetic emails, plus OAuth audit events; blocked OAuth POST/callback during Super Admin impersonation in /api/auth/[...all]; added getAuthProviders(), audited unlinkGoogleAccount()/unlinkGoogleAction(), and disabled /unlink-account; added GoogleOAuthButton, ConnectedAccounts, safe OAuth error mapping (src/lib/oauth-error.ts), and bn/en translations on /login, /signup, and /me. Verified: typecheck 0, lint 0, i18n:check ok, auth Vitest 4 files / 176 passed, ledger smoke 164/164, Chrome Playwright e2e/auth.spec.ts 39/39 across 360/375/1280 px (renamed locked .next & test-results aside to gitignored aq-* folders prior to fresh production build)."
+      ]
     }
   ],
-  "last_saved": "2026-12-17T18:17:07Z",
+  "last_saved": "2026-12-17T19:29:12Z",
   "last_full_progress_save": "2026-12-01T00:34:44Z"
 }

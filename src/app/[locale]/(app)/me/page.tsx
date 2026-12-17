@@ -1,4 +1,5 @@
 import { getTranslations } from 'next-intl/server';
+import { ConnectedAccounts } from '@/components/auth/connected-accounts';
 import { InvitationsList } from '@/components/auth/invitations-list';
 import { ChangeOwnPassword } from '@/components/auth/change-own-password';
 import { EditProfile } from '@/components/auth/edit-profile';
@@ -6,27 +7,40 @@ import { BrandMark } from '@/components/layout/brand-mark';
 import { Button } from '@/components/ui/button';
 import { Link, redirect } from '@/i18n/navigation';
 import { displayName } from '@/lib/display-name';
-import { getAuth } from '@/server/auth/auth';
+import { mapOAuthErrorCode } from '@/lib/oauth-error';
+import { getAuth, isGoogleOAuthConfigured } from '@/server/auth/auth';
 import { signOutAction } from '@/server/auth/actions';
 import { currentUser } from '@/server/auth/session';
 import { currentAccess } from '@/server/auth/request-scope';
+import { getAuthProviders } from '@/server/auth/service';
 import { listPendingInvitations } from '@/server/auth/staff';
 import { listMyInstitutions } from '@/server/tenants/signup';
 
 // Minimal protected page: proves login end to end. The real workspace arrives with tenancy (P2-S02).
-export default async function MePage({ params }: { params: Promise<{ locale: string }> }) {
+export default async function MePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<{ google?: string | string[]; error?: string | string[] }>;
+}) {
   const { locale } = await params;
   const user = await currentUser();
   if (!user) redirect({ href: '/login', locale });
   if (user!.mustChangePassword) redirect({ href: '/change-password', locale });
+  const sp = await searchParams;
+  const linkedBanner = (Array.isArray(sp.google) ? sp.google[0] : sp.google) === 'linked';
+  const oauthError = mapOAuthErrorCode(sp.error);
+  const googleEnabled = isGoogleOAuthConfigured();
   const t = await getTranslations('me');
   const tt = await getTranslations('tenant');
   const lang = locale === 'en' ? 'en' : 'bn';
   const db = getAuth().db;
-  const [institutions, invitations, access] = await Promise.all([
+  const [institutions, invitations, access, providers] = await Promise.all([
     listMyInstitutions(db, user!.id),
     listPendingInvitations(db, user!.id),
     currentAccess(),
+    getAuthProviders(db, user!.id),
   ]);
   return (
     <main className="mx-auto flex min-h-[calc(100dvh-3.5rem)] max-w-md flex-col gap-5 p-5 sm:p-6">
@@ -42,7 +56,17 @@ export default async function MePage({ params }: { params: Promise<{ locale: str
         {user!.email && (<><dt className="text-slate-500">{t('email')}</dt><dd data-testid="me-email" className="font-medium break-all">{user!.email}</dd></>)}
       </dl>
         {!access && <EditProfile name={user!.name} />}
-        {!access && <ChangeOwnPassword />}
+        {!access && providers.hasCredential && <ChangeOwnPassword />}
+        {!access && googleEnabled && (
+          <ConnectedAccounts
+            locale={lang}
+            hasGoogle={providers.hasGoogle}
+            hasCredential={providers.hasCredential}
+            allowGoogleLink={providers.allowGoogleLink}
+            linkedBanner={linkedBanner}
+            oauthError={oauthError}
+          />
+        )}
       </section>
       <InvitationsList locale={lang} initialInvitations={invitations} />
       <section>

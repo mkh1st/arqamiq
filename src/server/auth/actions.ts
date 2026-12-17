@@ -6,7 +6,7 @@ import { getLocale } from 'next-intl/server';
 import { redirect } from '@/i18n/navigation';
 import { getAuth } from './auth';
 import { landingFor } from '@/server/tenants/signup';
-import { changePassword, signIn, signOut, signUp, updateOwnProfile } from './service';
+import { changePassword, signIn, signOut, signUp, unlinkGoogleAccount, updateOwnProfile, type UnlinkGoogleResult } from './service';
 import { accessCookie, endAccess } from './impersonation-store';
 import { currentUser } from './session';
 import { respondToInvitation } from './staff';
@@ -173,5 +173,17 @@ export async function respondInvitationAction(
     const locale = await getLocale();
     revalidatePath(`/${locale}`, 'layout');
   }
+  return res;
+}
+
+export type UnlinkGoogleState = UnlinkGoogleResult | null;
+
+export async function unlinkGoogleAction(): Promise<UnlinkGoogleState> {
+  const user = await currentUser();
+  if (!user || user.mustChangePassword || (await cookies()).has(accessCookie)) return 'forbidden';
+  const d = deps();
+  if (!d) return 'failed';
+  const res = await unlinkGoogleAccount({ ...d, headers: await headers() }, user.id);
+  if (res === 'unlinked') revalidatePath(`/${await getLocale()}/me`);
   return res;
 }

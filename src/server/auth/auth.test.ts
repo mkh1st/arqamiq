@@ -10,9 +10,10 @@ import { drizzle } from 'drizzle-orm/libsql';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrateDb } from '@/db/migrate';
 import * as schema from '@/db/schema';
-import { createAuth, readAuthEnv } from './auth';
+import { mapOAuthErrorCode } from '@/lib/oauth-error';
+import { createAuth, isGoogleOAuthConfigured, readAuthEnv } from './auth';
 import { hitLimit, resetLimit } from './limiter';
-import { getUser, signIn, signOut, signUp, LIMITS, type AuthDeps } from './service';
+import { getAuthProviders, getUser, signIn, signOut, signUp, unlinkGoogleAccount, LIMITS, type AuthDeps } from './service';
 
 type Db = AuthDeps['db'];
 const SECRET = 'test-secret-test-secret-test-secret-1234';
@@ -46,8 +47,9 @@ afterAll(async () => {
   try { rmSync(dir, { recursive: true, force: true }); } catch { /* temp dir: the OS cleans it */ }
 });
 
-it('routes password changes through the application action', () => {
+it('routes password changes and provider unlinking through application actions', () => {
   expect(auth.options.disabledPaths).toContain('/change-password');
+  expect(auth.options.disabledPaths).toContain('/unlink-account');
 });
 
 describe('sign up', () => {
@@ -432,7 +434,149 @@ describe('readAuthEnv (fail closed)', () => {
   });
   it('development may use a local file DB and localhost, but still needs a secret of 32+ chars', () => {
     const dev = { NODE_ENV: 'development', BETTER_AUTH_SECRET: 'y'.repeat(32) };
-    expect(readAuthEnv(dev)).toMatchObject({ baseURL: 'http://localhost:3000', databaseUrl: 'file:./local.db' });
+    expect(readAuthEnv(dev)).toMatchObject({ baseURL: 'http://localhost:3000', databaseUrl: 'file:./local.db', google: undefined });
     expect(() => readAuthEnv({ NODE_ENV: 'development' })).toThrow(/BETTER_AUTH_SECRET/);
+  });
+
+  it('requires both Google OAuth env vars together (fail closed on partial config)', () => {
+    const partialA = { ...ok, NODE_ENV: 'production', GOOGLE_CLIENT_ID: 'cid' };
+    const partialB = { ...ok, NODE_ENV: 'production', GOOGLE_CLIENT_SECRET: 'csec' };
+    expect(() => readAuthEnv(partialA)).toThrow(/GOOGLE_CLIENT_ID/);
+    expect(() => readAuthEnv(partialB)).toThrow(/GOOGLE_CLIENT_SECRET/);
+    expect(isGoogleOAuthConfigured(partialA)).toBe(false);
+    expect(isGoogleOAuthConfigured(partialB)).toBe(false);
+    expect(isGoogleOAuthConfigured({ ...partialA, GOOGLE_CLIENT_SECRET: 'csec' })).toBe(true);
+    expect(readAuthEnv({ ...partialA, GOOGLE_CLIENT_SECRET: ' csec ' }).google).toEqual({
+      clientId: 'cid',
+      clientSecret: 'csec',
+    });
+  });
+});
+
+describe('Google OAuth configuration, guards, and /me linking', () => {
+  it('starts PKCE + state Google auth flow, enforces CSRF, and disables raw unlink-account', async () => {
+    const googleAuth = createAuth({
+      db,
+      secret: SECRET,
+      baseURL: 'http://localhost:3000',
+      nextCookies: false,
+      google: { clientId: 'test-google-cid', clientSecret: 'test-google-csec' },
+    });
+
+    const call = (p: string, init: RequestInit = {}) =>
+      googleAuth.handler(new Request(`http://localhost:3000/api/auth${p}`, {
+        ...init,
+        headers: { 'content-type': 'application/json', origin: 'http://localhost:3000', 'x-forwarded-for': ip(), ...(init.headers as Record<string, string>) },
+      }));
+
+    const res = await call('/sign-in/social', {
+      method: 'POST',
+      body: JSON.stringify({ provider: 'google', callbackURL: '/bn/login', errorCallbackURL: '/bn/login' }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as { url: string; redirect: boolean };
+    expect(body.redirect).toBe(true);
+    const authUrl = new URL(body.url);
+    expect(authUrl.origin).toBe('https://accounts.google.com');
+    expect(authUrl.searchParams.get('client_id')).toBe('test-google-cid');
+    expect(authUrl.searchParams.get('redirect_uri')).toBe('http://localhost:3000/api/auth/callback/google');
+    expect(authUrl.searchParams.get('prompt')).toBe('select_account');
+    expect(authUrl.searchParams.get('code_challenge_method')).toBe('S256');
+    expect(authUrl.searchParams.get('state')).toBeTruthy();
+
+    // Cross-origin CSRF attempt (with cookie) and untrusted callbackURL (open redirect) are rejected.
+    const csrf = await call('/sign-in/social', {
+      method: 'POST',
+      body: JSON.stringify({ provider: 'google', callbackURL: '/bn/login' }),
+      headers: { cookie: 'aq.session_token=x', origin: 'https://evil.example' },
+    });
+    expect(csrf.status).toBeGreaterThanOrEqual(400);
+
+    const openRedirect = await call('/sign-in/social', {
+      method: 'POST',
+      body: JSON.stringify({ provider: 'google', callbackURL: 'https://evil.example/steal' }),
+    });
+    expect(openRedirect.status).toBeGreaterThanOrEqual(400);
+
+    // Raw unlink-account is closed so unlinking always checks credential presence + writes audit row.
+    expect((await call('/unlink-account', { method: 'POST', body: JSON.stringify({ accountId: 'x' }) })).status).toBe(404);
+  });
+
+  it('keeps requireLocalEmailVerified=true to block pre-registration takeover, and blocks Super Admin & inactive users', async () => {
+    const googleAuth = createAuth({
+      db,
+      secret: SECRET,
+      baseURL: 'http://localhost:3000',
+      nextCookies: false,
+      google: { clientId: 'cid', clientSecret: 'csec' },
+    });
+
+    expect(googleAuth.options.account?.accountLinking).toMatchObject({
+      enabled: true,
+      requireLocalEmailVerified: true,
+      allowDifferentEmails: true,
+    });
+
+    const suAdmin = await signUp(deps(), { name: 'Super Admin', identifier: `sa-${++n}@example.com`, password: GOOD });
+    if (!suAdmin.ok) throw new Error('setup');
+    await client.execute({ sql: 'UPDATE users SET is_super_admin = 1 WHERE id = ?', args: [suAdmin.user.id] });
+
+    const suInactive = await signUp(deps(), { name: 'Inactive Staff', identifier: `in-${++n}@example.com`, password: GOOD });
+    if (!suInactive.ok) throw new Error('setup');
+    await client.execute({ sql: 'UPDATE users SET is_active = 0 WHERE id = ?', args: [suInactive.user.id] });
+
+    const suActive = await signUp(deps(), { name: 'Active Staff', identifier: `ok-${++n}@example.com`, password: GOOD });
+    if (!suActive.ok) throw new Error('setup');
+
+    const validate = googleAuth.options.user?.validateUserInfo;
+    expect(validate).toBeDefined();
+    expect(await validate!({ user: { id: suAdmin.user.id, email: suAdmin.user.email! }, source: { action: 'sign-in', method: 'oauth', oauth: { providerId: 'google' } } })).toEqual({ error: 'OAUTH_FORBIDDEN' });
+    expect(await validate!({ user: { id: suInactive.user.id, email: suInactive.user.email! }, source: { action: 'link-account', method: 'oauth', oauth: { providerId: 'google' } } })).toEqual({ error: 'OAUTH_FORBIDDEN' });
+    expect(await validate!({ user: { id: 'x', email: '+8801712345678@phone.arqamiq.app' }, source: { action: 'create-user', method: 'oauth', oauth: { providerId: 'google' } } })).toEqual({ error: 'OAUTH_FORBIDDEN' });
+    expect(await validate!({ user: { id: suActive.user.id, email: suActive.user.email! }, source: { action: 'sign-in', method: 'oauth', oauth: { providerId: 'google' } } })).toBeUndefined();
+
+    const sessionBefore = googleAuth.options.databaseHooks?.session?.create?.before;
+    expect(sessionBefore).toBeDefined();
+    expect(await sessionBefore!({ userId: suAdmin.user.id } as never, { path: '/callback/:id' } as never)).toBe(false);
+    expect(await sessionBefore!({ userId: suInactive.user.id } as never, { path: '/callback/:id' } as never)).toBe(false);
+    expect(await sessionBefore!({ userId: suActive.user.id } as never, { path: '/callback/:id' } as never)).toBeUndefined();
+  });
+
+  it('unlinks Google only when a credential exists, audits it, and maps OAuth errors safely', async () => {
+    // 1) Google-only user (no credential row) cannot unlink Google.
+    const googleOnlyId = `u-gonly-${++n}`;
+    const now = Date.now();
+    await client.execute({
+      sql: 'INSERT INTO users (id,name,email,email_verified,is_super_admin,is_active,created_at,updated_at) VALUES (?,?,?,1,0,1,?,?)',
+      args: [googleOnlyId, 'Google Only', `gonly${n}@gmail.com`, now, now],
+    });
+    await client.execute({
+      sql: 'INSERT INTO auth_accounts (id,account_id,provider_id,user_id,created_at,updated_at) VALUES (?,?,?,?,?,?)',
+      args: [`acc-g-${n}`, `sub-${n}`, 'google', googleOnlyId, now, now],
+    });
+
+    expect(await getAuthProviders(db, googleOnlyId)).toEqual({ hasCredential: false, hasGoogle: true, allowGoogleLink: true });
+    expect(await unlinkGoogleAccount({ ...deps(), client }, googleOnlyId)).toBe('no_password');
+    expect((await rows('SELECT id FROM auth_accounts WHERE user_id = ?', [googleOnlyId])).length).toBe(1);
+
+    // 2) User with both credential and Google can unlink Google, leaving an audit row.
+    const m = mobile();
+    const both = await signUp(deps(), { name: 'Both Auth', identifier: m, password: GOOD });
+    if (!both.ok) throw new Error('setup');
+    await client.execute({
+      sql: 'INSERT INTO auth_accounts (id,account_id,provider_id,user_id,created_at,updated_at) VALUES (?,?,?,?,?,?)',
+      args: [`acc-g-both-${n}`, `sub-both-${n}`, 'google', both.user.id, now, now],
+    });
+    expect(await getAuthProviders(db, both.user.id)).toEqual({ hasCredential: true, hasGoogle: true, allowGoogleLink: true });
+    expect(await unlinkGoogleAccount({ ...deps(), client }, both.user.id)).toBe('unlinked');
+    expect(await getAuthProviders(db, both.user.id)).toEqual({ hasCredential: true, hasGoogle: false, allowGoogleLink: true });
+    expect((await rows("SELECT action FROM audit_logs WHERE actor_user_id = ? AND action = 'auth.google.unlink'", [both.user.id])).length).toBe(1);
+    expect(await unlinkGoogleAccount({ ...deps(), client }, both.user.id)).toBe('not_linked');
+
+    // 3) Error mapper never reflects arbitrary untrusted strings.
+    expect(mapOAuthErrorCode('account_not_linked')).toBe('ACCOUNT_NOT_LINKED');
+    expect(mapOAuthErrorCode('OAUTH_FORBIDDEN')).toBe('OAUTH_FORBIDDEN');
+    expect(mapOAuthErrorCode('<script>alert(1)</script>')).toBe('OAUTH_FAILED');
+    expect(mapOAuthErrorCode(undefined)).toBeNull();
   });
 });

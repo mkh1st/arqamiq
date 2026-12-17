@@ -303,6 +303,19 @@
       "ACCOUNT_EXISTS": "An account already exists for this mobile/email. Please log in.",
       "RATE_LIMITED": "Too many attempts. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
       "SERVER_ERROR": "Something went wrong. Please try again in a moment."
+    },
+    "google": {
+      "or": "or",
+      "continue": "Continue with Google"
+    },
+    "oauthErrors": {
+      "ACCOUNT_NOT_LINKED": "An account with this email already exists. Log in with your password and link Google from My Account.",
+      "OAUTH_FORBIDDEN": "Google sign-in is not available for this account.",
+      "ACCESS_DENIED": "Google sign-in was cancelled.",
+      "ALREADY_LINKED_OTHER": "This Google account is already linked to another ArqamiQ account.",
+      "EMAIL_UNVERIFIED": "Your Google email address must be verified before signing in.",
+      "STATE_EXPIRED": "Your Google sign-in session expired. Please try again.",
+      "OAUTH_FAILED": "Could not complete Google sign-in. Please try again."
     }
   },
   "me": {
@@ -340,6 +353,25 @@
     "mobile": "Mobile",
     "email": "Email",
     "logout": "Log out",
+    "google": {
+      "title": "Google sign-in",
+      "connected": "Connected",
+      "notConnected": "Not connected",
+      "linkButton": "Link Google account",
+      "linking": "Connecting…",
+      "unlinkButton": "Disconnect Google",
+      "unlinking": "Disconnecting…",
+      "linkedBanner": "Your Google account is now linked for easy login.",
+      "linkFailed": "Could not start Google linking. Please try again.",
+      "onlyMethod": "Google is your only sign-in method. It cannot be disconnected.",
+      "unlinkResult": {
+        "unlinked": "Google account disconnected.",
+        "no_password": "Set a password before disconnecting Google.",
+        "not_linked": "Google is not linked to this account.",
+        "forbidden": "This action is unavailable in the current session.",
+        "failed": "Could not disconnect Google. Please try again."
+      }
+    },
     "institutions": "Your institutions",
     "noInstitutions": "You are not a member of any institution yet.",
     "createInstitution": "Create an institution",

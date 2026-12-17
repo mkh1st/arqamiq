@@ -13,9 +13,10 @@ function handler(method: 'GET' | 'POST') {
       const d = getAuth();
       const jar = await cookies();
       const id = jar.get(accessCookie)?.value;
-      if (id && method === 'POST') {
+      const pathname = new URL(req.url).pathname;
+      if (id && (method === 'POST' || pathname.startsWith('/api/auth/callback/'))) {
         const authOrigin = new URL(String(d.auth.options.baseURL)).origin;
-        if (new URL(req.url).pathname !== '/api/auth/sign-out' || req.headers.get('origin') !== authOrigin) {
+        if (method !== 'POST' || pathname !== '/api/auth/sign-out' || req.headers.get('origin') !== authOrigin) {
           return Response.json({ error: 'forbidden' }, { status: 403 });
         }
         try {

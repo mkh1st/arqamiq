@@ -309,3 +309,55 @@ test('expired staff session redirects on reload and after going back', async ({ 
   await expect(page).toHaveURL(/\/en\/login$/);
   await expect(field(page, 'password')).toBeVisible();
 });
+
+test('Google OAuth UI initiates PKCE authorization, renders localized errors, and supports /me linking', async ({ page }) => {
+  const violations = await watchViolations(page);
+
+  for (const path of ['/bn/login', '/en/signup']) {
+    await page.goto(path);
+    const btn = page.getByTestId('google-oauth-btn');
+    await expect(btn).toBeVisible();
+    const box = (await btn.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.width).toBeGreaterThanOrEqual(44);
+  }
+
+  // Intercept navigation to accounts.google.com so the test proves the real Better Auth POST + redirect without external network.
+  let capturedAuthUrl = '';
+  await page.route('https://accounts.google.com/**', async (route) => {
+    capturedAuthUrl = route.request().url();
+    await route.fulfill({ status: 200, contentType: 'text/plain', body: 'ok' });
+  });
+
+  await page.goto('/bn/login');
+  await page.getByTestId('google-oauth-btn').click();
+  await page.waitForURL(/https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth/);
+  const authUrl = new URL(capturedAuthUrl);
+  expect(authUrl.searchParams.get('client_id')).toBe('e2e-google-client-id');
+  expect(authUrl.searchParams.get('redirect_uri')).toBe('http://localhost:3101/api/auth/callback/google');
+  expect(authUrl.searchParams.get('code_challenge_method')).toBe('S256');
+  expect(authUrl.searchParams.get('state')).toBeTruthy();
+
+  // Localized OAuth errors on /login (including safe fallback for unknown codes).
+  await page.goto('/bn/login?error=account_not_linked');
+  await expect(page.getByTestId('oauth-alert')).toContainText('আমার অ্যাকাউন্ট');
+  await page.goto('/en/login?error=OAUTH_FORBIDDEN');
+  await expect(page.getByTestId('oauth-alert')).toContainText('not available');
+  await page.goto('/en/login?error=unexpected_xss_probe');
+  await expect(page.getByTestId('oauth-alert')).toContainText('Could not complete Google sign-in');
+  await expect(page.getByTestId('oauth-alert')).not.toContainText('unexpected_xss_probe');
+
+  // Signed-in user sees Google connection card on /me and can initiate linking.
+  const m = mobile();
+  await signUp(page, 'en', 'Link Tester', m);
+  await expect(page).toHaveURL(/\/en\/institution\/new$/);
+  await page.goto('/en/me');
+  await expect(page.getByTestId('connected-google-card')).toBeVisible();
+  await expect(page.getByTestId('google-link-status')).toHaveText('Not connected');
+  expect(await violations()).toEqual([]);
+
+  capturedAuthUrl = '';
+  await page.getByTestId('me-link-google-btn').click();
+  await page.waitForURL(/https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth/);
+  expect(capturedAuthUrl).toContain('https://accounts.google.com/o/oauth2/v2/auth');
+});

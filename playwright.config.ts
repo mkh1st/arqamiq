@@ -33,6 +33,8 @@ export default defineConfig({
       TURSO_DATABASE_URL: 'file:./e2e-auth.db',
       BETTER_AUTH_SECRET: 'e2e-only-secret-e2e-only-secret-0123456789',
       BETTER_AUTH_URL: `http://localhost:${PORT}`,
+      GOOGLE_CLIENT_ID: 'e2e-google-client-id',
+      GOOGLE_CLIENT_SECRET: 'e2e-google-client-secret',
       ENCRYPTION_KEY: Buffer.alloc(32).toString('base64'),
       R2_ACCOUNT_ID: 'e2e-only-account',
       R2_ACCESS_KEY_ID: 'e2e-only-access-key',
