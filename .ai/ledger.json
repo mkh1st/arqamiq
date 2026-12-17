@@ -4123,9 +4123,10 @@
       "completed_at": "2026-12-17T18:17:07.791Z",
       "notes": [
         "2026-12-18: Implemented per-book history, permanent closure and active-assignment late links. Migration 0019 adds append-only links. Voucher threshold remains the application default of 100,000 poisha, with a tenant.settings.voucherRequiredAbove override and no settings form.",
-        "2026-12-18: 100 focused Vitest tests and 155 ledger smoke checks passed. Production Chrome passed the register, posting, late link, verified return, reassignment and permanent closure journey at 360, 375 and 1280 px. Drizzle reported no further schema changes. Independent review and production migration/rollout remain open."
+        "2026-12-18: 100 focused Vitest tests and 155 ledger smoke checks passed. Production Chrome passed the register, posting, late link, verified return, reassignment and permanent closure journey at 360, 375 and 1280 px. Drizzle reported no further schema changes. Independent review and production migration/rollout remain open.",
+        "2026-12-18 review fixed: Updated completeBook/UI to honor delegated receipt_book.manage permissions; hardened rba_consistency, rb_terminal_status, and rbl_consistency triggers; marked receipt_book_links as LEDGER_OWNED and fixed linkReceiptPage error classification/race mapping; restricted readRegister non-viewAll member metadata to referenced IDs with mobile/email redacted; added receipt/donor path revalidation and explicit submit type; expanded smoke and unit tests."
       ],
-      "review_state": "pending"
+      "review_state": "fixed"
     }
   ],
   "last_saved": "2026-12-17T18:17:07Z",

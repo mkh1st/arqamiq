@@ -25,7 +25,7 @@ export default async function ReceiptBookLedgerPage({ params }: {
   const nameByMembership = new Map(register.members.map((row) => [row.membershipId, row.name]));
   const nameByUser = new Map(register.members.map((row) => [row.userId, row.name]));
   const pageRange = (from: number, to: number) => t('pageRange', { from: number.format(from), to: number.format(to) });
-  const canComplete = book.status === 'available' && ctx.writable && ctx.role !== 'collector' && can(ctx, 'receipt_book.manage');
+  const canComplete = book.status === 'available' && ctx.writable && can(ctx, 'receipt_book.manage');
 
   return (
     <main className="mx-auto grid w-full max-w-3xl gap-4 p-4 sm:p-6">

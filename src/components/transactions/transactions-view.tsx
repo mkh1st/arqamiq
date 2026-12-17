@@ -39,7 +39,7 @@ function LinkReceiptPageForm({ slug, entryId, onLinked }: {
     <label className="grid gap-1 text-sm font-medium">{t('linkPage')}
       <Input name="page" inputMode="numeric" maxLength={6} required />
     </label>
-    <Button disabled={pending} variant="outline">{pending ? t('saving') : t('linkSubmit')}</Button>
+    <Button type="submit" disabled={pending} variant="outline">{pending ? t('saving') : t('linkSubmit')}</Button>
     {error && <p role="alert" className="text-sm text-expense">{t(`linkResult.${error}`)}</p>}
   </form>;
 }

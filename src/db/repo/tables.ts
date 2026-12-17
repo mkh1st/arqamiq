@@ -64,6 +64,7 @@ export const LEDGER_OWNED: ReadonlySet<TenantTable> = new Set<TenantTable>([
   tables.ledgerAccounts,
   tables.receipts,
   tables.receiptSequences,
+  tables.receiptBookLinks,
   tables.pledgeAllocations,
   tables.interfundTransfers,
   tables.inventoryItems,

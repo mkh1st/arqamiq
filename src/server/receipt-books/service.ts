@@ -177,7 +177,6 @@ export async function returnBook(ctx: Ctx, deps: TenantDbDeps, raw: unknown) {
 }
 
 export async function completeBook(ctx: Ctx, deps: TenantDbDeps, raw: unknown) {
-  requireRole(ctx, 'cashier');
   requireCan(ctx, 'receipt_book.manage');
   assertWritable(ctx);
   const parsed = id.safeParse(raw);
@@ -202,12 +201,24 @@ export async function readRegister(ctx: Ctx, deps: TenantDbDeps, bookId?: string
     viewAll || bookId !== undefined ? undefined : eq(assignments.status, 'active'),
   ));
   const bookIds = [...new Set(rows.map((row) => row.bookId))];
-  const [visibleBooks, members, summaries] = await Promise.all([
+  const [visibleBooks, allMembers, summaries] = await Promise.all([
     viewAll ? db.select(books, bookId === undefined ? undefined : eq(books.id, bookId))
       : collectByIds(bookIds, (ids) => db.select(books, inArray(books.id, ids))),
     viewAll || bookId !== undefined ? db.listTenantMembers() : [],
     summarize(db, rows, can(ctx, 'report.all') ? undefined : ctx.user.id),
   ]);
+  const members = !viewAll && bookId !== undefined
+    ? (() => {
+        const referenced = new Set(rows.flatMap((row) => [
+          row.membershipId,
+          row.assignedBy,
+          ...(row.returnedBy ? [row.returnedBy] : []),
+        ]));
+        return allMembers
+          .filter((m) => referenced.has(m.membershipId) || referenced.has(m.userId))
+          .map((m) => ({ ...m, mobile: null, email: null }));
+      })()
+    : allMembers;
   return {
     viewAll, members,
     books: visibleBooks.sort((a, b) => a.bookNumber.localeCompare(b.bookNumber)).map((book) => ({

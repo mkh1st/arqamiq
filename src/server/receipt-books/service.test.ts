@@ -6,7 +6,7 @@ import { drizzle } from 'drizzle-orm/libsql';
 import { migrate } from 'drizzle-orm/libsql/migrator';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { migrateDb } from '@/db/migrate';
-import { resolveCtx } from '@/db/repo';
+import { createTenantDb, resolveCtx, tables } from '@/db/repo';
 import * as schema from '@/db/schema';
 import { linkReceiptPage } from '@/server/ledger/receipt-book-link';
 import { assignBook, completeBook, createBook, readRegister, returnBook } from './service';
@@ -16,7 +16,7 @@ const client = createClient({ url: `file:${join(dir, 'register.db').replaceAll('
 const db = drizzle(client, { schema });
 const deps = { client, db };
 const NOW = Date.now();
-const exec = (sql: string, args: (string | number)[] = []) => client.execute({ sql, args });
+const exec = (sql: string, args: (string | number | null)[] = []) => client.execute({ sql, args });
 
 async function user(userId: string) {
   const person = { id: userId, name: userId, email: `${userId}@example.com`, mobile: null, locale: 'en' as const };
@@ -180,4 +180,111 @@ it('limits late links to eligible staff, unused pages and active assignments', a
   expect((await readRegister(holder, deps, book!.id)).books[0]?.assignments[0]?.summary?.transactions.map(({ id }) => id)).toEqual(['link-own']);
   expect((await exec('SELECT slip_number, receipt_book_id FROM journal_entries WHERE id = ?', ['link-own'])).rows)
     .toEqual([{ slip_number: null, receipt_book_id: null }]);
+});
+
+it('enforces LEDGER_ONLY, PII redaction, error codes, reversal math and delegated completeBook', async () => {
+  const admin = await tenant('register-links-extra');
+  const other = await tenant('register-links-extra-other');
+  const holderUser = await user('link-extra-holder');
+  const outsiderUser = await user('link-extra-outsider');
+  await exec('UPDATE users SET mobile = ? WHERE id = ?', ['+8801711112222', holderUser.id]);
+  const holder = await member(admin.tenant.slug, holderUser, 'collector');
+  const outsider = await member(admin.tenant.slug, outsiderUser, 'collector');
+
+  await createBook(admin, deps, { bookNumber: 'EX-1', pageFrom: 1, pageTo: 10 });
+  await createBook(admin, deps, { bookNumber: 'EX-2', pageFrom: 11, pageTo: 20 });
+  const reg = await readRegister(admin, deps);
+  const book1 = reg.books.find((b) => b.bookNumber === 'EX-1')!;
+  const book2 = reg.books.find((b) => b.bookNumber === 'EX-2')!;
+  await assignBook(admin, deps, { bookId: book1.id, membershipId: holder.membership.id });
+
+  await exec(`INSERT INTO funds (id,tenant_id,code,name,is_restricted,allow_overdraft,is_active,sort_order,created_at,updated_at)
+    VALUES ('f-ex',?,'GF','General',0,0,1,1,?,?)`, [admin.tenant.id, NOW, NOW]);
+  await exec(`INSERT INTO heads (id,tenant_id,kind,code,name,scope,is_system,is_active,sort_order,created_at,updated_at)
+    VALUES ('h-ex',?,'income','DON','Donation','global',0,1,1,?,?)`, [admin.tenant.id, NOW, NOW]);
+  await exec(`INSERT INTO ledger_accounts (id,tenant_id,fund_id,type,head_id,key,name,balance,created_at)
+    VALUES ('la-ex-cash',?,'f-ex','asset_cash',NULL,'f-ex:asset_cash:-','Cash',0,?),
+           ('la-ex-inc',?,'f-ex','income','h-ex','f-ex:income:h-ex','Donation',0,?)`, [
+    admin.tenant.id, NOW, admin.tenant.id, NOW,
+  ]);
+  await exec(`INSERT INTO payment_methods (id,tenant_id,type,label,is_active,created_at) VALUES ('pm-cash',?,'cash','Cash',1,?)`, [admin.tenant.id, NOW]);
+
+  async function postWithLines(o: {
+    id: string;
+    type: string;
+    amount: number;
+    createdBy: string;
+    pm?: string | null;
+    reverses?: string | null;
+    reason?: string | null;
+    reverseOrder?: boolean;
+  }) {
+    await exec(`INSERT INTO journal_entries (id,tenant_id,type,entry_date,fiscal_year,fund_id,payment_method_id,amount,is_in_kind,reverses_entry_id,reversal_reason,idempotency_key,created_by,actor_user_id,created_at)
+      VALUES (?,?,?,'2026-12-18',2026,'f-ex',?,?,0,?,?,?,?,?,?)`, [
+      o.id, admin.tenant.id, o.type, o.pm ?? null, o.amount, o.reverses ?? null, o.reason ?? null, o.id, o.createdBy, o.createdBy, NOW,
+    ]);
+    const dr = o.reverseOrder ? ['la-ex-inc', 'h-ex'] : ['la-ex-cash', null];
+    const cr = o.reverseOrder ? ['la-ex-cash', null] : ['la-ex-inc', 'h-ex'];
+    await exec(`INSERT INTO journal_lines (id,tenant_id,entry_id,line_no,account_id,fund_id,head_id,debit,credit)
+      VALUES (?,?,?,1,?,'f-ex',?,?,0),(?,?,?,2,?,'f-ex',?,0,?)`, [
+      `${o.id}-1`, admin.tenant.id, o.id, dr[0]!, dr[1] ?? null, o.amount,
+      `${o.id}-2`, admin.tenant.id, o.id, cr[0]!, cr[1] ?? null, o.amount,
+    ]);
+    await exec("UPDATE journal_entries SET status='posted', posted_at=? WHERE id=?", [NOW, o.id]);
+  }
+
+  await postWithLines({ id: 'ex-inc', type: 'income', amount: 50000, createdBy: holder.user.id, pm: 'pm-cash' });
+  await postWithLines({ id: 'ex-trf', type: 'transfer', amount: 10000, createdBy: admin.user.id });
+  await postWithLines({ id: 'ex-rev-src', type: 'income', amount: 10000, createdBy: holder.user.id, pm: 'pm-cash' });
+  await postWithLines({ id: 'ex-rev-dst', type: 'reversal', amount: 10000, createdBy: admin.user.id, reverses: 'ex-rev-src', reason: 'err', reverseOrder: true });
+
+  await exec(`INSERT INTO journal_entries (id,tenant_id,type,entry_date,fiscal_year,amount,is_in_kind,slip_number,receipt_book_id,receipt_book_assignment_id,idempotency_key,created_by,actor_user_id,created_at)
+    VALUES ('ex-orig',?,'goods_receipt','2026-12-18',2026,0,1,'2',?,?,'ex-orig',?,?,?)`, [
+    admin.tenant.id, book1.id, (await readRegister(admin, deps, book1.id)).books[0]!.assignments[0]!.id, holder.user.id, holder.user.id, NOW,
+  ]);
+  await exec("UPDATE journal_entries SET status='posted', posted_at=? WHERE id='ex-orig'", [NOW]);
+
+  // Error classification: alreadyLinked, ineligible, forbidden
+  expect(await linkReceiptPage(holder, deps, { entryId: 'ex-orig', page: '3' })).toBe('alreadyLinked');
+  expect(await linkReceiptPage(admin, deps, { entryId: 'ex-trf', page: '3' })).toBe('ineligible');
+  expect(await linkReceiptPage(holder, deps, { entryId: 'ex-rev-src', page: '3' })).toBe('ineligible');
+  await expect(linkReceiptPage(other, deps, { entryId: 'ex-inc', page: '3' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  await expect(linkReceiptPage(outsider, deps, { entryId: 'ex-inc', page: '3' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+
+  // Late-linked cash income counts until reversed; reversed page stays permanently consumed
+  expect(await linkReceiptPage(holder, deps, { entryId: 'ex-inc', page: '4' })).toEqual({ page: 4, bookNumber: 'EX-1' });
+  expect((await readRegister(admin, deps, book1.id)).books[0]!.assignments[0]!.summary).toMatchObject({
+    amount: 50000,
+    pages: [2, 4],
+  });
+
+  await postWithLines({ id: 'ex-inc-rev', type: 'reversal', amount: 50000, createdBy: admin.user.id, reverses: 'ex-inc', reason: 'mistake', reverseOrder: true });
+
+  const afterRev = (await readRegister(admin, deps, book1.id)).books[0]!.assignments[0]!;
+  expect(afterRev.summary).toMatchObject({ amount: 0, pages: [2, 4] });
+  expect(await linkReceiptPage(admin, deps, { entryId: 'ex-inc', page: '5' })).toBe('alreadyLinked');
+  await postWithLines({ id: 'ex-inc2', type: 'income', amount: 1000, createdBy: holder.user.id, pm: 'pm-cash' });
+  expect(await linkReceiptPage(holder, deps, { entryId: 'ex-inc2', page: '4' })).toBe('used');
+
+  // Non-viewAll ledger read returns only referenced members with redacted mobile/email
+  const holderView = await readRegister(holder, deps, book1.id);
+  expect(holderView.members.map((m) => m.userId).sort()).toEqual([admin.user.id, holder.user.id].sort());
+  for (const m of holderView.members) {
+    expect(m.mobile).toBeNull();
+    expect(m.email).toBeNull();
+  }
+
+  // LEDGER_OWNED rejects non-ledgerWriter inserts into receipt_book_links
+  await expect(
+    createTenantDb(admin, deps).write((tx) => tx.insert(tables.receiptBookLinks, {
+      id: 'bad-direct-link', entryId: 'ex-inc2', bookId: book1.id, assignmentId: afterRev.id, page: 5, linkedBy: admin.user.id,
+    })),
+  ).rejects.toMatchObject({ code: 'LEDGER_ONLY' });
+
+  // Delegated collector with receipt_book.manage can complete an available book
+  await expect(completeBook(holder, deps, book2.id)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  await exec(`INSERT INTO role_permissions (id,tenant_id,role,capability,allowed,unconditional,updated_by,updated_at)
+    VALUES ('rp-col-rb',?,'collector','receipt_book.manage',1,1,?,?)`, [admin.tenant.id, admin.user.id, NOW]);
+  const delegatedHolder = await resolveCtx(db, { ...holderUser, mobile: '+8801711112222' }, admin.tenant.slug);
+  expect(await completeBook(delegatedHolder!, deps, book2.id)).toBe('completed');
 });

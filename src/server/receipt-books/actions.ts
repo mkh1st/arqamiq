@@ -17,6 +17,8 @@ export async function linkReceiptPageAction(slug: string, entryId: string, form:
       revalidatePath(`${prefix}/transactions`);
       revalidatePath(`${prefix}/receipt-books`);
       revalidatePath('/[locale]/(app)/t/[slug]/cash-receipt-book-ledger/[bookId]', 'page');
+      revalidatePath('/[locale]/(app)/t/[slug]/receipts/[id]', 'page');
+      revalidatePath('/[locale]/(app)/t/[slug]/donors/[id]', 'page');
     }
     return result;
   } catch (error) {

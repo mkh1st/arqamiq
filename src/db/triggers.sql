@@ -391,6 +391,7 @@ BEGIN
     JOIN memberships m ON m.id = NEW.membership_id AND m.tenant_id = b.tenant_id
     JOIN memberships actor ON actor.user_id = NEW.assigned_by AND actor.tenant_id = b.tenant_id
     WHERE b.id = NEW.book_id AND b.tenant_id = NEW.tenant_id
+      AND b.status <> 'completed'
       AND NEW.page_from >= b.page_from AND NEW.page_to = b.page_to
       AND m.status = 'active' AND actor.status = 'active'
   );
@@ -460,7 +461,7 @@ BEGIN
     JOIN memberships actor ON actor.user_id = NEW.linked_by AND actor.tenant_id = a.tenant_id
     WHERE e.id = NEW.entry_id AND e.tenant_id = a.tenant_id AND e.status = 'posted'
       AND e.type IN ('income', 'expense', 'goods_receipt') AND e.receipt_book_id IS NULL
-      AND NOT EXISTS (SELECT 1 FROM journal_entries r WHERE r.reverses_entry_id = e.id AND r.status = 'posted')
+      AND NOT EXISTS (SELECT 1 FROM journal_entries r WHERE r.reverses_entry_id = e.id AND r.tenant_id = e.tenant_id AND r.status = 'posted')
       AND b.id = NEW.book_id AND b.status = 'assigned' AND a.status = 'active' AND holder.status = 'active'
       AND actor.status = 'active' AND NEW.page BETWEEN a.page_from AND a.page_to
       AND (actor.role IN ('inst_admin', 'cashier') OR (actor.id = holder.id AND e.created_by = actor.user_id))
@@ -480,5 +481,9 @@ BEGIN SELECT RAISE(ABORT, 'LEDGER:POSTED_IMMUTABLE'); END;
 
 DROP TRIGGER IF EXISTS rb_terminal_status;
 CREATE TRIGGER rb_terminal_status BEFORE UPDATE OF status ON receipt_books
-WHEN OLD.status = 'completed' AND NEW.status <> 'completed'
+WHEN (OLD.status = 'completed' AND NEW.status <> 'completed')
+  OR (NEW.status = 'completed' AND EXISTS (
+    SELECT 1 FROM receipt_book_assignments a
+    WHERE a.tenant_id = OLD.tenant_id AND a.book_id = OLD.id AND a.status = 'active'
+  ))
 BEGIN SELECT RAISE(ABORT, 'LEDGER:RECEIPT_BOOK_INVALID'); END;

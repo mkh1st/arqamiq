@@ -570,8 +570,21 @@ await expectErr('late link cannot reuse a reversed entry’s page', 'LEDGER:RECE
 await expectErr('late link must fall within the active assignment', 'LEDGER:RECEIPT_BOOK_INVALID', [linkExpense(100)]);
 await expectOk('late expense link consumes a page without rewriting the entry', [linkExpense(106, 'u_cash')]);
 await expectErr('late links are immutable', 'LEDGER:POSTED_IMMUTABLE', ["UPDATE receipt_book_links SET page=107 WHERE id='late-expense'"]);
+await expectErr('late links cannot be deleted', 'LEDGER:POSTED_IMMUTABLE', ["DELETE FROM receipt_book_links WHERE id='late-expense'"]);
 await expectErr('posting cannot reuse a late-linked page', 'LEDGER:RECEIPT_PAGE_ALREADY_USED', bookEntry({ slip: '106' }, [
   ['a_gf_cash', 'GF', null, 5000, 0], ['a_gf_don', 'GF', 'h_don', 0, 5000]]));
+
+await expectOk('unlinked income posts and reverses before late-link attempt', [
+  ...bookEntry({ id: 'je_rb_unlinked', slip: null, bookId: null, assignmentId: null }, [
+    ['a_gf_cash', 'GF', null, 5000, 0], ['a_gf_don', 'GF', 'h_don', 0, 5000]]),
+  ...bookEntry({ id: 'je_rb_unlinked_rev', type: 'reversal', reverses: 'je_rb_unlinked', slip: null, bookId: null, assignmentId: null }, [
+    ['a_gf_don', 'GF', 'h_don', 5000, 0], ['a_gf_cash', 'GF', null, 0, 5000]]),
+]);
+await expectErr('late link rejects reversed entry', 'LEDGER:RECEIPT_BOOK_INVALID', [{
+  sql: `INSERT INTO receipt_book_links (id,tenant_id,entry_id,book_id,assignment_id,page,linked_by,created_at)
+        VALUES ('late-reversed','t1','je_rb_unlinked','rb_01','rba_01',107,'u_admin',?)`,
+  args: [now],
+}]);
 
 // Return rba_01 at page 120 and reassign 121..150 to u_cash (m2)
 await run([
@@ -589,6 +602,29 @@ await expectErr('new holder cannot use page <= 120', 'LEDGER:RECEIPT_BOOK_INVALI
 await expectOk('new holder can use reassigned page 121', bookEntry({
   id: 'je_rb_121', createdBy: 'u_cash', slip: '121', bookId: 'rb_01', assignmentId: 'rba_02',
 }, [['a_gf_cash', 'GF', null, 5000, 0], ['a_gf_don', 'GF', 'h_don', 0, 5000]]));
+
+await expectOk('unlinked income posts for returned-assignment late-link guard', bookEntry({
+  id: 'je_rb_late_after_ret', slip: null, bookId: null, assignmentId: null,
+}, [['a_gf_cash', 'GF', null, 5000, 0], ['a_gf_don', 'GF', 'h_don', 0, 5000]]));
+await expectErr('late link rejects returned assignment', 'LEDGER:RECEIPT_BOOK_INVALID', [{
+  sql: `INSERT INTO receipt_book_links (id,tenant_id,entry_id,book_id,assignment_id,page,linked_by,created_at)
+        VALUES ('late-returned','t1','je_rb_late_after_ret','rb_01','rba_01',108,'u_admin',?)`,
+  args: [now],
+}]);
+await expectErr('book cannot close permanently while an assignment is active', 'LEDGER:RECEIPT_BOOK_INVALID', [
+  `UPDATE receipt_books SET status='completed', updated_at=${now} WHERE id='rb_01'`,
+]);
+await expectOk('returning active assignment allows permanent book closure', [
+  `UPDATE receipt_book_assignments SET status='returned', amount_collected=5000, last_used_page=121, returned_by='u_admin', returned_at=${now} WHERE id='rba_02'`,
+  `UPDATE receipt_books SET status='completed', updated_at=${now} WHERE id='rb_01'`,
+]);
+await expectErr('completed book cannot reopen', 'LEDGER:RECEIPT_BOOK_INVALID', [
+  `UPDATE receipt_books SET status='available', updated_at=${now} WHERE id='rb_01'`,
+]);
+await expectErr('completed book cannot receive a new assignment', 'LEDGER:RECEIPT_BOOK_INVALID', [
+  `INSERT INTO receipt_book_assignments (id,tenant_id,book_id,membership_id,page_from,page_to,status,assigned_by,assigned_at)
+   VALUES ('rba_03','t1','rb_01','m2',122,150,'active','u_admin',${now})`,
+]);
 
 console.log('\nRole permissions triggers');
 await expectOk('inst_admin inserts grantable role_permission override', [
