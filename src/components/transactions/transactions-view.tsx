@@ -2,9 +2,10 @@
 
 import { Calendar, Eye, FileText, Loader2, Paperclip, RotateCcw, Search } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useId, useRef, useState, useTransition } from 'react';
+import { useActionState, useCallback, useEffect, useId, useRef, useState, useTransition } from 'react';
 import { BottomSheet } from '@/components/layout/bottom-sheet';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Money, type MoneyKind } from '@/components/ui/money';
 import { EmptyState, ErrorState, SkeletonList } from '@/components/ui/states';
 import { newIdempotencyKey } from '@/components/entry/entry-helpers';
@@ -17,9 +18,31 @@ import { trimText } from '@/lib/text';
 import { cn } from '@/lib/utils';
 import { loadMoreTransactionsAction, reverseEntryAction } from '@/server/ledger/actions';
 import { LEDGER_ERROR_CODES, type LedgerErrorCode } from '@/server/ledger/error-codes';
+import { linkReceiptPageAction } from '@/server/receipt-books/actions';
 import type { TransactionFilterOptions, TransactionItemDto, TransactionsPageDto } from '@/server/ledger/transactions';
 
 const KNOWN_ERRORS: ReadonlySet<string> = new Set(LEDGER_ERROR_CODES);
+
+function LinkReceiptPageForm({ slug, entryId, onLinked }: {
+  slug: string;
+  entryId: string;
+  onLinked: (page: number, bookNumber: string) => void;
+}) {
+  const t = useTranslations('receiptBooks');
+  const [error, submit, pending] = useActionState(async (_: string | null, form: FormData) => {
+    const result = await linkReceiptPageAction(slug, entryId, form);
+    if (typeof result === 'string') return result;
+    onLinked(result.page, result.bookNumber);
+    return null;
+  }, null);
+  return <form action={submit} className="grid gap-2 rounded-lg border p-3">
+    <label className="grid gap-1 text-sm font-medium">{t('linkPage')}
+      <Input name="page" inputMode="numeric" maxLength={6} required />
+    </label>
+    <Button disabled={pending} variant="outline">{pending ? t('saving') : t('linkSubmit')}</Button>
+    {error && <p role="alert" className="text-sm text-expense">{t(`linkResult.${error}`)}</p>}
+  </form>;
+}
 
 export type TxDateRangePreset = 'all' | 'today' | 'month' | 'year' | 'custom';
 
@@ -295,7 +318,7 @@ export function TransactionsView({
           isReversed: false,
           canReverse: false,
         };
-        const updated = prev.map((row) => (row.id === revTarget.id ? { ...row, isReversed: true, canReverse: false } : row));
+        const updated = prev.map((row) => (row.id === revTarget.id ? { ...row, isReversed: true, canReverse: false, canLinkReceiptPage: false } : row));
         return initialFilters.search ? updated : [revRow, ...updated.filter((r) => r.id !== revRow.id)];
       });
       setRevTarget(null);
@@ -847,6 +870,12 @@ export function TransactionsView({
               )}
             </dl>
 
+            {detailTarget.canLinkReceiptPage && <LinkReceiptPageForm key={detailTarget.id} slug={slug} entryId={detailTarget.id}
+              onLinked={(page, bookNumber) => {
+                const update = { slipNumber: String(page), receiptBookNumber: bookNumber, canLinkReceiptPage: false };
+                setItems((items) => items.map((item) => item.id === detailTarget.id ? { ...item, ...update } : item));
+                setDetailTarget((item) => item?.id === detailTarget.id ? { ...item, ...update } : item);
+              }} />}
             {detailTarget.attachments.length > 0 && (
               <div className="flex flex-col gap-2 border-t border-slate-100 pt-3">
                 <span className="text-xs font-semibold text-slate-600">{t('details.attachments')}</span>

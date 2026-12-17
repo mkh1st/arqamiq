@@ -8,7 +8,8 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { migrateDb } from '@/db/migrate';
 import { resolveCtx } from '@/db/repo';
 import * as schema from '@/db/schema';
-import { assignBook, createBook, readRegister, returnBook } from './service';
+import { linkReceiptPage } from '@/server/ledger/receipt-book-link';
+import { assignBook, completeBook, createBook, readRegister, returnBook } from './service';
 
 const dir = mkdtempSync(join(tmpdir(), 'aq-receipt-books-'));
 const client = createClient({ url: `file:${join(dir, 'register.db').replaceAll('\\', '/')}` });
@@ -142,4 +143,41 @@ it('returns an untouched book without consuming a page', async () => {
     status: 'assigned',
     assignments: [{ lastUsedPage: null, status: 'returned', pageFrom: 1 }, { pageFrom: 1, status: 'active' }],
   });
+});
+
+it('limits late links to eligible staff, unused pages and active assignments', async () => {
+  const admin = await tenant('register-links');
+  const other = await tenant('register-links-other');
+  const holder = await member(admin.tenant.slug, await user('link-holder'), 'collector');
+  const outsider = await member(admin.tenant.slug, await user('link-outsider'), 'collector');
+  await createBook(admin, deps, { bookNumber: 'LINKS', pageFrom: 20, pageTo: 25 });
+  const [book] = (await readRegister(admin, deps)).books;
+  await assignBook(admin, deps, { bookId: book!.id, membershipId: holder.membership.id });
+  expect(await completeBook(admin, deps, book!.id)).toBe('bookUnavailable');
+
+  async function goods(id: string, createdBy: string) {
+    await exec(`INSERT INTO journal_entries (id,tenant_id,type,entry_date,fiscal_year,amount,is_in_kind,idempotency_key,created_by,actor_user_id,created_at)
+      VALUES (?,?,'goods_receipt','2026-12-18',2026,0,1,?,?,?,?)`, [id, admin.tenant.id, id, createdBy, createdBy, NOW]);
+    await exec("UPDATE journal_entries SET status='posted', posted_at=? WHERE id=?", [NOW, id]);
+  }
+
+  await goods('link-own', holder.user.id);
+  await goods('link-other', outsider.user.id);
+  await goods('link-unassigned', admin.user.id);
+  await expect(linkReceiptPage(other, deps, { entryId: 'link-own', page: '20' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  await expect(linkReceiptPage(outsider, deps, { entryId: 'link-own', page: '20' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  expect(await linkReceiptPage(outsider, deps, { entryId: 'link-other', page: '20' })).toBe('outside');
+  expect(await linkReceiptPage(holder, deps, { entryId: 'link-own', page: '২০' })).toEqual({ page: 20, bookNumber: 'LINKS' });
+  expect(await linkReceiptPage(admin, deps, { entryId: 'link-other', page: '20' })).toBe('used');
+  expect(await linkReceiptPage(admin, deps, { entryId: 'link-other', page: '21' })).toEqual({ page: 21, bookNumber: 'LINKS' });
+  const [assignment] = (await readRegister(admin, deps, book!.id)).books[0]!.assignments;
+  expect(assignment?.summary?.pages).toEqual([20, 21]);
+  expect(await returnBook(admin, deps, { assignmentId: assignment!.id, lastUsedPage: 21, verification: assignment!.verification })).toBe('returned');
+  expect(await completeBook(admin, deps, book!.id)).toBe('completed');
+  expect(await linkReceiptPage(admin, deps, { entryId: 'link-unassigned', page: '22' })).toBe('outside');
+  expect(await assignBook(admin, deps, { bookId: book!.id, membershipId: holder.membership.id })).toBe('bookUnavailable');
+  expect((await readRegister(outsider, deps, book!.id)).books).toEqual([]);
+  expect((await readRegister(holder, deps, book!.id)).books[0]?.assignments[0]?.summary?.transactions.map(({ id }) => id)).toEqual(['link-own']);
+  expect((await exec('SELECT slip_number, receipt_book_id FROM journal_entries WHERE id = ?', ['link-own'])).rows)
+    .toEqual([{ slip_number: null, receipt_book_id: null }]);
 });

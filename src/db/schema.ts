@@ -528,6 +528,21 @@ export const journalEntries = sqliteTable(
   ],
 );
 
+export const receiptBookLinks = sqliteTable('receipt_book_links', {
+  id: id(),
+  tenantId: tenantId(),
+  entryId: text('entry_id').notNull().references(() => journalEntries.id),
+  bookId: text('book_id').notNull().references(() => receiptBooks.id),
+  assignmentId: text('assignment_id').notNull().references(() => receiptBookAssignments.id),
+  page: integer('page').notNull(),
+  linkedBy: text('linked_by').notNull().references(() => users.id),
+  createdAt: createdAt(),
+}, (t) => [
+  uniqueIndex('rbl_entry_uq').on(t.entryId),
+  uniqueIndex('rbl_page_uq').on(t.tenantId, t.bookId, t.page),
+  index('rbl_assignment_idx').on(t.tenantId, t.assignmentId),
+]);
+
 export const journalLines = sqliteTable(
   'journal_lines',
   {

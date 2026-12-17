@@ -69,7 +69,9 @@ export async function findReceiptBookDriftForTenants(db: Db, tenantIds: readonly
         COALESCE((SELECT SUM(e.amount)
           FROM journal_entries e
           JOIN payment_methods pm ON pm.id = e.payment_method_id AND pm.tenant_id = e.tenant_id
-          WHERE e.tenant_id = a.tenant_id AND e.receipt_book_assignment_id = a.id
+          WHERE e.tenant_id = a.tenant_id AND (e.receipt_book_assignment_id = a.id OR e.id IN (
+            SELECT l.entry_id FROM receipt_book_links l WHERE l.tenant_id = a.tenant_id AND l.assignment_id = a.id
+          ))
             AND e.status = 'posted' AND e.type = 'income' AND pm.type = 'cash'
             AND NOT EXISTS (SELECT 1 FROM journal_entries r WHERE r.reverses_entry_id = e.id
               AND r.tenant_id = e.tenant_id AND r.status = 'posted')

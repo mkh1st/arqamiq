@@ -558,6 +558,21 @@ await expectOk('reversing page-105 entry succeeds', bookEntry({
 await expectErr('reused page 105 remains blocked after reversal', 'UNIQUE constraint failed', bookEntry({ slip: '105' }, [
   ['a_gf_cash', 'GF', null, 5000, 0], ['a_gf_don', 'GF', 'h_don', 0, 5000]]));
 
+await expectOk('expense without a book posts before linking', bookEntry({
+  id: 'je_rb_expense', type: 'expense', slip: null, bookId: null, assignmentId: null,
+}, [['a_gf_food', 'GF', 'h_food', 5000, 0], ['a_gf_cash', 'GF', null, 0, 5000]]));
+const linkExpense = (page: number, actor = 'u_admin') => ({
+  sql: `INSERT INTO receipt_book_links (id,tenant_id,entry_id,book_id,assignment_id,page,linked_by,created_at)
+        VALUES ('late-expense','t1','je_rb_expense','rb_01','rba_01',?,?,?)`,
+  args: [page, actor, now],
+});
+await expectErr('late link cannot reuse a reversed entry’s page', 'LEDGER:RECEIPT_PAGE_ALREADY_USED', [linkExpense(105)]);
+await expectErr('late link must fall within the active assignment', 'LEDGER:RECEIPT_BOOK_INVALID', [linkExpense(100)]);
+await expectOk('late expense link consumes a page without rewriting the entry', [linkExpense(106, 'u_cash')]);
+await expectErr('late links are immutable', 'LEDGER:POSTED_IMMUTABLE', ["UPDATE receipt_book_links SET page=107 WHERE id='late-expense'"]);
+await expectErr('posting cannot reuse a late-linked page', 'LEDGER:RECEIPT_PAGE_ALREADY_USED', bookEntry({ slip: '106' }, [
+  ['a_gf_cash', 'GF', null, 5000, 0], ['a_gf_don', 'GF', 'h_don', 0, 5000]]));
+
 // Return rba_01 at page 120 and reassign 121..150 to u_cash (m2)
 await run([
   `UPDATE receipt_book_assignments SET status='returned', amount_collected=0, last_used_page=120, returned_by='u_admin', returned_at=${now} WHERE id='rba_01'`,

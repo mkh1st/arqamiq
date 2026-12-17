@@ -1,5 +1,21 @@
 {
   "receiptBooks": {
+    "pageTransaction": "Page {page} · {type} · {amount}",
+    "linkPage": "Cash receipt book page",
+    "linkSubmit": "Link page",
+    "linkResult": {
+      "invalid": "Enter a valid page number.",
+      "alreadyLinked": "This transaction already has a linked page.",
+      "ineligible": "This transaction cannot be linked.",
+      "outside": "Choose a page in an active assignment you can use.",
+      "used": "This page is already used.",
+      "forbidden": "You do not have permission to link this transaction.",
+      "failed": "Could not link the page. Try again."
+    },
+    "ledgerTitle": "Receipt book {book}",
+    "complete": "Close permanently",
+    "completeWarning": "Returned books can be closed even if pages remain. Closing is permanent and preserves the assignment and receipt history.",
+    "noAssignments": "This book has no assignments.",
     "title": "Cash receipt books",
     "empty": "No receipt books found.",
     "receiver": "Receiver",
@@ -12,6 +28,7 @@
     "return": "Verify return",
     "saving": "Saving…",
     "result": {
+      "completed": "The book is closed.",
       "assigned": "Receipt book assigned.",
       "returned": "Receipt book returned.",
       "invalid": "Check the book number and page range.",

@@ -11,6 +11,7 @@ import { updateReceiptBookAction } from '@/server/receipt-books/actions';
 
 type Mode =
   | { action: 'create' }
+  | { action: 'complete'; bookId: string }
   | { action: 'assign'; bookId: string; from: number; to: number; members: { id: string; label: string }[] }
   | { action: 'return'; assignmentId: string; from: number; to: number; pages: number[]; amount: number | null; verification: string };
 
@@ -32,7 +33,7 @@ function Form({ slug, mode, close }: { slug: string; mode: Mode; close: () => vo
   const [unused, setUnused] = useState(false);
   const [result, submit, pending] = useActionState(async (_: Awaited<ReturnType<typeof updateReceiptBookAction>> | null, form: FormData) => {
     const value = await updateReceiptBookAction(slug, form);
-    if (value === 'created' || value === 'assigned' || value === 'returned') close();
+    if (value === 'created' || value === 'assigned' || value === 'returned' || value === 'completed') close();
     return value;
   }, null);
   const pageField = (name: 'pageFrom' | 'pageTo') => (
@@ -55,6 +56,10 @@ function Form({ slug, mode, close }: { slug: string; mode: Mode; close: () => vo
         <p>{t('pageRange', { from: format.format(mode.from), to: format.format(mode.to) })}</p>
         <SearchablePicker label={t('receiver')} name="membershipId" testId="receipt-book-receiver"
           required options={mode.members} />
+      </>}
+      {mode.action === 'complete' && <>
+        <input type="hidden" name="bookId" value={mode.bookId} />
+        <p>{t('completeWarning')}</p>
       </>}
       {mode.action === 'return' && <>
         <input type="hidden" name="assignmentId" value={mode.assignmentId} />

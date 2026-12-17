@@ -82,10 +82,29 @@ test('creates, assigns, verifies a return and reassigns the remaining pages', as
   await assign('BOOK-B', 'দাতা অ্যাডমিন');
   await expect(page.getByTestId('receipt-book-row')).toHaveCount(2);
 
+  await page.goto(`/en/t/${slug}/entry`);
+  await page.getByTestId('head-chip-DONATION').click();
+  await page.getByTestId('subtype-chip-ZAKAT').click();
+  await page.getByTestId('quick-amount-500').click();
+  await page.getByTestId('entry-review-btn').click();
+  await page.getByTestId('entry-confirm-btn').click();
+  await expect(page.getByTestId('entry-receipt-card')).toBeVisible();
+  const [entry] = await rows("SELECT id FROM journal_entries WHERE tenant_id = ? AND type = 'income'", [tenantId]);
+  await page.goto(`/en/t/${slug}/transactions`);
+  const entryId = String(entry!.id);
+  const isDesktop = page.viewportSize()!.width >= 1024;
+  await page.getByTestId(isDesktop ? `tx-table-detail-trigger-${entryId}` : `tx-detail-trigger-${entryId}`).click();
+  await dialog.getByLabel('Cash receipt book page').fill('১০৫');
+  await dialog.getByRole('button', { name: 'Link page' }).click();
+  await expect(dialog).toContainText('BOOK-A');
+  await expect(dialog.getByRole('button', { name: 'Link page' })).toHaveCount(0);
+  await page.goto(`/en/t/${slug}/receipt-books`);
+
   await book('BOOK-A').getByTestId('receipt-book-return').click();
-  await expect(dialog).toContainText('Recorded pages: None');
+  await expect(dialog).toContainText('Recorded pages: 105');
+  await expect(dialog).toContainText('Collected: ৳500.00');
   await dialog.getByLabel('Last page used').fill('120');
-  await expect(dialog).toContainText('Pages without entries: 101–120');
+  await expect(dialog).toContainText('Pages without entries: 101–104, 106–120');
   await dialog.getByTestId('receipt-book-return-submit').click();
   await expect(dialog).toHaveCount(0);
   await expect(book('BOOK-A').getByTestId('receipt-book-status')).toHaveText('Available');
@@ -94,10 +113,13 @@ test('creates, assigns, verifies a return and reassigns the remaining pages', as
   await dialog.getByTestId('bottom-sheet-close').click();
   await assign('BOOK-A', 'Next Collector');
 
-  await book('BOOK-A').getByText('Assignment history').click();
-  await expect(book('BOOK-A')).toContainText('Last page used: 120');
-  await expect(book('BOOK-A')).toContainText('Next Collector');
+  await book('BOOK-A').getByRole('link', { name: 'BOOK-A' }).click();
+  await expect(page.getByRole('heading', { name: 'Receipt book BOOK-A' })).toBeVisible();
+  await expect(page.getByText('Last page used: 120')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Page 105.*৳500\.00/ })).toBeVisible();
+  await expect(page.getByText('Next Collector', { exact: false })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await page.getByRole('main').getByRole('link', { name: 'Cash receipt books', exact: true }).click();
   // An untouched book goes back with its full range still usable.
   await book('BOOK-B').getByTestId('receipt-book-return').click();
   await dialog.getByLabel('No page was used').check();
@@ -106,6 +128,14 @@ test('creates, assigns, verifies a return and reassigns the remaining pages', as
   await book('BOOK-B').getByTestId('receipt-book-assign').click();
   await expect(dialog).toContainText('Pages 151–175');
   await dialog.getByTestId('bottom-sheet-close').click();
+  await book('BOOK-B').getByRole('link', { name: 'BOOK-B' }).click();
+  await page.getByTestId('receipt-book-complete').click();
+  await dialog.getByTestId('receipt-book-complete-submit').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText('Pages 151–175 · Completed')).toBeVisible();
+  await expect(page.getByText('No page was used')).toBeVisible();
+  await page.getByRole('main').getByRole('link', { name: 'Cash receipt books', exact: true }).click();
+  await expect(book('BOOK-B').getByTestId('receipt-book-assign')).toHaveCount(0);
 
   const assignments = await rows('SELECT page_from, page_to, last_used_page, return_note FROM receipt_book_assignments WHERE tenant_id = ? ORDER BY page_from', [tenantId]);
   expect(assignments).toMatchObject([

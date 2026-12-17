@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { createTenantDb, tables, type Ctx, type Db, type TenantDbDeps } from '@/db/repo';
 import * as schema from '@/db/schema';
@@ -188,12 +188,16 @@ async function hydrateReceiptRow(
           )
       : Promise.resolve([]),
     entry.receiptBookId
-      ? db
-          .select({ bookNumber: schema.receiptBooks.bookNumber })
+      ? db.select({ bookNumber: schema.receiptBooks.bookNumber, page: sql<number | null>`NULL` })
           .from(schema.receiptBooks)
           .where(and(eq(schema.receiptBooks.id, entry.receiptBookId), eq(schema.receiptBooks.tenantId, receipt.tenantId)))
           .limit(1)
-      : Promise.resolve([]),
+      : db.select({ bookNumber: schema.receiptBooks.bookNumber, page: schema.receiptBookLinks.page })
+          .from(schema.receiptBookLinks)
+          .innerJoin(schema.receiptBooks, and(eq(schema.receiptBooks.id, schema.receiptBookLinks.bookId),
+            eq(schema.receiptBooks.tenantId, schema.receiptBookLinks.tenantId)))
+          .where(and(eq(schema.receiptBookLinks.entryId, entry.id), eq(schema.receiptBookLinks.tenantId, receipt.tenantId)))
+          .limit(1),
   ]);
 
   if (!tenant) return null;
@@ -265,7 +269,7 @@ async function hydrateReceiptRow(
     createdBy: entry.createdBy,
     postedAt: entry.postedAt,
     memo: entry.memo,
-    slipNumber: entry.slipNumber,
+    slipNumber: bookRow?.page != null ? String(bookRow.page) : entry.slipNumber,
     receiptBookNumber: bookRow?.bookNumber ?? null,
     donorMobile: donor?.mobile ?? null,
   };

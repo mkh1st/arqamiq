@@ -20,9 +20,7 @@ export default async function ReceiptBooksPage({ params, searchParams }: {
   const canEdit = ctx.writable && can(ctx, 'receipt_book.manage');
   const lang = locale === 'en' ? 'en' : 'bn';
   const number = new Intl.NumberFormat(lang, { useGrouping: false });
-  const dates = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Dhaka' });
   const nameByMembership = new Map(register.members.map((row) => [row.membershipId, row.name]));
-  const nameByUser = new Map(register.members.map((row) => [row.userId, row.name]));
   const activeMembers = register.members.filter(({ status }) => status === 'active')
     .map(({ membershipId, name }) => ({ id: membershipId, label: name }));
   const status = single(query.status);
@@ -68,7 +66,7 @@ export default async function ReceiptBooksPage({ params, searchParams }: {
           <section key={book.id} data-testid="receipt-book-row" className="grid min-w-0 gap-3 rounded-xl border bg-white p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
-                <h2 className="break-words font-semibold">{book.bookNumber}</h2>
+                <h2 className="break-words font-semibold"><Link href={`/t/${slug}/cash-receipt-book-ledger/${book.id}`} className="inline-flex min-h-11 items-center text-brand underline">{book.bookNumber}</Link></h2>
                 <p className="text-sm text-slate-600">{pageRange(current?.pageFrom ?? book.pageFrom, book.pageTo)}</p>
               </div>
               <p className="text-sm font-medium" data-testid="receipt-book-status">{t(book.status)}</p>
@@ -85,28 +83,6 @@ export default async function ReceiptBooksPage({ params, searchParams }: {
               action: 'return', assignmentId: current.id, from: current.pageFrom, to: current.pageTo,
               pages: current.summary.pages, amount: current.summary.amount, verification: current.verification,
             }} />}
-            {register.viewAll && book.assignments.length > 0 && (
-              <details>
-                <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium">{t('history')}</summary>
-                <ol className="grid gap-2 border-t pt-2">
-                  {book.assignments.map((row) => <li key={row.id} className="grid gap-1 break-words text-sm">
-                    <p className="font-medium">{nameByMembership.get(row.membershipId)} · {pageRange(row.pageFrom, row.pageTo)}</p>
-                    <p>{t('assignedEvent', { name: nameByUser.get(row.assignedBy) ?? t('none'), date: dates.format(row.assignedAt) })}</p>
-                    {row.returnedAt && row.returnedBy && row.amountCollected !== null && <>
-                      <p>{t('returnedEvent', { name: nameByUser.get(row.returnedBy) ?? t('none'), date: dates.format(row.returnedAt) })}</p>
-                      <p>{row.lastUsedPage === null ? t('unused') : t('lastPageValue', { page: number.format(row.lastUsedPage) })}</p>
-                      <p>{t('collected', { amount: formatTaka(row.amountCollected, lang) })}</p>
-                    </>}
-                    {row.returnNote && <p>{row.returnNote}</p>}
-                    {row.summary?.receipts.map(({ id, page }) => (
-                      <Link key={id} href={`/t/${slug}/receipts/${id}`} className="inline-flex min-h-11 items-center text-brand underline">
-                        {t('entryLink', { page: number.format(page) })}
-                      </Link>
-                    ))}
-                  </li>)}
-                </ol>
-              </details>
-            )}
           </section>
         );
       })}

@@ -187,17 +187,22 @@ export function createTenantDb(ctx: Ctx, { db, client }: TenantDbDeps, opts: { l
         const entries = tables.journalEntries;
         const methods = tables.paymentMethods;
         const books = tables.receiptBooks;
+        const links = tables.receiptBookLinks;
         return d.select({
           id: entries.id, entryDate: entries.entryDate, type: entries.type,
-          amount: entries.amount, memo: entries.memo, slipNumber: entries.slipNumber,
+          amount: entries.amount, memo: entries.memo,
+          slipNumber: sql<string | null>`COALESCE(CAST(${links.page} AS TEXT), ${entries.slipNumber})`,
           paymentMethod: methods.label,
           receiptBookNumber: books.bookNumber,
         }).from(entries).leftJoin(methods, and(
           eq(methods.tenantId, tenantId),
           eq(methods.id, entries.paymentMethodId),
+        )).leftJoin(links, and(
+          eq(links.tenantId, tenantId),
+          eq(links.entryId, entries.id),
         )).leftJoin(books, and(
           eq(books.tenantId, tenantId),
-          eq(books.id, entries.receiptBookId),
+          eq(books.id, sql`COALESCE(${links.bookId}, ${entries.receiptBookId})`),
         )).where(and(
           eq(entries.tenantId, tenantId),
           eq(entries.donorId, donorId),

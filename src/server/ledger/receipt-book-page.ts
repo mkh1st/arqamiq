@@ -82,6 +82,13 @@ export async function loadUserReceiptBookRanges(
   );
 
   const usedSet = new Set<number>();
+  const lateLinks = await collectByIds(activeBookIds, (ids) =>
+    db.select(tables.receiptBookLinks, inArray(tables.receiptBookLinks.bookId, ids)),
+  );
+  for (const { bookId, page } of lateLinks) {
+    const range = activeRangeByBookId.get(bookId);
+    if (range && page >= range[0] && page <= range[1]) usedSet.add(page);
+  }
   for (const entry of posted) {
     const range = entry.receiptBookId ? activeRangeByBookId.get(entry.receiptBookId) : undefined;
     if (!range || !entry.slipNumber) continue;
@@ -145,6 +152,12 @@ export async function resolveReceiptBookPageTx(
     ),
   );
   if (existing.length > 0) {
+    throw new LedgerError('RECEIPT_PAGE_ALREADY_USED', { slipNumber: ['alreadyUsed'] });
+  }
+  const lateLinks = await w.select(tables.receiptBookLinks, and(
+    eq(tables.receiptBookLinks.bookId, book.id), eq(tables.receiptBookLinks.page, parsed.page),
+  ));
+  if (lateLinks.length > 0) {
     throw new LedgerError('RECEIPT_PAGE_ALREADY_USED', { slipNumber: ['alreadyUsed'] });
   }
 

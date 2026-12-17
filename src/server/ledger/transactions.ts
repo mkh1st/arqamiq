@@ -6,6 +6,7 @@ import { normalizeBdMobile } from '@/lib/mobile';
 import { normalizeDigits } from '@/lib/money';
 import { AuthzError, can, hasCapability } from '@/server/auth/rbac';
 import type { ActionResult } from './errors';
+import { canLinkReceiptPage } from './receipt-book-link';
 import { transactionsFilterSchema, type TransactionCursor } from './schemas';
 
 export interface TransactionItemDto {
@@ -38,6 +39,7 @@ export interface TransactionItemDto {
   attachments: { id: string; mime: string }[];
   isReversed: boolean;
   canReverse: boolean;
+  canLinkReceiptPage?: boolean;
 }
 
 export interface TransactionsPageDto {
@@ -93,11 +95,17 @@ export async function listTransactions(
     const query = f.search;
     const digits = normalizeDigits(query);
     const phone = normalizeBdMobile(query) ?? digits;
-    const { donors, journalEntries, receiptBooks, receipts } = schema;
+    const { donors, journalEntries, receiptBooks, receiptBookLinks, receipts } = schema;
     conditions.push(sql`(
       instr(lower(${journalEntries.payerName}), lower(${query})) > 0
       OR instr(lower(${journalEntries.slipNumber}), lower(${query})) > 0
       OR instr(lower(${journalEntries.slipNumber}), lower(${digits})) > 0
+      OR EXISTS (
+        SELECT 1 FROM ${receiptBookLinks} l JOIN ${receiptBooks} b ON b.id = l.book_id AND b.tenant_id = l.tenant_id
+        WHERE l.tenant_id = ${journalEntries.tenantId} AND l.entry_id = ${journalEntries.id}
+          AND (instr(CAST(l.page AS TEXT), ${digits}) > 0 OR instr(lower(b.book_no), lower(${query})) > 0
+            OR instr(lower(b.book_no), lower(${digits})) > 0)
+      )
       OR EXISTS (
         SELECT 1 FROM ${receiptBooks}
         WHERE ${receiptBooks.tenantId} = ${journalEntries.tenantId} AND ${receiptBooks.id} = ${journalEntries.receiptBookId}
@@ -152,6 +160,8 @@ export async function listTransactions(
 
   const entryIds = slice.map((r) => r.id);
   const tdb = createTenantDb(ctx, deps);
+  const links = await tdb.select(tables.receiptBookLinks, inArray(tables.receiptBookLinks.entryId, entryIds));
+  const linkByEntry = new Map(links.map((link) => [link.entryId, link]));
 
   const [funds, heads, subtypes, pms, receipts, reversals, users, donors, attachments, books] = await Promise.all([
     tdb.select(tables.funds),
@@ -184,7 +194,7 @@ export async function listTransactions(
       inArray(tables.attachments.entityId, entryIds),
     )),
     (() => {
-      const bookIds = Array.from(new Set(slice.map((r) => r.receiptBookId).filter((v): v is string => !!v)));
+      const bookIds = [...new Set([...links.map((link) => link.bookId), ...slice.flatMap((r) => r.receiptBookId ? [r.receiptBookId] : [])])];
       return bookIds.length > 0
         ? tdb.select(tables.receiptBooks, inArray(tables.receiptBooks.id, bookIds))
         : Promise.resolve([]);
@@ -213,6 +223,8 @@ export async function listTransactions(
     const sub = r.subtypeId ? subtypeMap.get(r.subtypeId) : undefined;
     const pm = r.paymentMethodId ? pmMap.get(r.paymentMethodId) : undefined;
     const rcpt = receiptMap.get(r.id);
+    const link = linkByEntry.get(r.id);
+    const bookId = link?.bookId ?? r.receiptBookId;
     const isReversed = reversedSet.has(r.id) || (rcpt ? rcpt.voidedByEntryId !== null : false);
     const reversibleType = r.type !== 'reversal' && r.type !== 'transfer';
     const canReverse =
@@ -246,11 +258,12 @@ export async function listTransactions(
       creatorName: userMap.get(r.createdBy) ?? '',
       receiptId: rcpt?.id ?? null,
       receiptNo: rcpt?.receiptNo ?? null,
-      slipNumber: r.slipNumber,
-      receiptBookNumber: r.receiptBookId ? bookMap.get(r.receiptBookId) ?? null : null,
+      slipNumber: link ? String(link.page) : r.slipNumber,
+      receiptBookNumber: bookId ? bookMap.get(bookId) ?? null : null,
       attachments: attachmentsByEntry.get(r.id) ?? [],
       isReversed,
       canReverse,
+      canLinkReceiptPage: !link && !isReversed && canLinkReceiptPage(ctx, r),
     };
   });
 

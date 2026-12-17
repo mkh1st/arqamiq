@@ -325,6 +325,12 @@
       "date": "2026-12-03",
       "title": "DB-backed integrity cron heartbeat and bounded report/cron work (P13-S07)",
       "why": "Owner approved adding `integrity_runs` DB heartbeat + `/admin/health` operator status card (`ok`/`missed`/`partial`/`failed`), a 45s cursor-resumable cron budget (`?cursor=`), chunked cash-book hydration (`500` IDs), and a 366-day custom report span limit (`MAX_REPORT_RANGE_DAYS`)."
+    },
+    {
+      "id": "D22",
+      "date": "2026-12-18",
+      "title": "Late cash receipt book links",
+      "why": "The owner confirmed that posted expenses are eligible alongside income and goods receipts, and that late links must use an active assignment."
     }
   ],
   "change_requests": [
@@ -443,6 +449,14 @@
       "status": "accepted",
       "title": "Admin-editable role permissions per institution",
       "detail": "Owner request 2026-12-09: every function is controlled by role permissions; the institution admin can give a permission (for example receipt book management) to any staff role. Planned as P13-S16; receipt book capabilities from P13-S14 become grantable there.",
+      "raised_by_step": "P13-S14"
+    },
+    {
+      "id": "CR15",
+      "date": "2026-12-18",
+      "status": "done",
+      "title": "Dedicated receipt book ledger, permanent close and late page links",
+      "detail": "Open each book’s history from the register. Allow permanent close after return, and link eligible posted transactions to active assignments. Admin/cashier can link tenant transactions. Other staff must own the transaction and assignment. Planned as P13-S17.",
       "raised_by_step": "P13-S14"
     }
   ],
@@ -4048,8 +4062,72 @@
       ],
       "completed_at": "2026-12-09T00:50:56.990Z",
       "review_state": "fixed"
+    },
+    {
+      "id": "P13-S17",
+      "phase": "P13",
+      "title": "Add per-book ledgers, permanent close and late receipt page links",
+      "done": true,
+      "next": false,
+      "status": "done",
+      "depends_on": [
+        "P13-S14",
+        "P13-S15",
+        "P13-S16"
+      ],
+      "refs": [
+        "LEDGER_RULES.md §8 and I4/I16",
+        "P13-S14–P13-S16",
+        "D22",
+        "CR15"
+      ],
+      "goal": "A book’s assignment and transaction history remains accessible after reassignment and permanent closure.",
+      "actions": [
+        "Link register rows to the book ledger and allow authorized permanent closure of an available book.",
+        "Append audited late links for posted income, expenses and goods receipts on active assignments.",
+        "Include late links in reserved pages, return verification, staff receipts, transaction search and integrity reporting."
+      ],
+      "files": [
+        "src/server/receipt-books/*",
+        "src/server/ledger/receipt-book-link.ts",
+        "src/db/schema.ts",
+        "src/db/triggers.sql",
+        "src/db/repo/integrity.ts",
+        "drizzle/0019_wide_jean_grey.sql",
+        "e2e/receipt-books.spec.ts"
+      ],
+      "acceptance": [
+        "Book history survives reassignment and permanent closure.",
+        "An eligible transaction can acquire an unused page after posting, with unchanged accounting fields.",
+        "Late-linked cash income is included in the verified return amount."
+      ],
+      "security": [
+        "Tenant and ownership checks apply to linking and book detail reads.",
+        "No page reuse across original and late links, including after reversal.",
+        "No new links on returned assignments or completed books."
+      ],
+      "risk": "critical",
+      "review": "required",
+      "pitfalls": [
+        "Mutating a posted entry would violate I4.",
+        "Excluding late links from return verification or integrity reporting would give inconsistent cash totals."
+      ],
+      "review_focus": [
+        "Check both directions of page uniqueness, close/return races, and role/tenant isolation."
+      ],
+      "verify": [
+        "npm run test:ledger",
+        "npx vitest run src/server/receipt-books/service.test.ts src/server/ledger/receipt-book-page.test.ts src/server/ledger/transactions.test.ts src/server/ledger/receipts.test.ts src/server/admin/integrity.test.ts",
+        "npx playwright test e2e/receipt-books.spec.ts"
+      ],
+      "completed_at": "2026-12-17T18:17:07.791Z",
+      "notes": [
+        "2026-12-18: Implemented per-book history, permanent closure and active-assignment late links. Migration 0019 adds append-only links. Voucher threshold remains the application default of 100,000 poisha, with a tenant.settings.voucherRequiredAbove override and no settings form.",
+        "2026-12-18: 100 focused Vitest tests and 155 ledger smoke checks passed. Production Chrome passed the register, posting, late link, verified return, reassignment and permanent closure journey at 360, 375 and 1280 px. Drizzle reported no further schema changes. Independent review and production migration/rollout remain open."
+      ],
+      "review_state": "pending"
     }
   ],
-  "last_saved": "2026-12-09T00:50:57Z",
+  "last_saved": "2026-12-17T18:17:07Z",
   "last_full_progress_save": "2026-12-01T00:34:44Z"
 }

@@ -10,6 +10,7 @@ import { assertWritable, can, requireCan, requireRole } from '@/server/auth/rbac
 const books = tables.receiptBooks;
 const assignments = tables.receiptBookAssignments;
 const entries = tables.journalEntries;
+const links = tables.receiptBookLinks;
 const id = z.string().min(1).max(64);
 const page = z.preprocess((value) => {
   if (typeof value !== 'string') return value;
@@ -39,19 +40,30 @@ async function collectByIds<T>(ids: string[], read: (ids: string[]) => Promise<T
 }
 
 async function recordedEntries(db: TenantReader, assignmentIds: string[]) {
-  return collectByIds(assignmentIds, (ids) => db.select(entries, and(
-    eq(entries.status, 'posted'),
-    inArray(entries.receiptBookAssignmentId, ids),
-    sql`${entries.reversesEntryId} IS NULL`,
-  )));
+  const [original, late] = await Promise.all([
+    collectByIds(assignmentIds, (ids) => db.select(entries, and(
+      eq(entries.status, 'posted'), inArray(entries.receiptBookAssignmentId, ids),
+      sql`${entries.reversesEntryId} IS NULL`,
+    ))),
+    collectByIds(assignmentIds, (ids) => db.select(links, inArray(links.assignmentId, ids))),
+  ]);
+  const linkByEntry = new Map(late.map((row) => [row.entryId, row]));
+  const linkedEntries = await collectByIds([...linkByEntry.keys()], (ids) => db.select(entries, inArray(entries.id, ids)));
+  return [...original, ...linkedEntries.map((entry) => {
+    const link = linkByEntry.get(entry.id)!;
+    return { ...entry, receiptBookAssignmentId: link.assignmentId, slipNumber: String(link.page) };
+  })];
 }
 
 function verificationToken(summary: { amount: number | null; pages: number[] }) {
   return createHash('sha256').update(JSON.stringify([summary.amount, summary.pages])).digest('hex');
 }
 
-async function summarize(db: TenantReader, rows: Assignment[]) {
-  const stats = new Map(rows.map((row) => [row.id, { amount: 0 as number | null, pages: [] as number[], receipts: [] as { id: string; page: number }[] }]));
+async function summarize(db: TenantReader, rows: Assignment[], receiptViewerId?: string) {
+  const stats = new Map(rows.map((row) => [row.id, {
+    amount: 0 as number | null, pages: [] as number[],
+    transactions: [] as { id: string; receiptId: string | null; page: number; amount: number; type: typeof entries.$inferSelect.type; reversed: boolean }[],
+  }]));
   const posted = await recordedEntries(db, rows.map(({ id }) => id));
   if (!posted.length) return stats;
   const entryIds = posted.map(({ id }) => id);
@@ -68,8 +80,10 @@ async function summarize(db: TenantReader, rows: Assignment[]) {
     if (!summary) continue;
     const page = Number(entry.slipNumber);
     summary.pages.push(page);
-    const receiptId = receiptIds.get(entry.id);
-    if (receiptId) summary.receipts.push({ id: receiptId, page });
+    const isReversed = reversed.has(entry.id);
+    if (receiptViewerId === undefined || receiptViewerId === entry.createdBy) {
+      summary.transactions.push({ id: entry.id, receiptId: receiptIds.get(entry.id) ?? null, page, amount: entry.amount, type: entry.type, reversed: isReversed });
+    }
     if (summary.amount !== null && entry.type === 'income' && entry.paymentMethodId && cashMethods.has(entry.paymentMethodId) && !reversed.has(entry.id)) {
       const amount = summary.amount + entry.amount;
       summary.amount = Number.isSafeInteger(amount) ? amount : null;
@@ -77,7 +91,7 @@ async function summarize(db: TenantReader, rows: Assignment[]) {
   }
   for (const summary of stats.values()) {
     summary.pages.sort((a, b) => a - b);
-    summary.receipts.sort((a, b) => a.page - b.page);
+    summary.transactions.sort((a, b) => a.page - b.page);
   }
   return stats;
 }
@@ -162,25 +176,44 @@ export async function returnBook(ctx: Ctx, deps: TenantDbDeps, raw: unknown) {
   });
 }
 
-export async function readRegister(ctx: Ctx, deps: TenantDbDeps) {
+export async function completeBook(ctx: Ctx, deps: TenantDbDeps, raw: unknown) {
+  requireRole(ctx, 'cashier');
+  requireCan(ctx, 'receipt_book.manage');
+  assertWritable(ctx);
+  const parsed = id.safeParse(raw);
+  if (!parsed.success) return 'invalid' as const;
+  return createTenantDb(ctx, deps).write(async (tx) => {
+    const book = await tx.get(books, parsed.data);
+    if (book?.status === 'completed') return 'completed' as const;
+    if (book?.status !== 'available') return 'bookUnavailable' as const;
+    const after = await tx.update(books, book.id, { status: 'completed', updatedAt: new Date() });
+    await audit(tx, ctx, { action: 'receipt_book.complete', entityType: 'receipt_book', entityId: book.id, before: book, after });
+    return 'completed' as const;
+  });
+}
+
+export async function readRegister(ctx: Ctx, deps: TenantDbDeps, bookId?: string) {
   requireRole(ctx, 'collector');
   const viewAll = can(ctx, 'receipt_book.view_all');
   const db = createTenantDb(ctx, deps);
-  const rows = await db.select(assignments, viewAll ? undefined : and(
-    eq(assignments.status, 'active'), eq(assignments.membershipId, ctx.membership.id),
+  const rows = await db.select(assignments, and(
+    bookId === undefined ? undefined : eq(assignments.bookId, bookId),
+    viewAll ? undefined : eq(assignments.membershipId, ctx.membership.id),
+    viewAll || bookId !== undefined ? undefined : eq(assignments.status, 'active'),
   ));
   const bookIds = [...new Set(rows.map((row) => row.bookId))];
   const [visibleBooks, members, summaries] = await Promise.all([
-    viewAll ? db.select(books) : collectByIds(bookIds, (ids) => db.select(books, inArray(books.id, ids))),
-    viewAll ? db.listTenantMembers() : [],
-    summarize(db, rows),
+    viewAll ? db.select(books, bookId === undefined ? undefined : eq(books.id, bookId))
+      : collectByIds(bookIds, (ids) => db.select(books, inArray(books.id, ids))),
+    viewAll || bookId !== undefined ? db.listTenantMembers() : [],
+    summarize(db, rows, can(ctx, 'report.all') ? undefined : ctx.user.id),
   ]);
   return {
     viewAll, members,
     books: visibleBooks.sort((a, b) => a.bookNumber.localeCompare(b.bookNumber)).map((book) => ({
       ...book,
       assignments: rows.filter(({ bookId }) => bookId === book.id)
-        .sort((a, b) => a.pageFrom - b.pageFrom)
+        .sort((a, b) => a.pageFrom - b.pageFrom || a.assignedAt.getTime() - b.assignedAt.getTime())
         .map((row) => {
           const summary = summaries.get(row.id);
           return { ...row, summary, verification: summary && verificationToken(summary) };
